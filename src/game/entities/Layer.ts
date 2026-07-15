@@ -3,6 +3,23 @@ import { Layer as ILayer, Rectangle } from '@/types/game';
 import { Shape } from '@/game/entities/Shape';
 import {GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG} from '@/shared/utils/Constants';
 
+/**
+ * Initialization parameters for a {@link Layer}.
+ *
+ * Replaces the prior 7-positional-argument constructor: the two trailing
+ * booleans (`startFadeIn`, `isRestored`) were easy to swap, so they are now
+ * named fields. Both default to `false` when omitted.
+ */
+export interface LayerInit {
+  id: string;
+  index: number;
+  depthIndex: number;
+  physicsLayerGroup: number;
+  colorIndex: number;
+  startFadeIn?: boolean;
+  isRestored?: boolean;
+}
+
 export class Layer implements ILayer {
   public id: string;
   public index: number;
@@ -20,7 +37,11 @@ export class Layer implements ILayer {
   public clearingStartTime: number = 0; // When layer clearing started
   public clearingDelay: number = 3000; // 3 seconds delay for shapes to fall
 
-  constructor(id: string, index: number, depthIndex: number, physicsLayerGroup: number, colorIndex: number, startFadeIn: boolean = false, isRestored: boolean = false) {
+  constructor(init: LayerInit) {
+    const { id, index, depthIndex, physicsLayerGroup, colorIndex } = init;
+    const startFadeIn = init.startFadeIn ?? false;
+    const isRestored = init.isRestored ?? false;
+
     this.id = id;
     this.index = index;
     this.depthIndex = depthIndex;

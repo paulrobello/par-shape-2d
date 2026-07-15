@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-this-alias */
 /**
  * ThrottleUtils - Utilities for throttling and debouncing operations
  * 
@@ -59,7 +58,7 @@ export class ThrottleUtils {
    * throttledSave(); // Ignored
    * // After 1 second, can execute again
    */
-  static throttle<T extends (...args: any[]) => any>(
+  static throttle<T extends (...args: never[]) => unknown>(
     func: T,
     wait: number,
     options: ThrottleOptions = {}
@@ -67,7 +66,7 @@ export class ThrottleUtils {
     const { leading = true, trailing = true } = options;
     let timeout: NodeJS.Timeout | null = null;
     let lastArgs: Parameters<T> | null = null;
-    let lastThis: any;
+    let lastThis: unknown;
     let lastCallTime: number | null = null;
     let lastInvokeTime = 0;
     let result: ReturnType<T>;
@@ -77,7 +76,7 @@ export class ThrottleUtils {
       const thisArg = lastThis;
       lastArgs = lastThis = null;
       lastInvokeTime = time;
-      result = func.apply(thisArg, args);
+      result = func.apply(thisArg, args) as ReturnType<T>;
       return result;
     };
 
@@ -104,11 +103,15 @@ export class ThrottleUtils {
       timeout = setTimeout(timerExpired, wait - (time - lastInvokeTime));
     };
 
-    const throttled = function (this: any, ...args: Parameters<T>) {
+    const throttled = function (this: unknown, ...args: Parameters<T>) {
       const time = Date.now();
       const isInvoking = shouldInvoke(time);
-      
+
       lastArgs = args;
+      // Capturing the caller's dynamic `this` is required so func.apply can
+      // replay it on the trailing edge; an arrow function cannot capture a
+      // caller's this, so the alias is intentional.
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
       lastThis = this;
       lastCallTime = time;
 
@@ -116,7 +119,7 @@ export class ThrottleUtils {
         if (!timeout) {
           lastInvokeTime = time;
           if (leading) {
-            result = func.apply(this, args);
+            result = func.apply(this, args) as ReturnType<T>;
           }
           timeout = setTimeout(timerExpired, wait);
           if (!leading) {
@@ -125,9 +128,9 @@ export class ThrottleUtils {
         }
       }
       return result;
-    } as T;
+    } as unknown as T & { cancel: () => void; flush: () => void };
 
-    (throttled as any).cancel = () => {
+    throttled.cancel = () => {
       if (timeout) {
         clearTimeout(timeout);
         timeout = null;
@@ -136,13 +139,13 @@ export class ThrottleUtils {
       lastArgs = lastThis = null;
     };
 
-    (throttled as any).flush = () => {
+    throttled.flush = () => {
       if (timeout) {
         trailingEdge(Date.now());
       }
     };
 
-    return throttled as T & { cancel: () => void; flush: () => void };
+    return throttled;
   }
 
   /**
@@ -155,7 +158,7 @@ export class ThrottleUtils {
    * debouncedSearch('abc'); // Resets timer, waits...
    * // After 300ms of no calls, executes with 'abc'
    */
-  static debounce<T extends (...args: any[]) => any>(
+  static debounce<T extends (...args: never[]) => unknown>(
     func: T,
     wait: number,
     options: DebounceOptions = {}
@@ -164,7 +167,7 @@ export class ThrottleUtils {
     let timeout: NodeJS.Timeout | null = null;
     let maxTimeout: NodeJS.Timeout | null = null;
     let lastArgs: Parameters<T> | null = null;
-    let lastThis: any;
+    let lastThis: unknown;
     let lastCallTime: number | null = null;
     let lastInvokeTime = 0;
     let result: ReturnType<T>;
@@ -174,7 +177,7 @@ export class ThrottleUtils {
       const thisArg = lastThis;
       lastArgs = lastThis = null;
       lastInvokeTime = time;
-      result = func.apply(thisArg, args);
+      result = func.apply(thisArg, args) as ReturnType<T>;
       return result;
     };
 
@@ -233,11 +236,15 @@ export class ThrottleUtils {
       }
     };
 
-    const debounced = function (this: any, ...args: Parameters<T>) {
+    const debounced = function (this: unknown, ...args: Parameters<T>) {
       const time = Date.now();
       const isInvoking = shouldInvoke(time);
-      
+
       lastArgs = args;
+      // Capturing the caller's dynamic `this` is required so func.apply can
+      // replay it on the trailing edge; an arrow function cannot capture a
+      // caller's this, so the alias is intentional.
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
       lastThis = this;
       lastCallTime = time;
 
@@ -260,12 +267,12 @@ export class ThrottleUtils {
       }
 
       return result;
-    } as T;
+    } as unknown as T & { cancel: () => void; flush: () => void };
 
-    (debounced as any).cancel = cancel;
-    (debounced as any).flush = flush;
+    debounced.cancel = cancel;
+    debounced.flush = flush;
 
-    return debounced as T & { cancel: () => void; flush: () => void };
+    return debounced;
   }
 
   /**
@@ -497,7 +504,7 @@ export class ThrottleUtils {
       maxAttempts?: number;
       delay?: number;
       backoff?: number;
-      shouldRetry?: (error: any, attempt: number) => boolean;
+      shouldRetry?: (error: unknown, attempt: number) => boolean;
     } = {}
   ): Promise<T> {
     const {
@@ -507,7 +514,7 @@ export class ThrottleUtils {
       shouldRetry = () => true
     } = options;
 
-    let lastError: any;
+    let lastError: unknown;
     
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {

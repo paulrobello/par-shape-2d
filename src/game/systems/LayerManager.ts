@@ -69,6 +69,11 @@ export class LayerManager extends BaseSystem {
     };
   }
 
+  /**
+   * Lifecycle hook invoked by BaseSystem once the system is registered.
+   * Wires up all inbound event handlers (level/bounds/shape/save/restore) and
+   * emits a `system:initialized` event for the EventFlowValidator.
+   */
   protected async onInitialize(): Promise<void> {
     this.setupEventHandlers();
     
@@ -324,6 +329,19 @@ export class LayerManager extends BaseSystem {
   }
 
   // Public API Methods
+  /**
+   * Create and register a new layer at the end of the layer list.
+   *
+   * Assigns the next id, a round-robin color index, a monotonically increasing
+   * physics group, and a depth index equal to the layer's position (higher
+   * index renders behind). Applies the current bounds (or a static fallback),
+   * refreshes visibility and indices, increments the generation counter, and
+   * emits `layer:created`.
+   *
+   * @param fadeIn  When true the layer starts at opacity 0 and fades in once visible.
+   * @param isRestored When true the layer is treated as fully restored (always visible, never fades).
+   * @returns The new layer, or a placeholder `'error'` layer if the system is inactive.
+   */
   public createLayer(fadeIn: boolean = false, isRestored: boolean = false): Layer {
     return this.executeIfActive(() => {
       const id = `layer-${++this.state.layerCounter}`;
@@ -343,7 +361,7 @@ export class LayerManager extends BaseSystem {
       this.state.colorCounter++;
       
       // Now create layer with the correct color from the start
-      const layer = new Layer(id, index, depthIndex, physicsLayerGroup, colorIndex, fadeIn, isRestored);
+      const layer = new Layer({ id, index, depthIndex, physicsLayerGroup, colorIndex, startFadeIn: fadeIn, isRestored });
       
       // Update bounds immediately if available, or use shape area default
       if (this.state.currentBounds) {
@@ -398,9 +416,16 @@ export class LayerManager extends BaseSystem {
       });
       
       return layer;
-    }) || new Layer('error', 0, 0, 0, 0);
+    }) || new Layer({ id: 'error', index: 0, depthIndex: 0, physicsLayerGroup: 0, colorIndex: 0 });
   }
 
+  /**
+   * Populate a layer with a random count of non-overlapping shapes placed
+   * strictly within the layer bounds. Each successfully placed shape emits
+   * `shape:created` and `physics:body:added`; out-of-bounds candidates are
+   * disposed. Records the expected shape count for screw-readiness tracking
+   * and marks the layer as generated. No-op if the layer is already generated.
+   */
   public generateShapesForLayer(layer: Layer): void {
     this.executeIfActive(() => {
       if (layer.isGenerated) return;
@@ -534,6 +559,7 @@ export class LayerManager extends BaseSystem {
     });
   }
 
+  /** @returns A shallow copy of every registered layer (insertion order). */
   public getLayers(): Layer[] {
     return [...this.state.layers];
   }
@@ -547,6 +573,7 @@ export class LayerManager extends BaseSystem {
     return this.getLayersSortedByIndex().filter(layer => layer.isVisible);
   }
 
+  /** @returns The layer with the given id, or null if no such layer exists. */
   public getLayer(layerId: string): Layer | null {
     return this.state.layers.find(layer => layer.id === layerId) || null;
   }
@@ -555,6 +582,12 @@ export class LayerManager extends BaseSystem {
     return this.state.layers[index] || null;
   }
 
+  /**
+   * Remove a shape (by id) from whichever layer owns it. Emits
+   * `physics:body:removed` (and per-part events for composite shapes) plus a
+   * `shape:destroyed` event before detaching it from the layer.
+   * @returns true if the shape was found and removed.
+   */
   public removeShape(shapeId: string): boolean {
     return this.executeIfActive(() => {
       for (const layer of this.state.layers) {
@@ -602,6 +635,13 @@ export class LayerManager extends BaseSystem {
     }) || false;
   }
 
+  /**
+   * Remove a layer and all of its shapes by id. Emits `physics:body:removed`
+   * and `shape:destroyed` for every shape, disposes the layer, splices it from
+   * the list, and re-indexes the remaining layers. Visibility is left for the
+   * caller to refresh.
+   * @returns true if the layer was found and removed.
+   */
   public removeLayer(layerId: string): boolean {
     return this.executeIfActive(() => {
       const index = this.state.layers.findIndex(layer => layer.id === layerId);
@@ -806,6 +846,14 @@ export class LayerManager extends BaseSystem {
     });
   }
 
+  /**
+   * Per-frame maintenance for every layer (skipped while restoring): syncs
+   * shape/screw positions from physics bodies, advances fade-in animations,
+   * reaps off-screen shapes (emitting `shape:fell_off_screen`), and triggers
+   * {@link onLayerCleared} for any layer whose screws are all gone. This is
+   * the heartbeat that drives both visibility transitions and the
+   * screw-readiness / layer-clearing lifecycle.
+   */
   public updateShapePositions(): void {
     this.executeIfActive(() => {
       // Skip all layer management during restoration
@@ -895,10 +943,15 @@ export class LayerManager extends BaseSystem {
     });
   }
 
+  /** @returns Every shape across all layers (no copy guarantee per-layer; flat-mapped in layer order). */
   public getAllShapes(): Shape[] {
     return this.state.layers.flatMap(layer => layer.getAllShapes());
   }
 
+  /**
+   * Look up a shape by id across every layer.
+   * @returns The first matching shape, or null if not found.
+   */
   public getShapeById(shapeId: string): Shape | null {
     for (const layer of this.state.layers) {
       const shape = layer.getShape(shapeId);
@@ -907,6 +960,14 @@ export class LayerManager extends BaseSystem {
     return null;
   }
 
+  /**
+   * Reset all layer state for a fresh level and generate every layer up front.
+   *
+   * Derives the total layer count from the level number, creates each layer
+   * with fade-in enabled, generates its shapes, then hides and disables
+   * physics on layers beyond `maxVisible` so they can be revealed later by
+   * {@link showNextHiddenLayer}. Also resets generation/readiness counters.
+   */
   public initializeLevel(levelNumber: number): void {
     this.executeIfActive(() => {
       // Clear existing layers
@@ -1031,6 +1092,11 @@ export class LayerManager extends BaseSystem {
     });
   }
 
+  /**
+   * Tear down every layer: emits `physics:body:removed` and `shape:destroyed`
+   * for each shape, disposes all layers, and resets every generation, color,
+   * physics-group, and screw-readiness counter back to its initial state.
+   */
   public clearAllLayers(): void {
     this.executeIfActive(() => {
       if (DEBUG_CONFIG.logLayerOperations) {

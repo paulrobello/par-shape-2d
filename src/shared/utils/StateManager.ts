@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * StateManager<T> - Generic state management utility with validation and history
  * 
@@ -146,9 +145,10 @@ export class StateManager<T> {
     let hasChanges = false;
 
     // Validate and collect changes
-    for (const key in updates) {
-      if (key in (this.state as any)) {
-        const property = key as keyof T;
+    for (const property of Object.keys(updates) as Array<keyof T>) {
+      // Skip keys absent from the current state shape; preserves fail-closed
+      // behavior when a caller casts in a stray property (e.g. unknown keys).
+      if (Object.prototype.hasOwnProperty.call(this.state, property)) {
         const oldValue = this.state[property];
         const newValue = updates[property] as T[keyof T];
 
@@ -311,13 +311,12 @@ export class StateManager<T> {
 
     // Notify subscribers of only the properties that actually changed
     const changes: StateChange<T>[] = [];
-    for (const key in (this.state as any)) {
-      const property = key as keyof T;
-      if (!this.deepEquals((oldState as any)[property], (this.state as any)[property])) {
+    for (const property of this.stateKeys()) {
+      if (!this.deepEquals(oldState[property], this.state[property])) {
         changes.push({
           property,
-          oldValue: (oldState as any)[property],
-          newValue: (this.state as any)[property],
+          oldValue: oldState[property],
+          newValue: this.state[property],
           timestamp: Date.now()
         });
       }
@@ -342,13 +341,12 @@ export class StateManager<T> {
 
     // Notify subscribers
     const changes: StateChange<T>[] = [];
-    for (const key in (this.state as any)) {
-      const property = key as keyof T;
-      if (!this.deepEquals((oldState as any)[property], (this.state as any)[property])) {
+    for (const property of this.stateKeys()) {
+      if (!this.deepEquals(oldState[property], this.state[property])) {
         changes.push({
           property,
-          oldValue: (oldState as any)[property],
-          newValue: (this.state as any)[property],
+          oldValue: oldState[property],
+          newValue: this.state[property],
           timestamp: Date.now()
         });
       }
@@ -375,13 +373,12 @@ export class StateManager<T> {
 
     // Notify subscribers
     const changes: StateChange<T>[] = [];
-    for (const key in (this.state as any)) {
-      const property = key as keyof T;
-      if (!this.deepEquals((oldState as any)[property], (this.state as any)[property])) {
+    for (const property of this.stateKeys()) {
+      if (!this.deepEquals(oldState[property], this.state[property])) {
         changes.push({
           property,
-          oldValue: (oldState as any)[property],
-          newValue: (this.state as any)[property],
+          oldValue: oldState[property],
+          newValue: this.state[property],
           timestamp: Date.now()
         });
       }
@@ -479,6 +476,15 @@ export class StateManager<T> {
 
   // Private methods
 
+  /**
+   * Enumerate the state's own property keys as `keyof T`. T is unconstrained at
+   * the class level, so TS cannot prove it is an object for Object.keys; this is
+   * the single unavoidable narrowing point used by reset/undo/redo diff loops.
+   */
+  private stateKeys(): Array<keyof T> {
+    return Object.keys(this.state as unknown as object) as Array<keyof T>;
+  }
+
   private deepClone<V>(value: V): V {
     if (value === null || typeof value !== 'object') return value;
     // structuredClone handles Date, Map, Set, Array, typed arrays, and circular
@@ -567,8 +573,8 @@ export class StateManager<T> {
   }
 
   private matchesPattern(state: T, pattern: Partial<T>): boolean {
-    for (const key in pattern) {
-      if (!this.deepEquals((state as any)[key], pattern[key])) {
+    for (const key of Object.keys(pattern) as Array<keyof T>) {
+      if (!this.deepEquals(state[key], pattern[key])) {
         return false;
       }
     }
