@@ -234,15 +234,10 @@ export class GameManager extends BaseSystem {
       
       switch (event.key.toLowerCase()) {
         case 'd':
-          // Toggle debug mode
-          const newDebugMode = this.debugManager.toggleDebugMode();
-          // Emit the event for other systems
-          EventEmissionUtils.emit<DebugModeToggledEvent>(eventBus, 'debug:mode:toggled', {
-            enabled: newDebugMode
-          });
+          this.toggleDebug();
           break;
         case 'r':
-          this.handleRestartGame();
+          this.restart();
           break;
         case 'g':
           this.handleGameOver();
@@ -303,7 +298,7 @@ export class GameManager extends BaseSystem {
       if (DEBUG_CONFIG.logSystemLifecycle) {
         DebugLogger.logGame('Game over restart clicked');
       }
-      this.handleRestartGame();
+      this.restart();
       return;
     }
 
@@ -510,16 +505,35 @@ export class GameManager extends BaseSystem {
 
   // Game control handlers
 
-  private handleRestartGame(): void {
-    console.log('🔄 Restart requested');
-    this.timerManager.clearAllTimers();
-    this.uiManager.resetUIState();
-    this.stateManager.resetGameState(true); // Preserve level and total score
+  public startGame(): void {
+    this.executeIfActive(() => {
+      const gameState = this.state.systemCoordinator?.getSystem<import('./GameState').GameState>('GameState');
+      gameState?.startGame();
+    });
+  }
 
-    // Reset all game systems by emitting game started event
-    if (this.state.systemCoordinator) {
-      EventEmissionUtils.emit(eventBus, 'game:started');
-    }
+  public restart(): void {
+    this.executeIfActive(() => {
+      console.log('🔄 Restart requested');
+      this.timerManager.clearAllTimers();
+      this.uiManager.resetUIState();
+      this.stateManager.resetGameState(true); // Preserve level and total score
+
+      // Reset all game systems by emitting game started event
+      if (this.state.systemCoordinator) {
+        EventEmissionUtils.emit(eventBus, 'game:started');
+      }
+    });
+  }
+
+  public toggleDebug(): boolean {
+    return this.executeIfActive<boolean>(() => {
+      const newDebugMode = this.debugManager.toggleDebugMode();
+      EventEmissionUtils.emit<DebugModeToggledEvent>(eventBus, 'debug:mode:toggled', {
+        enabled: newDebugMode
+      });
+      return newDebugMode;
+    }) ?? false;
   }
 
   private handleGameOver(): void {

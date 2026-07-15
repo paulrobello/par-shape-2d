@@ -3,7 +3,6 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { SystemCoordinator } from '@/game/core/SystemCoordinator';
 import { eventFlowValidator } from '@/game/core/EventFlowValidator';
-import { GameState } from '@/game/core/GameState';
 import { GameEvent } from '@/game/events/EventTypes';
 import { GAME_CONFIG, getTotalLayersForLevel, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DeviceDetection } from '@/game/utils/DeviceDetection';
@@ -130,14 +129,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     if (coordinatorRef.current) {
       const gameManager = coordinatorRef.current.getGameManager();
       if (gameManager) {
-        // Use the GameManager's comprehensive restart logic
-        // This simulates clicking the restart button in the menu which has the full restart logic
-        const event = new KeyboardEvent('keydown', {
-          key: 'r',
-          code: 'KeyR',
-          bubbles: true
-        });
-        window.dispatchEvent(event);
+        gameManager.restart();
         if (DEBUG_CONFIG.logSystemLifecycle) {
           console.log('Game restarted through GameManager restart logic');
         }
@@ -147,12 +139,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
 
   const handleStart = useCallback(() => {
     if (coordinatorRef.current) {
-      const gameState = coordinatorRef.current.getSystem('GameState') as GameState | null;
       const gameManager = coordinatorRef.current.getGameManager();
-      
-      if (gameState && gameManager) {
+
+      if (gameManager) {
         const managerState = gameManager.getState();
-        
+
         // If game is over, perform restart instead
         if (managerState.gameOver) {
           if (DEBUG_CONFIG.logSystemLifecycle) {
@@ -162,7 +153,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         } else {
           // Hide start screen and start the game
           setShowStartScreen(false);
-          gameState.startGame();
+          gameManager.startGame();
           if (DEBUG_CONFIG.logSystemLifecycle) {
             console.log('Game started through event system');
           }
@@ -281,11 +272,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       // Only handle debug mode toggle here - GameManager handles the rest
       switch (event.key.toLowerCase()) {
         case 'd':
-          // Don't prevent default here - let GameManager handle it
-          // Update local debug state after a small delay
-          setTimeout(() => {
+          // Defer past the synchronous keydown dispatch so GameManager's
+          // listener has applied the toggle before we read it back.
+          queueMicrotask(() => {
             setDebugMode(gameManager.getDebugMode());
-          }, 50);
+          });
           break;
         default:
           // Other keys are handled by GameManager directly
@@ -438,19 +429,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     if (coordinatorRef.current) {
       const gameManager = coordinatorRef.current.getGameManager();
       if (gameManager) {
-        // Simulate pressing the 'D' key by dispatching a keyboard event
-        // This ensures the debug button behaves exactly like pressing 'D'
-        const event = new KeyboardEvent('keydown', {
-          key: 'd',
-          code: 'KeyD',
-          bubbles: true
-        });
-        window.dispatchEvent(event);
-        
-        // Update local state after a small delay to allow the event to process
-        setTimeout(() => {
-          setDebugMode(gameManager.getDebugMode());
-        }, 50);
+        gameManager.toggleDebug();
+        setDebugMode(gameManager.getDebugMode());
       }
     }
   };

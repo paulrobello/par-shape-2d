@@ -66,7 +66,7 @@ export const EditorCanvas: React.FC = () => {
       window.removeEventListener('dragover', handleWindowDragOver);
       window.removeEventListener('drop', handleWindowDrop);
     };
-  }, [theme]); // Include theme in dependency array
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- mount-once: theme applied at init; updates flow through the dedicated effect below
 
   // Update theme when it changes
   useEffect(() => {
