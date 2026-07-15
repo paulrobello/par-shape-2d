@@ -4,7 +4,7 @@
 
 import { IGameEventCoordinator, ManagerContext } from './GameManagerTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
-import { eventBus } from '@/game/events/EventBus';
+import { EventBus } from '@/game/events/EventBus';
 import { HapticUtils } from '@/shared/utils/HapticUtils';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 
@@ -31,9 +31,10 @@ export class GameEventCoordinator implements IGameEventCoordinator {
   private managers: ManagerContext | null = null;
   private eventRegistry: EventHandlerRegistry | null = null;
   private systemCoordinator: import('../SystemCoordinator').SystemCoordinator | null = null;
+  private readonly eventBus: EventBus;
 
-  constructor() {
-    // Don't extend BaseSystem to avoid initialization issues
+  constructor(eventBus: EventBus) {
+    this.eventBus = eventBus;
   }
 
   setManagers(managers: ManagerContext): void {
@@ -51,7 +52,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     }
 
     // Create event registry with namespace
-    this.eventRegistry = new EventHandlerRegistry(eventBus)
+    this.eventRegistry = new EventHandlerRegistry(this.eventBus)
       .withNamespace('GameEventCoordinator')
       .withDebug(DEBUG_CONFIG.logEventFlow);
 
@@ -112,7 +113,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
 
   private emit(event: unknown): void {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    eventBus.emit(event as any);
+    this.eventBus.emit(event as any);
   }
 
   routeEvent(eventType: string, data: unknown): void {

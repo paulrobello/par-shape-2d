@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from '../core/BaseSystem';
+import { EventBus } from '../events/EventBus';
 import { Container, HoldingHole, ScrewColor } from '../../types/game';
 import { GAME_CONFIG, DEBUG_CONFIG } from '../../shared/utils/Constants';
 
@@ -21,8 +22,8 @@ export class ContainerStrategyManager extends BaseSystem {
   private totalScrewsInLevel = 0;
   private screwsCollected = 0;
 
-  constructor() {
-    super('ContainerStrategyManager');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'ContainerStrategyManager');
   }
 
   async onInitialize(): Promise<void> {

@@ -9,7 +9,7 @@ import { Shape } from '@/game/entities/Shape';
 import { Vector2, ScrewColor, Container, HoldingHole } from '@/types/game';
 import { GAME_CONFIG, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { ScrewConstraintResult } from '@/shared/physics/ConstraintUtils';
-import { eventBus } from '../events/EventBus';
+import { EventBus } from '../events/EventBus';
 import { findAndReserveScrewDestination } from '../utils/ScrewContainerUtils';
 import { HapticUtils } from '@/shared/utils/HapticUtils';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
@@ -71,8 +71,8 @@ export class ScrewManager extends BaseSystem {
    */
   private static readonly REMOVABILITY_DEBUG_THROTTLE_MS = 5000;
 
-  constructor() {
-    super('ScrewManager');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'ScrewManager');
     
     // Initialize state
     this.state = {
@@ -92,7 +92,7 @@ export class ScrewManager extends BaseSystem {
     // Initialize services
     this.animationService = new ScrewAnimationService(
       this.state.screws,
-      eventBus,
+      this.eventBus,
       'ScrewManager'
     );
 
@@ -100,13 +100,13 @@ export class ScrewManager extends BaseSystem {
 
     this.placementService = new ScrewPlacementService(
       { screwCounter: this.state.screwCounter },
-      eventBus,
+      this.eventBus,
       'ScrewManager'
     );
 
     this.physicsService = new ScrewPhysicsService(
       this.state, // Pass the entire state object so it maintains reference
-      eventBus,
+      this.eventBus,
       'ScrewManager'
     );
 
@@ -117,13 +117,13 @@ export class ScrewManager extends BaseSystem {
         holdingHoles: this.state.holdingHoles,
         virtualGameWidth: this.state.virtualGameWidth,
       },
-      eventBus,
+      this.eventBus,
       'ScrewManager'
     );
 
     this.eventHandler = new ScrewEventHandler(
       this.state,
-      eventBus,
+      this.eventBus,
       'ScrewManager',
       {
         onShapeCreated: () => this.handleShapeCreated(),

@@ -2,7 +2,7 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { SystemCoordinator } from '@/game/core/SystemCoordinator';
-import { eventFlowValidator } from '@/game/core/EventFlowValidator';
+import { EventFlowValidator } from '@/game/core/EventFlowValidator';
 import { GameEvent } from '@/game/events/EventTypes';
 import { GAME_CONFIG, getTotalLayersForLevel, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DeviceDetection } from '@/game/utils/DeviceDetection';
@@ -193,6 +193,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     // Initialize system coordinator
     const coordinator = new SystemCoordinator();
     coordinatorRef.current = coordinator;
+
+    // Event flow validator uses the coordinator-owned bus (ARC-006)
+    const eventFlowValidator = new EventFlowValidator(coordinator.getEventBus());
 
     const initializeSystems = async () => {
       try {

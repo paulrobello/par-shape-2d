@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from '../BaseSystem';
+import { EventBus } from '../../events/EventBus';
 import { GameState as IGameState, Level, Container, HoldingHole, FullGameSave } from '@/types/game';
 import { GAME_CONFIG, DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
 import { JsonUtils } from '@/shared/validation/JsonUtils';
@@ -15,8 +16,8 @@ import {
 export class SaveLoadManager extends BaseSystem {
   private isSaving = false;
 
-  constructor() {
-    super('SaveLoadManager');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'SaveLoadManager');
   }
 
   protected async onInitialize(): Promise<void> {

@@ -25,7 +25,7 @@ import { HapticUtils } from '@/shared/utils/HapticUtils';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 import { ThrottleUtils } from '@/shared/utils/ThrottleUtils';
-import { eventBus } from '../../events/EventBus';
+import { EventBus } from '../../events/EventBus';
 
 export class ContainerManager extends BaseSystem {
   private containers: Container[] = [];
@@ -47,8 +47,8 @@ export class ContainerManager extends BaseSystem {
   // Event registry for bulk subscriptions
   private eventRegistry: EventHandlerRegistry | null = null;
 
-  constructor() {
-    super('ContainerManager');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'ContainerManager');
     
     // Create throttled update function
     this.throttledUpdateContainers = ThrottleUtils.throttle(
@@ -77,7 +77,7 @@ export class ContainerManager extends BaseSystem {
 
   private setupEventHandlers(): void {
     // Create event registry with namespace
-    this.eventRegistry = new EventHandlerRegistry(eventBus)
+    this.eventRegistry = new EventHandlerRegistry(this.eventBus)
       .withNamespace('ContainerManager')
       .withDebug(DEBUG_CONFIG.logScrewDebug);
 
@@ -147,7 +147,7 @@ export class ContainerManager extends BaseSystem {
   private updateContainersFromInventory(clearExisting = false): void {
     // Get complete screw inventory from ScrewManager via event-driven request
     EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
-      eventBus,
+      this.eventBus,
       'remaining:screws:requested',
       {
         callback: (visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, visibleColors: Set<string>) => {
@@ -260,7 +260,7 @@ export class ContainerManager extends BaseSystem {
     
     // Emit state update
     EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
-      eventBus,
+      this.eventBus,
       'container:state:updated',
       {
         containers: this.getContainers() // Use getter to maintain proper order
@@ -316,7 +316,7 @@ export class ContainerManager extends BaseSystem {
         
         // Emit event to clear any holding holes containing screws from this container
         EventEmissionUtils.emit<ContainerRemovingScrewsEvent>(
-          eventBus,
+          this.eventBus,
           'container:removing:screws',
           {
             containerIndex: visualIndex,
@@ -346,7 +346,7 @@ export class ContainerManager extends BaseSystem {
           
           // Emit removal event
           EventEmissionUtils.emit<ContainerRemovedEvent>(
-            eventBus,
+            this.eventBus,
             'container:removed',
             {
               containerIndex: visualIndex,
@@ -364,7 +364,7 @@ export class ContainerManager extends BaseSystem {
           
           // NOW check for replacement containers and create them with fade-in animation
           EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
-            eventBus,
+            this.eventBus,
             'remaining:screws:requested',
             {
               callback: (visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, visibleColors: Set<string>) => {
@@ -434,7 +434,7 @@ export class ContainerManager extends BaseSystem {
             container.isFull = true;
             
             EventEmissionUtils.emit<ContainerFilledEvent>(
-              eventBus,
+              this.eventBus,
               'container:filled',
               {
                 containerIndex: toContainerIndex,
@@ -446,7 +446,7 @@ export class ContainerManager extends BaseSystem {
           
           // Emit container state update
           EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
-            eventBus,
+            this.eventBus,
             'container:state:updated',
             {
               containers: this.getContainers() // Use getter to maintain proper order
@@ -513,7 +513,7 @@ export class ContainerManager extends BaseSystem {
       
       // Emit state update
       EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
-        eventBus,
+        this.eventBus,
         'container:state:updated',
         {
           containers: this.getContainers() // Use getter to maintain proper order
@@ -591,7 +591,7 @@ export class ContainerManager extends BaseSystem {
       
       // Emit state update
       EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
-        eventBus,
+        this.eventBus,
         'container:state:updated',
         {
           containers: this.getContainers() // Use getter to maintain proper order
@@ -714,7 +714,7 @@ export class ContainerManager extends BaseSystem {
       
       // Emit burst started event
       EventEmissionUtils.emit<LevelCompletionBurstStartedEvent>(
-        eventBus,
+        this.eventBus,
         'level:completion:burst:started',
         {
           position: centerPosition,
@@ -727,7 +727,7 @@ export class ContainerManager extends BaseSystem {
       
       // Emit container all removed event
       EventEmissionUtils.emit<ContainerAllRemovedEvent>(
-        eventBus,
+        this.eventBus,
         'container:all_removed',
         {}
       );
@@ -748,7 +748,7 @@ export class ContainerManager extends BaseSystem {
         
         // Emit burst completed event
         EventEmissionUtils.emit<LevelCompletionBurstCompletedEvent>(
-          eventBus,
+          this.eventBus,
           'level:completion:burst:completed',
           {
             position: { x: 0, y: 0 } // Position not needed for completion event
@@ -797,7 +797,7 @@ export class ContainerManager extends BaseSystem {
     
     // Emit burst started event
     EventEmissionUtils.emit<LevelCompletionBurstStartedEvent>(
-      eventBus,
+      this.eventBus,
       'level:completion:burst:started',
       {
         position: centerPosition,

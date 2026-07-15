@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from '../BaseSystem';
+import { EventBus } from '../../events/EventBus';
 import { HoldingHole, ScrewColor } from '@/types/game';
 import { GAME_CONFIG, UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import {
@@ -21,8 +22,8 @@ export class HoldingHoleManager extends BaseSystem {
   private virtualGameWidth = GAME_CONFIG.canvas.width;
   private virtualGameHeight = GAME_CONFIG.canvas.height;
 
-  constructor() {
-    super('HoldingHoleManager');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'HoldingHoleManager');
   }
 
   protected async onInitialize(): Promise<void> {

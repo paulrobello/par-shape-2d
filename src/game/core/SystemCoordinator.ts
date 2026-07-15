@@ -12,7 +12,7 @@ import { ProgressTracker } from '../systems/ProgressTracker';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ShapeRegistry } from '../systems/ShapeRegistry';
 // Removed precomputation system imports - no longer using precomputation system
-import { eventBus } from '../events/EventBus';
+import { EventBus } from '../events/EventBus';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 
 /**
@@ -32,6 +32,13 @@ export class SystemCoordinator {
   private systems: Map<string, BaseSystem> = new Map();
   private isInitialized = false;
   private isDestroyed = false;
+
+  /**
+   * The game event bus, owned by this coordinator (ARC-006). Injected into
+   * every BaseSystem and into non-system consumers (debug tools, validator,
+   * coordinator) so that two game instances get independent buses.
+   */
+  private readonly eventBus: EventBus = new EventBus();
 
   // System instances
   private gameManager: GameManager | null = null;
@@ -79,7 +86,7 @@ export class SystemCoordinator {
       console.log('SystemCoordinator initialized successfully');
 
       // Emit system ready event
-      eventBus.emit({
+      this.eventBus.emit({
         type: 'system:ready',
         timestamp: Date.now()
       });
@@ -97,13 +104,13 @@ export class SystemCoordinator {
     console.log('Creating systems...');
 
     // Create systems (no initialization yet)
-    this.physicsWorld = new PhysicsWorld();
-    this.gameState = new GameState();
+    this.physicsWorld = new PhysicsWorld(this.eventBus);
+    this.gameState = new GameState(this.eventBus);
     // Removed precomputation system creation - no longer using precomputation system
-    this.screwManager = new ScrewManager();
-    this.progressTracker = new ProgressTracker();
-    this.layerManager = new LayerManager();
-    this.gameManager = new GameManager();
+    this.screwManager = new ScrewManager(this.eventBus);
+    this.progressTracker = new ProgressTracker(this.eventBus);
+    this.layerManager = new LayerManager(this.eventBus);
+    this.gameManager = new GameManager(this.eventBus);
 
     // Register systems
     this.systems.set('PhysicsWorld', this.physicsWorld);
@@ -237,6 +244,15 @@ export class SystemCoordinator {
 
   public getGameState(): GameState | null {
     return this.gameState;
+  }
+
+  /**
+   * Get the event bus owned by this coordinator. Non-system consumers that
+   * need the bus (EventFlowValidator, debug tools) should source it from here
+   * rather than importing a global singleton. (ARC-006)
+   */
+  public getEventBus(): EventBus {
+    return this.eventBus;
   }
 
   /**

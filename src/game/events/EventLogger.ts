@@ -4,7 +4,7 @@
  */
 
 import { EventLogger as SharedEventLogger, EventLogEntry, LogLevel } from '@/shared/events/EventLogger';
-import { eventBus } from './EventBus';
+import { EventBus } from './EventBus';
 import { GameEvent } from './EventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 
@@ -13,18 +13,35 @@ export type { EventLogEntry };
 export class EventLogger {
   private static instance: EventLogger;
   private sharedLogger: SharedEventLogger;
+  private bus: EventBus | null = null;
 
   private constructor() {
     this.sharedLogger = SharedEventLogger.getInstance('game');
-    this.sharedLogger.setEventBus(eventBus);
     this.setupEventLogging();
   }
 
-  static getInstance(): EventLogger {
+  /**
+   * Get the singleton logger. The game event bus is no longer imported as a
+   * global (ARC-006); pass it here (or via {@link setEventBus}) so the shared
+   * logger can be wired to the coordinator-owned bus. Until a bus is provided,
+   * history-dependent features are no-ops.
+   */
+  static getInstance(eventBus?: EventBus): EventLogger {
     if (!EventLogger.instance) {
       EventLogger.instance = new EventLogger();
     }
+    if (eventBus) {
+      EventLogger.instance.setEventBus(eventBus);
+    }
     return EventLogger.instance;
+  }
+
+  /**
+   * Wire the coordinator-owned event bus into the shared logger.
+   */
+  setEventBus(eventBus: EventBus): void {
+    this.bus = eventBus;
+    this.sharedLogger.setEventBus(eventBus);
   }
 
   /**
@@ -35,7 +52,7 @@ export class EventLogger {
     // We just need to ensure debug logging is enabled
     if (DEBUG_CONFIG.logEventFlow) {
       // Enable event history tracking in the event bus
-      const history = eventBus.getEventHistory(1);
+      const history = this.bus?.getEventHistory(1) ?? [];
       if (history.length === 0) {
         console.log('[EventLogger] Event history tracking enabled');
       }

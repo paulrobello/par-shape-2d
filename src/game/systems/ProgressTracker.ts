@@ -19,7 +19,7 @@ import {
 } from '../events/EventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
-import { eventBus } from '../events/EventBus';
+import { EventBus } from '../events/EventBus';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
 
 interface ProgressState {
@@ -40,8 +40,8 @@ export class ProgressTracker extends BaseSystem {
   private previousProgress = -1; // Track to prevent duplicate events
   private eventRegistry: EventHandlerRegistry | null = null;
 
-  constructor() {
-    super('ProgressTracker');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'ProgressTracker');
   }
 
   protected onInitialize(): void {
@@ -51,12 +51,12 @@ export class ProgressTracker extends BaseSystem {
     }
     
     // Emit system initialized event for validation
-    EventEmissionUtils.emitSystemInitialized(eventBus, this.systemName);
+    EventEmissionUtils.emitSystemInitialized(this.eventBus, this.systemName);
   }
 
   private setupEventListeners(): void {
     // Create event registry with namespace
-    this.eventRegistry = new EventHandlerRegistry(eventBus)
+    this.eventRegistry = new EventHandlerRegistry(this.eventBus)
       .withNamespace('ProgressTracker')
       .withDebug(DEBUG_CONFIG.logProgressTracking);
 
@@ -152,7 +152,7 @@ export class ProgressTracker extends BaseSystem {
           if (this.state.totalScrews === 0) {
             console.warn(`[ProgressTracker] No screw count received after 3 seconds, requesting manually...`);
             EventEmissionUtils.emit<import('../events/EventTypes').ScrewCountRequestedEvent>(
-              eventBus,
+              this.eventBus,
               'screw:count:requested',
               {
                 source: 'ProgressTracker-fallback'
@@ -201,7 +201,7 @@ export class ProgressTracker extends BaseSystem {
     this.executeIfActive(() => {
       // Request remaining screw counts to verify all screws are collected
       EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
-        eventBus,
+        this.eventBus,
         'remaining:screws:requested',
         {
           callback: (_visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, _visibleColors: Set<string>) => {
@@ -216,7 +216,7 @@ export class ProgressTracker extends BaseSystem {
             if (totalRemaining === 0) {
               // All screws collected and last container removed - level complete!
               EventEmissionUtils.emit<LevelWinConditionMetEvent>(
-                eventBus,
+                this.eventBus,
                 'level:win:condition:met',
                 {
                   totalScrews: this.state.totalScrews,
@@ -255,7 +255,7 @@ export class ProgressTracker extends BaseSystem {
       if (this.state.progress >= 95) {
         // Request verification of remaining screws before declaring completion
         EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
-          eventBus,
+          this.eventBus,
           'remaining:screws:requested',
           {
             callback: (_visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, _visibleColors: Set<string>) => {
@@ -302,7 +302,7 @@ export class ProgressTracker extends BaseSystem {
       }
       
       EventEmissionUtils.emit<ProgressUpdatedEvent>(
-        eventBus,
+        this.eventBus,
         'progress:updated',
         progressData
       );
@@ -310,7 +310,7 @@ export class ProgressTracker extends BaseSystem {
       // Check for level completion
       if (this.state.progress >= 100) {
         EventEmissionUtils.emit<LevelWinConditionMetEvent>(
-          eventBus,
+          this.eventBus,
           'level:win:condition:met',
           {
             totalScrews: this.state.totalScrews,
@@ -352,7 +352,7 @@ export class ProgressTracker extends BaseSystem {
       
       // Emit reset progress event
       EventEmissionUtils.emit<ProgressUpdatedEvent>(
-        eventBus,
+        this.eventBus,
         'progress:updated',
         {
           totalScrews: 0,

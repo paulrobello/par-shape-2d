@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from '../core/BaseSystem';
+import { EventBus } from '../events/EventBus';
 import { PhysicsWorld as SharedPhysicsWorld } from '@/shared/physics/PhysicsWorld';
 import { Body, Constraint } from 'matter-js';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
@@ -25,8 +26,8 @@ import {
 export class PhysicsWorld extends BaseSystem {
   private sharedPhysicsWorld: SharedPhysicsWorld;
 
-  constructor() {
-    super('PhysicsWorld');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'PhysicsWorld');
     
     // Create shared physics world with game configuration
     this.sharedPhysicsWorld = new SharedPhysicsWorld({

@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from './BaseSystem';
+import { EventBus } from '../events/EventBus';
 import { GameState as IGameState, Level, Container, HoldingHole, ScrewColor } from '@/types/game';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { GameStateCore } from './GameStateCore';
@@ -27,14 +28,14 @@ export class GameState extends BaseSystem {
   private holdingHoleManager: HoldingHoleManager;
   private saveLoadManager: SaveLoadManager;
 
-  constructor() {
-    super('GameState');
-    
-    // Initialize sub-managers
-    this.gameStateCore = new GameStateCore();
-    this.containerManager = new ContainerManager();
-    this.holdingHoleManager = new HoldingHoleManager();
-    this.saveLoadManager = new SaveLoadManager();
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'GameState');
+
+    // Initialize sub-managers with the injected bus
+    this.gameStateCore = new GameStateCore(eventBus);
+    this.containerManager = new ContainerManager(eventBus);
+    this.holdingHoleManager = new HoldingHoleManager(eventBus);
+    this.saveLoadManager = new SaveLoadManager(eventBus);
   }
 
   protected async onInitialize(): Promise<void> {

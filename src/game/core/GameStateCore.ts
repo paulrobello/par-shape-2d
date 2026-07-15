@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from './BaseSystem';
+import { EventBus } from '../events/EventBus';
 import { GameState as IGameState, Level } from '@/types/game';
 import { DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
 import {
@@ -24,8 +25,8 @@ export class GameStateCore extends BaseSystem {
   private hasUnsavedChanges = false;
   private isResetting = false;
 
-  constructor() {
-    super('GameStateCore');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'GameStateCore');
     this.state = this.createInitialState();
     this.level = this.createInitialLevel();
   }

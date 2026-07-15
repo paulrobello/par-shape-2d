@@ -5,7 +5,7 @@
 
 import { BaseSystem } from './BaseSystem';
 import { GameLoop } from './GameLoop';
-import { eventBus } from '../events/EventBus';
+import { EventBus } from '../events/EventBus';
 import { DEBUG_CONFIG, UI_CONSTANTS } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
@@ -56,16 +56,16 @@ export class GameManager extends BaseSystem {
     readonly handleKeyUp: (event: KeyboardEvent) => void;
   };
 
-  constructor() {
-    super('GameManager');
-    
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'GameManager');
+
     // Initialize all manager modules
     this.stateManager = new GameStateManager();
     this.renderManager = new GameRenderManager();
     this.uiManager = new GameUIManager();
     this.timerManager = new GameTimerManager();
     this.debugManager = new GameDebugManager();
-    this.eventCoordinator = new GameEventCoordinator();
+    this.eventCoordinator = new GameEventCoordinator(this.eventBus);
 
     // Bind event handlers once for proper cleanup
     this.boundEventHandlers = {
@@ -111,7 +111,7 @@ export class GameManager extends BaseSystem {
     this.eventCoordinator.setupEventHandlers();
     
     // Emit initialization event for EventFlowValidator
-    EventEmissionUtils.emitSystemInitialized(eventBus, 'GameManager');
+    EventEmissionUtils.emitSystemInitialized(this.eventBus, 'GameManager');
   }
 
   // Public API methods (maintaining compatibility)
@@ -139,7 +139,7 @@ export class GameManager extends BaseSystem {
       this.emitBoundsChanged();
 
       // Try to restore game state
-      EventEmissionUtils.emit(eventBus, 'restore:requested');
+      EventEmissionUtils.emit(this.eventBus, 'restore:requested');
     });
   }
 
@@ -287,7 +287,7 @@ export class GameManager extends BaseSystem {
       if (DEBUG_CONFIG.logSystemLifecycle) {
         DebugLogger.logGame('Level complete screen clicked, requesting next level');
       }
-      EventEmissionUtils.emit(eventBus, 'next:level:requested');
+      EventEmissionUtils.emit(this.eventBus, 'next:level:requested');
       return;
     }
 
@@ -316,7 +316,7 @@ export class GameManager extends BaseSystem {
     // Handle screw interaction
     const screw = this.findScrewAtPoint(point, inputType);
     if (screw) {
-      EventEmissionUtils.emit<ScrewClickedEvent>(eventBus, 'screw:clicked', {
+      EventEmissionUtils.emit<ScrewClickedEvent>(this.eventBus, 'screw:clicked', {
         screw: screw,
         position: point,
         forceRemoval: this.debugManager.isDebugBypassEnabled()
@@ -519,7 +519,7 @@ export class GameManager extends BaseSystem {
 
       // Reset all game systems by emitting game started event
       if (this.state.systemCoordinator) {
-        EventEmissionUtils.emit(eventBus, 'game:started');
+        EventEmissionUtils.emit(this.eventBus, 'game:started');
       }
     });
   }
@@ -527,7 +527,7 @@ export class GameManager extends BaseSystem {
   public toggleDebug(): boolean {
     return this.executeIfActive<boolean>(() => {
       const newDebugMode = this.debugManager.toggleDebugMode();
-      EventEmissionUtils.emit<DebugModeToggledEvent>(eventBus, 'debug:mode:toggled', {
+      EventEmissionUtils.emit<DebugModeToggledEvent>(this.eventBus, 'debug:mode:toggled', {
         enabled: newDebugMode
       });
       return newDebugMode;
@@ -536,7 +536,7 @@ export class GameManager extends BaseSystem {
 
   private handleGameOver(): void {
     console.log('🚨 Game over triggered manually');
-    EventEmissionUtils.emit<GameOverEvent>(eventBus, 'game:over', {
+    EventEmissionUtils.emit<GameOverEvent>(this.eventBus, 'game:over', {
       finalScore: this.stateManager.getScore().total,
       reason: 'user_triggered'
     });
@@ -566,7 +566,7 @@ export class GameManager extends BaseSystem {
     this.uiManager.showMenuOverlay();
     
     // Pause physics when menu is shown
-    EventEmissionUtils.emit(eventBus, 'game:paused');
+    EventEmissionUtils.emit(this.eventBus, 'game:paused');
 
     if (DEBUG_CONFIG.logSystemLifecycle) {
       console.log('🔋 Game paused: Menu overlay shown');
@@ -577,7 +577,7 @@ export class GameManager extends BaseSystem {
     this.uiManager.hideMenuOverlay();
     
     // Resume physics when menu is hidden
-    EventEmissionUtils.emit(eventBus, 'game:resumed');
+    EventEmissionUtils.emit(this.eventBus, 'game:resumed');
 
     if (DEBUG_CONFIG.logSystemLifecycle) {
       console.log('▶️ Game resumed: Menu overlay hidden');
@@ -601,7 +601,7 @@ export class GameManager extends BaseSystem {
     }
 
     // Emit level win condition met event to trigger level completion
-    EventEmissionUtils.emit<LevelWinConditionMetEvent>(eventBus, 'level:win:condition:met', {
+    EventEmissionUtils.emit<LevelWinConditionMetEvent>(this.eventBus, 'level:win:condition:met', {
       totalScrews: 100, // Dummy values for debug
       finalProgress: 100
     });
@@ -640,7 +640,7 @@ export class GameManager extends BaseSystem {
       const height = renderState.virtualGameHeight;
 
       EventEmissionUtils.emitBoundsChanged(
-        eventBus,
+        this.eventBus,
         width,
         height,
         renderState.canvasScale || 1,

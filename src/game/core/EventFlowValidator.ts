@@ -3,13 +3,15 @@
  * Used for testing and debugging the event-driven architecture
  */
 
-import { eventBus } from '../events/EventBus';
+import { EventBus } from '../events/EventBus';
 import { GameEvent } from '../events/EventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 
 export class EventFlowValidator {
   private eventLog: GameEvent[] = [];
   private subscriptionId: string | null = null;
+
+  constructor(private readonly eventBus: EventBus) {}
 
   /**
    * Start monitoring all events
@@ -49,7 +51,7 @@ export class EventFlowValidator {
    * Subscribe to a specific event type for monitoring
    */
   private subscribeToEventType(eventType: string): void {
-    eventBus.subscribe(
+    this.eventBus.subscribe(
       eventType as GameEvent['type'],
       (event: GameEvent) => {
         this.logEvent(event);
@@ -99,7 +101,7 @@ export class EventFlowValidator {
    */
   stopMonitoring(): void {
     if (this.subscriptionId) {
-      eventBus.unsubscribe(this.subscriptionId);
+      this.eventBus.unsubscribe(this.subscriptionId);
       this.subscriptionId = null;
       if (DEBUG_CONFIG.logEventFlow) {
         console.log('✅ EventFlowValidator stopped monitoring events');
@@ -198,7 +200,7 @@ export class EventFlowValidator {
    */
   testEventEmission(): boolean {
     try {
-      eventBus.emit({
+      this.eventBus.emit({
         type: 'debug:info:requested',
         timestamp: Date.now(),
         infoType: 'performance',
@@ -225,6 +227,3 @@ export class EventFlowValidator {
     }
   }
 }
-
-// Create a global instance for easy access
-export const eventFlowValidator = new EventFlowValidator();

@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from '../core/BaseSystem';
+import { EventBus } from '../events/EventBus';
 import { Layer } from '@/game/entities/Layer';
 import { Shape } from '@/game/entities/Shape';
 import { ShapeFactory } from '@/game/systems/ShapeFactory';
@@ -45,8 +46,8 @@ interface LayerManagerState {
 export class LayerManager extends BaseSystem {
   private state: LayerManagerState;
 
-  constructor(maxLayers: number = 10) {
-    super('LayerManager');
+  constructor(eventBus: EventBus, maxLayers: number = 10) {
+    super(eventBus, 'LayerManager');
     
     this.state = {
       layers: [],
