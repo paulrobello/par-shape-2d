@@ -8,7 +8,7 @@ import { RenderContext } from '../core/RenderContext';
 import { GeometryRenderer } from '../core/GeometryRenderer';
 import { TextRenderer } from './TextRenderer';
 import { DebugRenderer } from './DebugRenderer';
-import { withContext, withTransform, withClip, withCompositeOperation } from '../core/CanvasUtils';
+import { withContext, withTransform, withClip, withCompositeOperation } from '../core/CanvasContext';
 import { ColorTheme, getThemeForEnvironment, hexToRgba } from '../styles/ColorTheme';
 import { UI_CONSTANTS } from '@/shared/utils/Constants';
 

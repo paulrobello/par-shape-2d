@@ -1,5 +1,5 @@
 /**
- * CanvasUtils - Common canvas operations and drawing utilities
+ * CanvasDrawing - Common canvas operations and drawing utilities
  * 
  * Provides reusable patterns for:
  * - Context state management
@@ -49,12 +49,12 @@ export interface RoundedRectOptions {
   bottomRight?: number;
 }
 
-export class CanvasUtils {
+export class CanvasDrawing {
   /**
    * Execute a drawing operation with saved/restored context state
    * 
    * @example
-   * CanvasUtils.withContext(ctx, (ctx) => {
+   * CanvasDrawing.withContext(ctx, (ctx) => {
    *   ctx.translate(100, 100);
    *   ctx.rotate(Math.PI / 4);
    *   ctx.fillRect(-50, -50, 100, 100);
@@ -76,7 +76,7 @@ export class CanvasUtils {
    * Apply drawing styles to context
    * 
    * @example
-   * CanvasUtils.applyStyle(ctx, {
+   * CanvasDrawing.applyStyle(ctx, {
    *   fillStyle: '#ff0000',
    *   strokeStyle: '#000000',
    *   lineWidth: 2,
@@ -103,11 +103,11 @@ export class CanvasUtils {
    * Draw a rounded rectangle
    * 
    * @example
-   * CanvasUtils.drawRoundedRect(ctx, 10, 10, 100, 50, 10);
+   * CanvasDrawing.drawRoundedRect(ctx, 10, 10, 100, 50, 10);
    * ctx.fill();
    * 
    * // Different corner radii
-   * CanvasUtils.drawRoundedRect(ctx, 10, 10, 100, 50, {
+   * CanvasDrawing.drawRoundedRect(ctx, 10, 10, 100, 50, {
    *   topLeft: 10,
    *   topRight: 5,
    *   bottomLeft: 0,
@@ -143,7 +143,7 @@ export class CanvasUtils {
    * Draw a circle
    * 
    * @example
-   * CanvasUtils.drawCircle(ctx, 50, 50, 20);
+   * CanvasDrawing.drawCircle(ctx, 50, 50, 20);
    * ctx.fill();
    */
   static drawCircle(
@@ -166,7 +166,7 @@ export class CanvasUtils {
    *   { x: 100, y: 0 },
    *   { x: 50, y: 100 }
    * ];
-   * CanvasUtils.drawPolygon(ctx, points);
+   * CanvasDrawing.drawPolygon(ctx, points);
    * ctx.stroke();
    */
   static drawPolygon(
@@ -192,7 +192,7 @@ export class CanvasUtils {
    * Draw a line between two points
    * 
    * @example
-   * CanvasUtils.drawLine(ctx, { x: 0, y: 0 }, { x: 100, y: 100 }, {
+   * CanvasDrawing.drawLine(ctx, { x: 0, y: 0 }, { x: 100, y: 100 }, {
    *   strokeStyle: '#ff0000',
    *   lineWidth: 2
    * });
@@ -216,7 +216,7 @@ export class CanvasUtils {
    * Draw an arrow
    * 
    * @example
-   * CanvasUtils.drawArrow(ctx, { x: 0, y: 0 }, { x: 100, y: 0 }, {
+   * CanvasDrawing.drawArrow(ctx, { x: 0, y: 0 }, { x: 100, y: 0 }, {
    *   headLength: 15,
    *   headAngle: Math.PI / 6
    * });
@@ -266,7 +266,7 @@ export class CanvasUtils {
    * Draw text with style
    * 
    * @example
-   * CanvasUtils.drawText(ctx, 'Hello World', 100, 100, {
+   * CanvasDrawing.drawText(ctx, 'Hello World', 100, 100, {
    *   font: '20px Arial',
    *   fillStyle: '#000000',
    *   textAlign: 'center',
@@ -310,7 +310,7 @@ export class CanvasUtils {
    * Create a linear gradient
    * 
    * @example
-   * const gradient = CanvasUtils.createLinearGradient(ctx, 0, 0, 100, 100, [
+   * const gradient = CanvasDrawing.createLinearGradient(ctx, 0, 0, 100, 100, [
    *   { offset: 0, color: '#ff0000' },
    *   { offset: 0.5, color: '#00ff00' },
    *   { offset: 1, color: '#0000ff' }
@@ -336,7 +336,7 @@ export class CanvasUtils {
    * Create a radial gradient
    * 
    * @example
-   * const gradient = CanvasUtils.createRadialGradient(ctx, 50, 50, 0, 50, 50, 50, [
+   * const gradient = CanvasDrawing.createRadialGradient(ctx, 50, 50, 0, 50, 50, 50, [
    *   { offset: 0, color: '#ffffff' },
    *   { offset: 1, color: '#000000' }
    * ]);
@@ -362,7 +362,7 @@ export class CanvasUtils {
    * Clear a rectangular area
    * 
    * @example
-   * CanvasUtils.clear(ctx, 0, 0, canvas.width, canvas.height);
+   * CanvasDrawing.clear(ctx, 0, 0, canvas.width, canvas.height);
    */
   static clear(
     ctx: CanvasRenderingContext2D,
@@ -378,7 +378,7 @@ export class CanvasUtils {
    * Clear entire canvas
    * 
    * @example
-   * CanvasUtils.clearCanvas(ctx, canvas.width, canvas.height);
+   * CanvasDrawing.clearCanvas(ctx, canvas.width, canvas.height);
    */
   static clearCanvas(
     ctx: CanvasRenderingContext2D,
@@ -392,7 +392,7 @@ export class CanvasUtils {
    * Apply transform to context
    * 
    * @example
-   * CanvasUtils.transform(ctx, {
+   * CanvasDrawing.transform(ctx, {
    *   translate: { x: 100, y: 100 },
    *   rotate: Math.PI / 4,
    *   scale: { x: 2, y: 2 }
@@ -432,7 +432,7 @@ export class CanvasUtils {
    * Draw image with optional clipping
    * 
    * @example
-   * CanvasUtils.drawImage(ctx, image, {
+   * CanvasDrawing.drawImage(ctx, image, {
    *   x: 100,
    *   y: 100,
    *   width: 200,
@@ -478,9 +478,9 @@ export class CanvasUtils {
    * Create and manage offscreen canvas for performance
    * 
    * @example
-   * const offscreen = CanvasUtils.createOffscreenCanvas(200, 200);
+   * const offscreen = CanvasDrawing.createOffscreenCanvas(200, 200);
    * // Draw to offscreen.ctx
-   * CanvasUtils.drawCircle(offscreen.ctx, 100, 100, 50);
+   * CanvasDrawing.drawCircle(offscreen.ctx, 100, 100, 50);
    * offscreen.ctx.fill();
    * // Draw offscreen to main canvas
    * ctx.drawImage(offscreen.canvas, 0, 0);
@@ -500,7 +500,7 @@ export class CanvasUtils {
    * Measure text dimensions
    * 
    * @example
-   * const metrics = CanvasUtils.measureText(ctx, 'Hello World', '20px Arial');
+   * const metrics = CanvasDrawing.measureText(ctx, 'Hello World', '20px Arial');
    * console.log(metrics.width, metrics.height);
    */
   static measureText(
@@ -523,7 +523,7 @@ export class CanvasUtils {
    * Create a pattern from an image
    * 
    * @example
-   * const pattern = await CanvasUtils.createPattern(ctx, 'texture.png', 'repeat');
+   * const pattern = await CanvasDrawing.createPattern(ctx, 'texture.png', 'repeat');
    * ctx.fillStyle = pattern;
    */
   static async createPattern(

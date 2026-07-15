@@ -6,7 +6,7 @@
 import { Body, Bounds, Constraint } from 'matter-js';
 import { GeometryRenderer } from '../core/GeometryRenderer';
 import { TextRenderer } from './TextRenderer';
-import { withContext } from '../core/CanvasUtils';
+import { withContext } from '../core/CanvasContext';
 import { ColorTheme } from '../styles/ColorTheme';
 
 export interface DebugOptions {

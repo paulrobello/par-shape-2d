@@ -3,7 +3,7 @@
  * Consolidated primitive shape rendering for game and editor
  */
 
-import { withContext, setFillAndStroke } from './CanvasUtils';
+import { withContext, setFillAndStroke } from './CanvasContext';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 
 export interface CircleOptions {
