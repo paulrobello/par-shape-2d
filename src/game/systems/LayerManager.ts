@@ -103,216 +103,202 @@ export class LayerManager extends BaseSystem {
 
   // Event Handlers
   private handleLevelStarted(event: LevelStartedEvent): void {
-    this.executeIfActive(() => {
-      this.initializeLevel(event.level);
-    });
+    this.initializeLevel(event.level);
   }
 
   private handleBoundsChanged(event: BoundsChangedEvent): void {
-    this.executeIfActive(() => {
-      // Store virtual game dimensions
-      this.state.virtualGameWidth = event.width;
-      this.state.virtualGameHeight = event.height;
-      
-      // Define the shape area using dynamic value from bounds event
-      // But ensure it fits within the actual canvas
-      const defaultShapeAreaY = event.shapeAreaStartY || LAYOUT_CONSTANTS.shapeArea.startY; // Fallback to static value
-      
-      // If canvas is too small, adjust the shape area to fit
-      const minShapeAreaHeight = 200; // Minimum height for shapes
-      let shapeAreaY: number = defaultShapeAreaY;
-      let shapeAreaHeight = event.height - shapeAreaY;
-      
-      // If the shape area would be too small, adjust it
-      if (shapeAreaHeight < minShapeAreaHeight) {
-        // Calculate a better shape area that fits
-        shapeAreaY = Math.max(100, event.height - minShapeAreaHeight) as number;
-        shapeAreaHeight = event.height - shapeAreaY;
-        console.warn(`Canvas height (${event.height}) is too small for default shape area. Adjusting shape area Y from ${defaultShapeAreaY} to ${shapeAreaY}`);
+    // Store virtual game dimensions
+    this.state.virtualGameWidth = event.width;
+    this.state.virtualGameHeight = event.height;
+    
+    // Define the shape area using dynamic value from bounds event
+    // But ensure it fits within the actual canvas
+    const defaultShapeAreaY = event.shapeAreaStartY || LAYOUT_CONSTANTS.shapeArea.startY; // Fallback to static value
+    
+    // If canvas is too small, adjust the shape area to fit
+    const minShapeAreaHeight = 200; // Minimum height for shapes
+    let shapeAreaY: number = defaultShapeAreaY;
+    let shapeAreaHeight = event.height - shapeAreaY;
+    
+    // If the shape area would be too small, adjust it
+    if (shapeAreaHeight < minShapeAreaHeight) {
+      // Calculate a better shape area that fits
+      shapeAreaY = Math.max(100, event.height - minShapeAreaHeight) as number;
+      shapeAreaHeight = event.height - shapeAreaY;
+      console.warn(`Canvas height (${event.height}) is too small for default shape area. Adjusting shape area Y from ${defaultShapeAreaY} to ${shapeAreaY}`);
+    }
+    
+    // Constrain shapes to the dedicated shape area only
+    this.state.currentBounds = {
+      x: 0,
+      y: shapeAreaY,
+      width: event.width,
+      height: shapeAreaHeight
+    };
+    
+    DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `🎮 LayerManager: Bounds changed event received:
+        - Canvas size: ${event.width}x${event.height}
+        - Shape area Y start: ${shapeAreaY}
+        - Shape area height: ${shapeAreaHeight}
+        - Shape area bounds: (${this.state.currentBounds.x}, ${this.state.currentBounds.y}, ${this.state.currentBounds.width}, ${this.state.currentBounds.height})`);
+    
+    // Update bounds for all existing layers
+    this.state.layers.forEach(layer => {
+      if (this.state.currentBounds) {
+        layer.updateBounds(this.state.currentBounds);
+        
+        this.emit({
+          type: 'layer:bounds:changed',
+          timestamp: Date.now(),
+          layer,
+          bounds: this.state.currentBounds
+        });
       }
-      
-      // Constrain shapes to the dedicated shape area only
-      this.state.currentBounds = {
-        x: 0,
-        y: shapeAreaY,
-        width: event.width,
-        height: shapeAreaHeight
-      };
-      
-      DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `🎮 LayerManager: Bounds changed event received:
-          - Canvas size: ${event.width}x${event.height}
-          - Shape area Y start: ${shapeAreaY}
-          - Shape area height: ${shapeAreaHeight}
-          - Shape area bounds: (${this.state.currentBounds.x}, ${this.state.currentBounds.y}, ${this.state.currentBounds.width}, ${this.state.currentBounds.height})`);
-      
-      // Update bounds for all existing layers
-      this.state.layers.forEach(layer => {
-        if (this.state.currentBounds) {
-          layer.updateBounds(this.state.currentBounds);
-          
-          this.emit({
-            type: 'layer:bounds:changed',
-            timestamp: Date.now(),
-            layer,
-            bounds: this.state.currentBounds
-          });
-        }
-      });
     });
   }
 
   private handleContainerColorsUpdated(event: ContainerColorsUpdatedEvent): void {
-    this.executeIfActive(() => {
-      this.state.containerColors = [...event.colors];
-    });
+    this.state.containerColors = [...event.colors];
   }
 
   private handleShapeFellOffScreen(event: ShapeFellOffScreenEvent): void {
-    this.executeIfActive(() => {
-      this.removeShape(event.shape.id);
-    });
+    this.removeShape(event.shape.id);
   }
 
   private handleSaveRequested(_event: SaveRequestedEvent): void {
     void _event;
-    this.executeIfActive(() => {
-      // The layer manager state will be collected by other systems
-      // Just ensure our state is consistent
-      DebugLogger.logLayer(`LayerManager save state: ${this.state.layers.length} layers, ${this.state.layersGeneratedThisLevel}/${this.state.totalLayersForLevel} generated`);
-    });
+    // The layer manager state will be collected by other systems
+    // Just ensure our state is consistent
+    DebugLogger.logLayer(`LayerManager save state: ${this.state.layers.length} layers, ${this.state.layersGeneratedThisLevel}/${this.state.totalLayersForLevel} generated`);
   }
 
   private handleRestoreRequested(_event: RestoreRequestedEvent): void {
     void _event;
-    this.executeIfActive(() => {
-      // Layers are regenerated fresh when level starts via initializeLevel()
-      // No restoration needed - layers are not persisted between sessions
-      // This handler exists for event coordination but requires no action
-    });
+    // Layers are regenerated fresh when level starts via initializeLevel()
+    // No restoration needed - layers are not persisted between sessions
+    // This handler exists for event coordination but requires no action
   }
 
   private handleShapeScrewsReady(event: ShapeScrewsReadyEvent): void {
-    this.executeIfActive(() => {
-      const { shape, screws } = event;
+    const { shape, screws } = event;
 
-      DebugLogger.logProgress(`🔍 LayerManager.handleShapeScrewsReady: Shape ${shape.id} has ${screws.length} screws`);
-      
-      // Find which layer this shape belongs to
-      const layer = this.state.layers.find(l => l.getShape(shape.id));
-      if (!layer) {
-        console.warn(`LayerManager: Could not find layer for shape ${shape.id}`);
-        return;
-      }
+    DebugLogger.logProgress(`🔍 LayerManager.handleShapeScrewsReady: Shape ${shape.id} has ${screws.length} screws`);
+    
+    // Find which layer this shape belongs to
+    const layer = this.state.layers.find(l => l.getShape(shape.id));
+    if (!layer) {
+      console.warn(`LayerManager: Could not find layer for shape ${shape.id}`);
+      return;
+    }
 
-      // Track that this shape has screws ready
-      if (!this.state.shapesWithScrewsReady.has(layer.id)) {
-        this.state.shapesWithScrewsReady.set(layer.id, new Set());
-      }
-      this.state.shapesWithScrewsReady.get(layer.id)!.add(shape.id);
+    // Track that this shape has screws ready
+    if (!this.state.shapesWithScrewsReady.has(layer.id)) {
+      this.state.shapesWithScrewsReady.set(layer.id, new Set());
+    }
+    this.state.shapesWithScrewsReady.get(layer.id)!.add(shape.id);
 
-      // Track screw counts per shape from the event
-      if (!this.state.screwCountsByShape) {
-        this.state.screwCountsByShape = new Map();
-      }
-      this.state.screwCountsByShape.set(shape.id, screws.length);
-      
-      // Also track the actual screw data from the event
-      if (!this.state.screwsByShape) {
-        this.state.screwsByShape = new Map();
-      }
-      this.state.screwsByShape.set(shape.id, screws.map(s => ({ id: s.id, color: s.color })));
+    // Track screw counts per shape from the event
+    if (!this.state.screwCountsByShape) {
+      this.state.screwCountsByShape = new Map();
+    }
+    this.state.screwCountsByShape.set(shape.id, screws.length);
+    
+    // Also track the actual screw data from the event
+    if (!this.state.screwsByShape) {
+      this.state.screwsByShape = new Map();
+    }
+    this.state.screwsByShape.set(shape.id, screws.map(s => ({ id: s.id, color: s.color })));
 
-      // Check if all shapes in this layer have screws ready
-      const expectedShapeCount = this.state.expectedShapesPerLayer.get(layer.id) || 0;
-      const shapesWithScrewsInLayer = this.state.shapesWithScrewsReady.get(layer.id)!;
-      const allShapesInLayer = layer.getAllShapes();
-      
-      DebugLogger.logProgress(`🔍 LayerManager: Layer ${layer.id} screw readiness check - ${shapesWithScrewsInLayer.size}/${expectedShapeCount} expected (${allShapesInLayer.length} currently in layer)`);
-      DebugLogger.logProgress(`🔍 All shapes in layer:`, allShapesInLayer.map(s => s.id));
-      DebugLogger.logProgress(`🔍 Shapes with screws ready:`, Array.from(shapesWithScrewsInLayer));
-      
-      if (expectedShapeCount === shapesWithScrewsInLayer.size) {
-        // All shapes in this layer have screws ready - collect screw colors
-        const screwColors: ScrewColor[] = [];
-        for (const layerShape of allShapesInLayer) {
-          // Use tracked screw data from events instead of shape.getAllScrews()
-          const screwsData = this.state.screwsByShape?.get(layerShape.id) || [];
-          for (const screw of screwsData) {
-            if (!screwColors.includes(screw.color)) {
-              screwColors.push(screw.color);
-            }
+    // Check if all shapes in this layer have screws ready
+    const expectedShapeCount = this.state.expectedShapesPerLayer.get(layer.id) || 0;
+    const shapesWithScrewsInLayer = this.state.shapesWithScrewsReady.get(layer.id)!;
+    const allShapesInLayer = layer.getAllShapes();
+    
+    DebugLogger.logProgress(`🔍 LayerManager: Layer ${layer.id} screw readiness check - ${shapesWithScrewsInLayer.size}/${expectedShapeCount} expected (${allShapesInLayer.length} currently in layer)`);
+    DebugLogger.logProgress(`🔍 All shapes in layer:`, allShapesInLayer.map(s => s.id));
+    DebugLogger.logProgress(`🔍 Shapes with screws ready:`, Array.from(shapesWithScrewsInLayer));
+    
+    if (expectedShapeCount === shapesWithScrewsInLayer.size) {
+      // All shapes in this layer have screws ready - collect screw colors
+      const screwColors: ScrewColor[] = [];
+      for (const layerShape of allShapesInLayer) {
+        // Use tracked screw data from events instead of shape.getAllScrews()
+        const screwsData = this.state.screwsByShape?.get(layerShape.id) || [];
+        for (const screw of screwsData) {
+          if (!screwColors.includes(screw.color)) {
+            screwColors.push(screw.color);
           }
         }
+      }
 
-        DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && DEBUG_CONFIG.logLayerDebug, `LayerManager: Layer ${layer.id} shapes ready with screw colors:`, screwColors);
+      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && DEBUG_CONFIG.logLayerDebug, `LayerManager: Layer ${layer.id} shapes ready with screw colors:`, screwColors);
 
-        // Emit layer shapes ready event
-        this.emit({
-          type: 'layer:shapes:ready',
-          timestamp: Date.now(),
-          layer,
-          screwColors
-        });
+      // Emit layer shapes ready event
+      this.emit({
+        type: 'layer:shapes:ready',
+        timestamp: Date.now(),
+        layer,
+        screwColors
+      });
+      
+      // Track that this layer has completed screw generation
+      this.state.layersWithScrewsReady.add(layer.id);
+      
+      // Check if ALL layers have completed screw generation
+      if (this.state.layersWithScrewsReady.size === this.state.totalLayersForLevel && !this.state.allLayersScrewsReadyEmitted) {
+        // All layers have completed screw generation
+        const totalShapes = this.state.layers.reduce((total, l) => total + l.getAllShapes().length, 0);
         
-        // Track that this layer has completed screw generation
-        this.state.layersWithScrewsReady.add(layer.id);
+        // Calculate total screws across all layers for debugging
+        const totalScrews = this.state.layers.reduce((total, layer) => {
+          return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
+            // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
+            const screwCount = this.state.screwCountsByShape?.get(shape.id) ?? shape.getAllScrews().length;
+            return shapeTotal + screwCount;
+          }, 0);
+        }, 0);
         
-        // Check if ALL layers have completed screw generation
-        if (this.state.layersWithScrewsReady.size === this.state.totalLayersForLevel && !this.state.allLayersScrewsReadyEmitted) {
-          // All layers have completed screw generation
-          const totalShapes = this.state.layers.reduce((total, l) => total + l.getAllShapes().length, 0);
-          
-          // Calculate total screws across all layers for debugging
-          const totalScrews = this.state.layers.reduce((total, layer) => {
+        // Calculate screws only from initially visible layers for progress tracking
+        // Hidden layers will be added to the count when revealed via showNextHiddenLayer()
+        const initiallyVisibleScrews = this.state.layers.reduce((total, layer) => {
+          // Only count screws from layers that are initially visible
+          if (layer.isVisible) {
             return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
               // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
               const screwCount = this.state.screwCountsByShape?.get(shape.id) ?? shape.getAllScrews().length;
               return shapeTotal + screwCount;
             }, 0);
-          }, 0);
-          
-          // Calculate screws only from initially visible layers for progress tracking
-          // Hidden layers will be added to the count when revealed via showNextHiddenLayer()
-          const initiallyVisibleScrews = this.state.layers.reduce((total, layer) => {
-            // Only count screws from layers that are initially visible
-            if (layer.isVisible) {
-              return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
-                // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
-                const screwCount = this.state.screwCountsByShape?.get(shape.id) ?? shape.getAllScrews().length;
-                return shapeTotal + screwCount;
-              }, 0);
-            }
-            return total;
-          }, 0);
-          
-          DebugLogger.logScrew(`LayerManager: ALL layers have completed screw generation. Total layers: ${this.state.layers.length}, Total shapes: ${totalShapes}, Total screws: ${totalScrews}, Initially visible screws: ${initiallyVisibleScrews}`);
+          }
+          return total;
+        }, 0);
+        
+        DebugLogger.logScrew(`LayerManager: ALL layers have completed screw generation. Total layers: ${this.state.layers.length}, Total shapes: ${totalShapes}, Total screws: ${totalScrews}, Initially visible screws: ${initiallyVisibleScrews}`);
 
-          // Always log when emitting total screw count for debugging
-          DebugLogger.logProgress(`[LayerManager] Emitting total:screw:count:set with ${initiallyVisibleScrews} screws`);
-          
-          // Mark as emitted to prevent loops
-          this.state.allLayersScrewsReadyEmitted = true;
-          
-          // Emit all layers screws ready event
-          this.emit({
-            type: 'all:layers:screws:ready',
-            timestamp: Date.now(),
-            totalLayers: this.state.layers.length,
-            totalShapes
-          });
-          
-          // Emit total screw count for progress tracking
-          // FIXED: Only include initially visible layers, hidden layers added via total:screw:count:add when revealed
-          const totalScrewCountEvent = {
-            type: 'total:screw:count:set' as const,
-            timestamp: Date.now(),
-            totalScrews: initiallyVisibleScrews,
-            source: this.systemName
-          };
-          this.emit(totalScrewCountEvent);
-        }
+        // Always log when emitting total screw count for debugging
+        DebugLogger.logProgress(`[LayerManager] Emitting total:screw:count:set with ${initiallyVisibleScrews} screws`);
+        
+        // Mark as emitted to prevent loops
+        this.state.allLayersScrewsReadyEmitted = true;
+        
+        // Emit all layers screws ready event
+        this.emit({
+          type: 'all:layers:screws:ready',
+          timestamp: Date.now(),
+          totalLayers: this.state.layers.length,
+          totalShapes
+        });
+        
+        // Emit total screw count for progress tracking
+        // FIXED: Only include initially visible layers, hidden layers added via total:screw:count:add when revealed
+        const totalScrewCountEvent = {
+          type: 'total:screw:count:set' as const,
+          timestamp: Date.now(),
+          totalScrews: initiallyVisibleScrews,
+          source: this.systemName
+        };
+        this.emit(totalScrewCountEvent);
       }
-    });
+    }
   }
 
   // Public API Methods
@@ -330,74 +316,73 @@ export class LayerManager extends BaseSystem {
    * @returns The new layer, or a placeholder `'error'` layer if the system is inactive.
    */
   public createLayer(fadeIn: boolean = false, isRestored: boolean = false): Layer {
-    return this.executeIfActive(() => {
-      const id = `layer-${++this.state.layerCounter}`;
-      const index = this.state.layers.length;
-      const physicsLayerGroup = ++this.state.physicsGroupCounter;
-      
-      // Layer depth assignment for proper visual ordering
-      // New layers (higher index) should render behind existing layers (lower index)
-      // depthIndex: higher value = renders behind (first in render loop)
-      // So layer 0 (initial) should have low depthIndex (renders front)
-      // And layer 4 (new) should have high depthIndex (renders behind)
-      const depthIndex = index; // Higher index = higher depthIndex = renders behind
-      
-      // Use round-robin color assignment to ensure variety
-      // This prevents the issue where all non-visible layers get the same color
-      const colorIndex = this.state.colorCounter % SHAPE_TINTS.length;
-      this.state.colorCounter++;
-      
-      // Now create layer with the correct color from the start
-      const layer = new Layer({ id, index, depthIndex, physicsLayerGroup, colorIndex, startFadeIn: fadeIn, isRestored });
-      
-      // Update bounds immediately if available, or use shape area default
-      if (this.state.currentBounds) {
-        layer.updateBounds(this.state.currentBounds);
-      } else {
-        // Use shape area bounds as default (fallback)
-        // Since currentBounds is null here, use the static constant
-        const defaultShapeAreaBounds = {
-          x: 0,
-          y: LAYOUT_CONSTANTS.shapeArea.startY,
-          width: GAME_CONFIG.canvas.width,
-          height: GAME_CONFIG.canvas.height - LAYOUT_CONSTANTS.shapeArea.startY
-        };
-        layer.updateBounds(defaultShapeAreaBounds);
-        if (DEBUG_CONFIG.logLayerDebug) {
-          console.warn(`No current bounds available for layer ${layer.id}, using default shape area bounds`);
-        }
+    if (this.getIsDestroyed()) return new Layer({ id: 'error', index: 0, depthIndex: 0, physicsLayerGroup: 0, colorIndex: 0 });
+    const id = `layer-${++this.state.layerCounter}`;
+    const index = this.state.layers.length;
+    const physicsLayerGroup = ++this.state.physicsGroupCounter;
+    
+    // Layer depth assignment for proper visual ordering
+    // New layers (higher index) should render behind existing layers (lower index)
+    // depthIndex: higher value = renders behind (first in render loop)
+    // So layer 0 (initial) should have low depthIndex (renders front)
+    // And layer 4 (new) should have high depthIndex (renders behind)
+    const depthIndex = index; // Higher index = higher depthIndex = renders behind
+    
+    // Use round-robin color assignment to ensure variety
+    // This prevents the issue where all non-visible layers get the same color
+    const colorIndex = this.state.colorCounter % SHAPE_TINTS.length;
+    this.state.colorCounter++;
+    
+    // Now create layer with the correct color from the start
+    const layer = new Layer({ id, index, depthIndex, physicsLayerGroup, colorIndex, startFadeIn: fadeIn, isRestored });
+    
+    // Update bounds immediately if available, or use shape area default
+    if (this.state.currentBounds) {
+      layer.updateBounds(this.state.currentBounds);
+    } else {
+      // Use shape area bounds as default (fallback)
+      // Since currentBounds is null here, use the static constant
+      const defaultShapeAreaBounds = {
+        x: 0,
+        y: LAYOUT_CONSTANTS.shapeArea.startY,
+        width: GAME_CONFIG.canvas.width,
+        height: GAME_CONFIG.canvas.height - LAYOUT_CONSTANTS.shapeArea.startY
+      };
+      layer.updateBounds(defaultShapeAreaBounds);
+      if (DEBUG_CONFIG.logLayerDebug) {
+        console.warn(`No current bounds available for layer ${layer.id}, using default shape area bounds`);
       }
-      
-      // Simply add layer to the end (layers are created in order)
-      this.state.layers.push(layer);
-      this.updateLayerVisibility();
-      
-      // Update layer indices to ensure ScrewManager has current mappings
-      this.updateLayerIndices();
+    }
+    
+    // Simply add layer to the end (layers are created in order)
+    this.state.layers.push(layer);
+    this.updateLayerVisibility();
+    
+    // Update layer indices to ensure ScrewManager has current mappings
+    this.updateLayerIndices();
 
-      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 Normal layer creation: ${layer.id} index=${index} colorIndex=${colorIndex} tint=${layer.tint} visible=${layer.isVisible}`);
+    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 Normal layer creation: ${layer.id} index=${index} colorIndex=${colorIndex} tint=${layer.tint} visible=${layer.isVisible}`);
 
-      // Always increment the generation counter
-      this.state.layersGeneratedThisLevel++;
+    // Always increment the generation counter
+    this.state.layersGeneratedThisLevel++;
 
-      const existingLayers = this.state.layers.map(l => `${l.id}:${l.index}:${l.colorIndex}`).join(', ');
-      const visibleColorIndices = this.getVisibleLayers().map(l => l.colorIndex).join(', ');
-      if (fadeIn) {
-        DebugLogger.logPhysics(`🎨 Generated layer ${this.state.layersGeneratedThisLevel}/${this.state.totalLayersForLevel} with fade-in at index ${index}, color ${colorIndex}, physics group ${physicsLayerGroup}. Existing: [${existingLayers}]. Visible colors: [${visibleColorIndices}]`);
-      } else {
-        DebugLogger.logPhysics(`🎨 Created initial layer ${this.state.layersGeneratedThisLevel}/${this.state.totalLayersForLevel} at index ${index}, color ${colorIndex}, physics group ${physicsLayerGroup}. Existing: [${existingLayers}]. Visible colors: [${visibleColorIndices}]`);
-      }
-      
-      // Emit layer created event
-      this.emit({
-        type: 'layer:created',
-        timestamp: Date.now(),
-        layer,
-        index
-      });
-      
-      return layer;
-    }) || new Layer({ id: 'error', index: 0, depthIndex: 0, physicsLayerGroup: 0, colorIndex: 0 });
+    const existingLayers = this.state.layers.map(l => `${l.id}:${l.index}:${l.colorIndex}`).join(', ');
+    const visibleColorIndices = this.getVisibleLayers().map(l => l.colorIndex).join(', ');
+    if (fadeIn) {
+      DebugLogger.logPhysics(`🎨 Generated layer ${this.state.layersGeneratedThisLevel}/${this.state.totalLayersForLevel} with fade-in at index ${index}, color ${colorIndex}, physics group ${physicsLayerGroup}. Existing: [${existingLayers}]. Visible colors: [${visibleColorIndices}]`);
+    } else {
+      DebugLogger.logPhysics(`🎨 Created initial layer ${this.state.layersGeneratedThisLevel}/${this.state.totalLayersForLevel} at index ${index}, color ${colorIndex}, physics group ${physicsLayerGroup}. Existing: [${existingLayers}]. Visible colors: [${visibleColorIndices}]`);
+    }
+    
+    // Emit layer created event
+    this.emit({
+      type: 'layer:created',
+      timestamp: Date.now(),
+      layer,
+      index
+    });
+    
+    return layer;
   }
 
   /**
@@ -408,124 +393,123 @@ export class LayerManager extends BaseSystem {
    * and marks the layer as generated. No-op if the layer is already generated.
    */
   public generateShapesForLayer(layer: Layer): void {
-    this.executeIfActive(() => {
-      if (layer.isGenerated) return;
+    if (this.getIsDestroyed()) return;
+    if (layer.isGenerated) return;
 
-      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 GENERATING SHAPES FOR LAYER ${layer.id}:
-          - Index: ${layer.index}
-          - Visible: ${layer.isVisible}
-          - Bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width.toFixed(0)}, ${layer.bounds.height.toFixed(0)})
-          - Virtual game size: ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
+    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 GENERATING SHAPES FOR LAYER ${layer.id}:
+        - Index: ${layer.index}
+        - Visible: ${layer.isVisible}
+        - Bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width.toFixed(0)}, ${layer.bounds.height.toFixed(0)})
+        - Virtual game size: ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
 
-      const shapeCount = randomIntBetween(
-        GAME_CONFIG.shapes.minPerLayer,
-        GAME_CONFIG.shapes.maxPerLayer
-      );
+    const shapeCount = randomIntBetween(
+      GAME_CONFIG.shapes.minPerLayer,
+      GAME_CONFIG.shapes.maxPerLayer
+    );
 
-      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 Will generate ${shapeCount} shapes for layer ${layer.id}`);
+    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 Will generate ${shapeCount} shapes for layer ${layer.id}`);
 
-      // Track expected number of shapes for this layer
-      this.state.expectedShapesPerLayer.set(layer.id, shapeCount);
-      DebugLogger.logProgress(`🎯 LayerManager: Set expected shapes for ${layer.id}: ${shapeCount}`);
+    // Track expected number of shapes for this layer
+    this.state.expectedShapesPerLayer.set(layer.id, shapeCount);
+    DebugLogger.logProgress(`🎯 LayerManager: Set expected shapes for ${layer.id}: ${shapeCount}`);
+    
+    // Get existing shapes in the layer to avoid overlap
+    const existingShapesInLayer = layer.getAllShapes();
+    const shapes: Shape[] = [...existingShapesInLayer];
+    
+    for (let i = 0; i < shapeCount; i++) {
+      let shapeCreated = false;
       
-      // Get existing shapes in the layer to avoid overlap
-      const existingShapesInLayer = layer.getAllShapes();
-      const shapes: Shape[] = [...existingShapesInLayer];
-      
-      for (let i = 0; i < shapeCount; i++) {
-        let shapeCreated = false;
+      for (let attempt = 0; attempt < 20 && !shapeCreated; attempt++) {
+        const shapeMargin = 50;
+        const maxWidth = layer.bounds.width;
+        const maxHeight = layer.bounds.height;
         
-        for (let attempt = 0; attempt < 20 && !shapeCreated; attempt++) {
-          const shapeMargin = 50;
-          const maxWidth = layer.bounds.width;
-          const maxHeight = layer.bounds.height;
-          
-          const usableWidth = Math.max(100, maxWidth - 2 * shapeMargin);
-          const usableHeight = Math.max(100, maxHeight - 2 * shapeMargin);
-          
-          const position = {
-            x: layer.bounds.x + shapeMargin + Math.random() * usableWidth,
-            y: layer.bounds.y + shapeMargin + Math.random() * usableHeight,
-          };
-          
-          const shape = ShapeFactory.createRandomShape(
-            position,
-            layer.id,
-            layer.index,
-            layer.physicsLayerGroup,
-            layer.colorIndex,
-            shapes,
-            layer.bounds
-          );
-          
-          // Check if the final position is strictly within bounds
-          // Shapes must be fully within the play area - no tolerance for extending outside
-          const shapeBounds = shape.getBounds();
+        const usableWidth = Math.max(100, maxWidth - 2 * shapeMargin);
+        const usableHeight = Math.max(100, maxHeight - 2 * shapeMargin);
+        
+        const position = {
+          x: layer.bounds.x + shapeMargin + Math.random() * usableWidth,
+          y: layer.bounds.y + shapeMargin + Math.random() * usableHeight,
+        };
+        
+        const shape = ShapeFactory.createRandomShape(
+          position,
+          layer.id,
+          layer.index,
+          layer.physicsLayerGroup,
+          layer.colorIndex,
+          shapes,
+          layer.bounds
+        );
+        
+        // Check if the final position is strictly within bounds
+        // Shapes must be fully within the play area - no tolerance for extending outside
+        const shapeBounds = shape.getBounds();
 
-          // Strict bounds check - shape must be completely within layer bounds
-          // Use small inward margin to ensure shapes don't touch edges
-          const margin = 2;
-          const withinBounds = (
-            shapeBounds.x >= layer.bounds.x + margin &&
-            shapeBounds.x + shapeBounds.width <= layer.bounds.x + layer.bounds.width - margin &&
-            shapeBounds.y >= layer.bounds.y + margin &&
-            shapeBounds.y + shapeBounds.height <= layer.bounds.y + layer.bounds.height - margin
-          );
+        // Strict bounds check - shape must be completely within layer bounds
+        // Use small inward margin to ensure shapes don't touch edges
+        const margin = 2;
+        const withinBounds = (
+          shapeBounds.x >= layer.bounds.x + margin &&
+          shapeBounds.x + shapeBounds.width <= layer.bounds.x + layer.bounds.width - margin &&
+          shapeBounds.y >= layer.bounds.y + margin &&
+          shapeBounds.y + shapeBounds.height <= layer.bounds.y + layer.bounds.height - margin
+        );
+        
+        if (withinBounds) {
+          DebugLogger.logConditional(DEBUG_CONFIG.logShapePositioning, `✅ Created shape ${shape.id} in layer ${layer.id} at (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
+              - Layer visible: ${layer.isVisible}
+              - Shape bounds: (${shapeBounds.x.toFixed(1)}, ${shapeBounds.y.toFixed(1)}, ${shapeBounds.width.toFixed(1)}, ${shapeBounds.height.toFixed(1)})
+              - Screws: ${shape.getAllScrews().length}`);
+          shapes.push(shape);
+          layer.addShape(shape);
+          shapeCreated = true;
           
-          if (withinBounds) {
-            DebugLogger.logConditional(DEBUG_CONFIG.logShapePositioning, `✅ Created shape ${shape.id} in layer ${layer.id} at (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
-                - Layer visible: ${layer.isVisible}
-                - Shape bounds: (${shapeBounds.x.toFixed(1)}, ${shapeBounds.y.toFixed(1)}, ${shapeBounds.width.toFixed(1)}, ${shapeBounds.height.toFixed(1)})
-                - Screws: ${shape.getAllScrews().length}`);
-            shapes.push(shape);
-            layer.addShape(shape);
-            shapeCreated = true;
-            
-            // Emit shape created event
-            this.emit({
-              type: 'shape:created',
-              timestamp: Date.now(),
-              source: 'LayerManager',
-              shape,
-              layer
-            });
-            
-            // Emit physics body added event
-            DebugLogger.logProgress(`🚀 LayerManager: Emitting physics:body:added event for shape ${shape.id} with ${shape.screws.length} screws already`);
-            this.emit({
-              type: 'physics:body:added',
-              timestamp: Date.now(),
-              source: 'LayerManager',
-              bodyId: shape.body.id.toString(),
-              shape,
-              body: shape.body // Include the actual body so PhysicsWorld can add it
-            });
-            
-            // NOTE: For composite bodies, we only add the parent body to the physics world
-            // Individual parts should NOT be added separately - Matter.js handles them automatically
-          } else {
-            // Shape was created but is out of bounds - need to clean it up properly
-            const screwCount = shape.getAllScrews().length;
-            if (DEBUG_CONFIG.logShapeCreation) {
-              console.warn(`⚠️ Shape ${shape.id} created with ${screwCount} screws but failed strict bounds check:
-                Shape bounds: (${shapeBounds.x.toFixed(1)}, ${shapeBounds.y.toFixed(1)}, ${shapeBounds.width.toFixed(1)}, ${shapeBounds.height.toFixed(1)})
-                Layer bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width}, ${layer.bounds.height})
-                Position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
-                Attempt ${attempt + 1}/20`);
-            }
-
-            // Dispose of the shape to clean up any resources (including screws)
-            shape.dispose();
+          // Emit shape created event
+          this.emit({
+            type: 'shape:created',
+            timestamp: Date.now(),
+            source: 'LayerManager',
+            shape,
+            layer
+          });
+          
+          // Emit physics body added event
+          DebugLogger.logProgress(`🚀 LayerManager: Emitting physics:body:added event for shape ${shape.id} with ${shape.screws.length} screws already`);
+          this.emit({
+            type: 'physics:body:added',
+            timestamp: Date.now(),
+            source: 'LayerManager',
+            bodyId: shape.body.id.toString(),
+            shape,
+            body: shape.body // Include the actual body so PhysicsWorld can add it
+          });
+          
+          // NOTE: For composite bodies, we only add the parent body to the physics world
+          // Individual parts should NOT be added separately - Matter.js handles them automatically
+        } else {
+          // Shape was created but is out of bounds - need to clean it up properly
+          const screwCount = shape.getAllScrews().length;
+          if (DEBUG_CONFIG.logShapeCreation) {
+            console.warn(`⚠️ Shape ${shape.id} created with ${screwCount} screws but failed strict bounds check:
+              Shape bounds: (${shapeBounds.x.toFixed(1)}, ${shapeBounds.y.toFixed(1)}, ${shapeBounds.width.toFixed(1)}, ${shapeBounds.height.toFixed(1)})
+              Layer bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width}, ${layer.bounds.height})
+              Position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
+              Attempt ${attempt + 1}/20`);
           }
-        }
-        
-        if (!shapeCreated) {
-          DebugLogger.logLayer(`Failed to place shape ${i + 1} in layer ${layer.id} after multiple attempts`);
+
+          // Dispose of the shape to clean up any resources (including screws)
+          shape.dispose();
         }
       }
       
-      layer.setGenerated(true);
-    });
+      if (!shapeCreated) {
+        DebugLogger.logLayer(`Failed to place shape ${i + 1} in layer ${layer.id} after multiple attempts`);
+      }
+    }
+    
+    layer.setGenerated(true);
   }
 
   /** @returns A shallow copy of every registered layer (insertion order). */
@@ -558,66 +542,11 @@ export class LayerManager extends BaseSystem {
    * @returns true if the shape was found and removed.
    */
   public removeShape(shapeId: string): boolean {
-    return this.executeIfActive(() => {
-      for (const layer of this.state.layers) {
-        const shape = layer.getShape(shapeId);
-        if (shape) {
-          // Emit physics body removed event
-          this.emit({
-            type: 'physics:body:removed',
-            timestamp: Date.now(),
-            bodyId: shape.body.id.toString(),
-            shape
-          });
-          
-          // For composite shapes, also remove parts
-          if (shape.isComposite && shape.parts) {
-            shape.parts.forEach(part => {
-              this.emit({
-                type: 'physics:body:removed',
-                timestamp: Date.now(),
-                bodyId: part.id.toString(),
-                shape
-              });
-            });
-          }
-          
-          // Emit shape destroyed event
-          this.emit({
-            type: 'shape:destroyed',
-            timestamp: Date.now(),
-            shape,
-            layer
-          });
-          
-          // Remove from layer
-          layer.removeShape(shapeId);
-
-          DebugLogger.logLayer(`Shape ${shapeId} removed from layer ${layer.id}. Layer empty: ${layer.isEmpty()}, has shapes with screws: ${layer.hasShapesWithScrews()}`);
-
-          return true;
-        }
-      }
-      return false;
-    }) || false;
-  }
-
-  /**
-   * Remove a layer and all of its shapes by id. Emits `physics:body:removed`
-   * and `shape:destroyed` for every shape, disposes the layer, splices it from
-   * the list, and re-indexes the remaining layers. Visibility is left for the
-   * caller to refresh.
-   * @returns true if the layer was found and removed.
-   */
-  public removeLayer(layerId: string): boolean {
-    return this.executeIfActive(() => {
-      const index = this.state.layers.findIndex(layer => layer.id === layerId);
-      if (index === -1) return false;
-      
-      const layer = this.state.layers[index];
-      
-      // Emit physics body removed events for all shapes
-      layer.getAllShapes().forEach(shape => {
+    if (this.getIsDestroyed()) return false;
+    for (const layer of this.state.layers) {
+      const shape = layer.getShape(shapeId);
+      if (shape) {
+        // Emit physics body removed event
         this.emit({
           type: 'physics:body:removed',
           timestamp: Date.now(),
@@ -644,19 +573,72 @@ export class LayerManager extends BaseSystem {
           shape,
           layer
         });
+        
+        // Remove from layer
+        layer.removeShape(shapeId);
+
+        DebugLogger.logLayer(`Shape ${shapeId} removed from layer ${layer.id}. Layer empty: ${layer.isEmpty()}, has shapes with screws: ${layer.hasShapesWithScrews()}`);
+
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Remove a layer and all of its shapes by id. Emits `physics:body:removed`
+   * and `shape:destroyed` for every shape, disposes the layer, splices it from
+   * the list, and re-indexes the remaining layers. Visibility is left for the
+   * caller to refresh.
+   * @returns true if the layer was found and removed.
+   */
+  public removeLayer(layerId: string): boolean {
+    if (this.getIsDestroyed()) return false;
+    const index = this.state.layers.findIndex(layer => layer.id === layerId);
+    if (index === -1) return false;
+    
+    const layer = this.state.layers[index];
+    
+    // Emit physics body removed events for all shapes
+    layer.getAllShapes().forEach(shape => {
+      this.emit({
+        type: 'physics:body:removed',
+        timestamp: Date.now(),
+        bodyId: shape.body.id.toString(),
+        shape
       });
       
-      // Dispose layer
-      layer.dispose();
+      // For composite shapes, also remove parts
+      if (shape.isComposite && shape.parts) {
+        shape.parts.forEach(part => {
+          this.emit({
+            type: 'physics:body:removed',
+            timestamp: Date.now(),
+            bodyId: part.id.toString(),
+            shape
+          });
+        });
+      }
       
-      // Remove from array
-      this.state.layers.splice(index, 1);
-      
-      // Update indices only (visibility will be updated by caller if needed)
-      this.updateLayerIndices();
-      
-      return true;
-    }) || false;
+      // Emit shape destroyed event
+      this.emit({
+        type: 'shape:destroyed',
+        timestamp: Date.now(),
+        shape,
+        layer
+      });
+    });
+    
+    // Dispose layer
+    layer.dispose();
+    
+    // Remove from array
+    this.state.layers.splice(index, 1);
+    
+    // Update indices only (visibility will be updated by caller if needed)
+    this.updateLayerIndices();
+    
+    return true;
   }
 
   private onLayerCleared(layer: Layer): void {
@@ -793,10 +775,9 @@ export class LayerManager extends BaseSystem {
   // Override BaseSystem update method to handle frame updates
   public update(deltaTime: number): void {
     void deltaTime; // Layer manager doesn't need frame timing
-    this.executeIfActive(() => {
-      // Update shape positions from physics bodies each frame
-      this.updateShapePositions();
-    });
+    if (this.getIsDestroyed()) return;
+    // Update shape positions from physics bodies each frame
+    this.updateShapePositions();
   }
 
   /**
@@ -808,37 +789,36 @@ export class LayerManager extends BaseSystem {
    * screw-readiness / layer-clearing lifecycle.
    */
   public updateShapePositions(): void {
-    this.executeIfActive(() => {
-      // Skip all layer management during restoration
-      if (this.state.isRestoringFlag) {
-        return;
-      }
+    if (this.getIsDestroyed()) return;
+    // Skip all layer management during restoration
+    if (this.state.isRestoringFlag) {
+      return;
+    }
+    
+    // Create a copy of layers array to avoid modification during iteration
+    const layersToCheck = [...this.state.layers];
+    
+    layersToCheck.forEach(layer => {
+      layer.updateShapePositions();
+      layer.updateFadeAnimation();
       
-      // Create a copy of layers array to avoid modification during iteration
-      const layersToCheck = [...this.state.layers];
-      
-      layersToCheck.forEach(layer => {
-        layer.updateShapePositions();
-        layer.updateFadeAnimation();
-        
-        // Update screw positions directly from shape bodies using local offsets
-        layer.getAllShapes().forEach(shape => {
-          shape.getAllScrews().forEach(screw => {
-            screw.updateFromShapeBody(shape.body);
-          });
+      // Update screw positions directly from shape bodies using local offsets
+      layer.getAllShapes().forEach(shape => {
+        shape.getAllScrews().forEach(screw => {
+          screw.updateFromShapeBody(shape.body);
         });
-        
-        // Check for shapes that have fallen off screen and remove them
-        this.cleanupOffScreenShapes(layer);
-        
-        // Note: Invisible layers are intentionally pre-generated and will be revealed later
-        // Only clean up shapes that are actually out of bounds, not just invisible
-        
-        // Check if layer is now cleared
-        if (layer.isCleared()) {
-          this.onLayerCleared(layer);
-        }
       });
+      
+      // Check for shapes that have fallen off screen and remove them
+      this.cleanupOffScreenShapes(layer);
+      
+      // Note: Invisible layers are intentionally pre-generated and will be revealed later
+      // Only clean up shapes that are actually out of bounds, not just invisible
+      
+      // Check if layer is now cleared
+      if (layer.isCleared()) {
+        this.onLayerCleared(layer);
+      }
     });
   }
 
@@ -920,111 +900,108 @@ export class LayerManager extends BaseSystem {
    * {@link showNextHiddenLayer}. Also resets generation/readiness counters.
    */
   public initializeLevel(levelNumber: number): void {
-    this.executeIfActive(() => {
-      // Clear existing layers
-      this.clearAllLayers();
+    if (this.getIsDestroyed()) return;
+    // Clear existing layers
+    this.clearAllLayers();
+    
+    // Reset layer generation counter for new level and update total layers for this level
+    this.state.layersGeneratedThisLevel = 0;
+    this.state.totalLayersForLevel = getTotalLayersForLevel(levelNumber);
+    
+    // Generate ALL layers for the level upfront, but only make some visible
+    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Generating all ${this.state.totalLayersForLevel} layers for level ${levelNumber}`);
+    
+    for (let i = 0; i < this.state.totalLayersForLevel; i++) {
+      // Create ALL layers with fade-in capability
+      const layer = this.createLayer(true); // Always enable fade-in
+      this.generateShapesForLayer(layer);
       
-      // Reset layer generation counter for new level and update total layers for this level
-      this.state.layersGeneratedThisLevel = 0;
-      this.state.totalLayersForLevel = getTotalLayersForLevel(levelNumber);
-      
-      // Generate ALL layers for the level upfront, but only make some visible
-      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Generating all ${this.state.totalLayersForLevel} layers for level ${levelNumber}`);
-      
-      for (let i = 0; i < this.state.totalLayersForLevel; i++) {
-        // Create ALL layers with fade-in capability
-        const layer = this.createLayer(true); // Always enable fade-in
-        this.generateShapesForLayer(layer);
-        
-        // Initial layers (0-3) start fully visible, hidden layers (4+) start ready for fade-in
-        if (i >= GAME_CONFIG.layer.maxVisible) {
-          layer.makeHidden();
-          // Disable physics for hidden layers
-          this.disableLayerPhysics(layer);
-          DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated but hidden with physics disabled and fade-in ready`);
-        } else {
-          // Initial visible layers start with full opacity (fade already complete)
-          layer.fadeOpacity = 1.0;
-          layer.fadeStartTime = 0;
-          DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated and visible with fade-in capability`);
-        }
+      // Initial layers (0-3) start fully visible, hidden layers (4+) start ready for fade-in
+      if (i >= GAME_CONFIG.layer.maxVisible) {
+        layer.makeHidden();
+        // Disable physics for hidden layers
+        this.disableLayerPhysics(layer);
+        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated but hidden with physics disabled and fade-in ready`);
+      } else {
+        // Initial visible layers start with full opacity (fade already complete)
+        layer.fadeOpacity = 1.0;
+        layer.fadeStartTime = 0;
+        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated and visible with fade-in capability`);
       }
-      
-      this.state.layersGeneratedThisLevel = this.state.totalLayersForLevel;
-      
-      // Ensure layer indices are properly updated after all layers and shapes are created
-      this.updateLayerIndices();
-      
-      // Update layer visibility to emit final LayersUpdatedEvent after all layers are initialized
-      this.updateLayerVisibility();
+    }
+    
+    this.state.layersGeneratedThisLevel = this.state.totalLayersForLevel;
+    
+    // Ensure layer indices are properly updated after all layers and shapes are created
+    this.updateLayerIndices();
+    
+    // Update layer visibility to emit final LayersUpdatedEvent after all layers are initialized
+    this.updateLayerVisibility();
 
-      DebugLogger.logLayer(`Initialized level ${levelNumber} with ${this.state.totalLayersForLevel} total layers. ${GAME_CONFIG.layer.maxVisible} visible initially.`);
-    });
+    DebugLogger.logLayer(`Initialized level ${levelNumber} with ${this.state.totalLayersForLevel} total layers. ${GAME_CONFIG.layer.maxVisible} visible initially.`);
   }
 
   /**
    * Show the next hidden layer (make it visible with fade-in animation)
    */
   private showNextHiddenLayer(): void {
-    this.executeIfActive(() => {
-      // Find the first hidden layer
-      const hiddenLayer = this.state.layers.find(layer => !layer.isVisible);
-      
-      if (hiddenLayer) {
-        // Log detailed information about the layer being revealed
-        const shapeCount = hiddenLayer.getAllShapes().length;
-        const totalScrews = hiddenLayer.getAllShapes().reduce((total, shape) => total + shape.getAllScrews().length, 0);
-        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Revealing hidden layer ${hiddenLayer.id}:
-            - Index: ${hiddenLayer.index}
-            - Shapes: ${shapeCount}
-            - Total screws: ${totalScrews}
-            - Bounds: (${hiddenLayer.bounds.x}, ${hiddenLayer.bounds.y}, ${hiddenLayer.bounds.width}, ${hiddenLayer.bounds.height})`);
+    // Find the first hidden layer
+    const hiddenLayer = this.state.layers.find(layer => !layer.isVisible);
+    
+    if (hiddenLayer) {
+      // Log detailed information about the layer being revealed
+      const shapeCount = hiddenLayer.getAllShapes().length;
+      const totalScrews = hiddenLayer.getAllShapes().reduce((total, shape) => total + shape.getAllScrews().length, 0);
+      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Revealing hidden layer ${hiddenLayer.id}:
+          - Index: ${hiddenLayer.index}
+          - Shapes: ${shapeCount}
+          - Total screws: ${totalScrews}
+          - Bounds: (${hiddenLayer.bounds.x}, ${hiddenLayer.bounds.y}, ${hiddenLayer.bounds.width}, ${hiddenLayer.bounds.height})`);
 
-        // Make the layer visible
-        hiddenLayer.makeVisible();
+      // Make the layer visible
+      hiddenLayer.makeVisible();
 
-        // Enable physics for all shapes in the now-visible layer
-        this.enableLayerPhysics(hiddenLayer);
+      // Enable physics for all shapes in the now-visible layer
+      this.enableLayerPhysics(hiddenLayer);
 
-        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Made layer ${hiddenLayer.id} visible with fade-in and enabled physics`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Made layer ${hiddenLayer.id} visible with fade-in and enabled physics`);
 
-        // Add the newly visible layer's screws to the total screw count for progress tracking
-        const newLayerScrews = hiddenLayer.getAllShapes().reduce((total, shape) => {
-          return total + shape.getAllScrews().length;
-        }, 0);
+      // Add the newly visible layer's screws to the total screw count for progress tracking
+      const newLayerScrews = hiddenLayer.getAllShapes().reduce((total, shape) => {
+        return total + shape.getAllScrews().length;
+      }, 0);
 
-        if (newLayerScrews > 0) {
-          DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Adding ${newLayerScrews} screws from newly visible layer ${hiddenLayer.id} to total count`);
-          this.emit({
-            type: 'total:screw:count:add',
-            timestamp: Date.now(),
-            additionalScrews: newLayerScrews,
-            source: this.systemName
-          });
-        }
-        
-        // Log shape positions to verify they're in visible area
-        if (DEBUG_CONFIG.logLayerDebug) {
-          hiddenLayer.getAllShapes().forEach(shape => {
-            const pos = shape.position;
-            const bounds = shape.getBounds();
-            DebugLogger.logLayer(`  - Shape ${shape.id} at (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}), bounds: (${bounds.x.toFixed(1)}, ${bounds.y.toFixed(1)}, ${bounds.width.toFixed(1)}, ${bounds.height.toFixed(1)})`);
-          });
-        }
-        
-        // Emit layer visibility changed event
+      if (newLayerScrews > 0) {
+        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Adding ${newLayerScrews} screws from newly visible layer ${hiddenLayer.id} to total count`);
         this.emit({
-          type: 'layer:visibility:changed',
+          type: 'total:screw:count:add',
           timestamp: Date.now(),
-          layer: hiddenLayer,
-          visible: true
+          additionalScrews: newLayerScrews,
+          source: this.systemName
         });
-        
-        // Don't emit layers:updated here - let onLayerCleared handle it after calling us
-      } else {
-        DebugLogger.logLayer(`[LayerManager] No hidden layers to show`);
       }
-    });
+      
+      // Log shape positions to verify they're in visible area
+      if (DEBUG_CONFIG.logLayerDebug) {
+        hiddenLayer.getAllShapes().forEach(shape => {
+          const pos = shape.position;
+          const bounds = shape.getBounds();
+          DebugLogger.logLayer(`  - Shape ${shape.id} at (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}), bounds: (${bounds.x.toFixed(1)}, ${bounds.y.toFixed(1)}, ${bounds.width.toFixed(1)}, ${bounds.height.toFixed(1)})`);
+        });
+      }
+      
+      // Emit layer visibility changed event
+      this.emit({
+        type: 'layer:visibility:changed',
+        timestamp: Date.now(),
+        layer: hiddenLayer,
+        visible: true
+      });
+      
+      // Don't emit layers:updated here - let onLayerCleared handle it after calling us
+    } else {
+      DebugLogger.logLayer(`[LayerManager] No hidden layers to show`);
+    }
   }
 
   /**
@@ -1033,43 +1010,42 @@ export class LayerManager extends BaseSystem {
    * physics-group, and screw-readiness counter back to its initial state.
    */
   public clearAllLayers(): void {
-    this.executeIfActive(() => {
-      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🗑️ Clearing all layers - currently have ${this.state.layers.length} layers`);
-      
-      // Emit physics body removed events for all shapes
-      this.state.layers.forEach(layer => {
-        layer.getAllShapes().forEach(shape => {
-          this.emit({
-            type: 'physics:body:removed',
-            timestamp: Date.now(),
-            bodyId: shape.body.id.toString(),
-            shape
-          });
-          
-          // Emit shape destroyed event
-          this.emit({
-            type: 'shape:destroyed',
-            timestamp: Date.now(),
-            shape,
-            layer
-          });
+    if (this.getIsDestroyed()) return;
+    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🗑️ Clearing all layers - currently have ${this.state.layers.length} layers`);
+    
+    // Emit physics body removed events for all shapes
+    this.state.layers.forEach(layer => {
+      layer.getAllShapes().forEach(shape => {
+        this.emit({
+          type: 'physics:body:removed',
+          timestamp: Date.now(),
+          bodyId: shape.body.id.toString(),
+          shape
+        });
+        
+        // Emit shape destroyed event
+        this.emit({
+          type: 'shape:destroyed',
+          timestamp: Date.now(),
+          shape,
+          layer
         });
       });
-      
-      // Dispose all layers
-      this.state.layers.forEach(layer => layer.dispose());
-      this.state.layers = [];
-      this.state.layerCounter = 0;
-      this.state.physicsGroupCounter = 0;
-      this.state.colorCounter = 0;
-      this.state.layersGeneratedThisLevel = 0;
-      this.state.shapesWithScrewsReady.clear();
-      this.state.layersWithScrewsReady.clear();
-      this.state.allLayersScrewsReadyEmitted = false;
-      this.state.expectedShapesPerLayer.clear();
-      this.state.screwCountsByShape?.clear();
-      this.state.screwsByShape?.clear();
     });
+    
+    // Dispose all layers
+    this.state.layers.forEach(layer => layer.dispose());
+    this.state.layers = [];
+    this.state.layerCounter = 0;
+    this.state.physicsGroupCounter = 0;
+    this.state.colorCounter = 0;
+    this.state.layersGeneratedThisLevel = 0;
+    this.state.shapesWithScrewsReady.clear();
+    this.state.layersWithScrewsReady.clear();
+    this.state.allLayersScrewsReadyEmitted = false;
+    this.state.expectedShapesPerLayer.clear();
+    this.state.screwCountsByShape?.clear();
+    this.state.screwsByShape?.clear();
   }
 
   /**

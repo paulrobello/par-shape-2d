@@ -114,12 +114,10 @@ export class ContainerManager extends BaseSystem {
    * Handle level initialization - calculate and create optimal containers
    */
   private handleContainerInitialize(): void {
-    this.executeIfActive(() => {
-      DebugLogger.logContainer('🏭 ContainerManager: Level initialized, creating fresh containers...');
-      
-      // For level initialization, clear existing containers and create fresh ones
-      this.updateContainersFromInventory(true);
-    });
+    DebugLogger.logContainer('🏭 ContainerManager: Level initialized, creating fresh containers...');
+
+    // For level initialization, clear existing containers and create fresh ones
+    this.updateContainersFromInventory(true);
   }
 
   /**
@@ -279,216 +277,202 @@ export class ContainerManager extends BaseSystem {
   }
 
   private handleContainerFilled(event: ContainerFilledEvent): void {
-    this.executeIfActive(() => {
-      // Find the container by matching color and full status
-      // This is more reliable than using index which can be inconsistent
-      const container = this.containers.find(c => 
-        c.color === event.color && 
-        c.isFull && 
-        !c.isMarkedForRemoval
+    // Find the container by matching color and full status
+    // This is more reliable than using index which can be inconsistent
+    const container = this.containers.find(c =>
+      c.color === event.color &&
+      c.isFull &&
+      !c.isMarkedForRemoval
+    );
+
+    if (container) {
+      DebugLogger.logContainer(`🏭 Container ${container.id} filled - will be removed and containers recalculated`);
+
+      // Find the actual visual index of this container
+      const orderedContainers = this.getContainers();
+      const visualIndex = orderedContainers.indexOf(container);
+
+      // Emit event to clear any holding holes containing screws from this container
+      EventEmissionUtils.emit<ContainerRemovingScrewsEvent>(
+        this.eventBus,
+        'container:removing:screws',
+        {
+          containerIndex: visualIndex,
+          screwIds: event.screws
+        }
       );
-      
-      if (container) {
-        DebugLogger.logContainer(`🏭 Container ${container.id} filled - will be removed and containers recalculated`);
-        
-        // Find the actual visual index of this container
-        const orderedContainers = this.getContainers();
-        const visualIndex = orderedContainers.indexOf(container);
-        
-        // Emit event to clear any holding holes containing screws from this container
-        EventEmissionUtils.emit<ContainerRemovingScrewsEvent>(
+
+      // Mark for removal with fade animation
+      container.isMarkedForRemoval = true;
+      container.isFadingOut = true;
+      container.fadeStartTime = Date.now();
+
+      // Schedule both container removal AND replacement after fade animation completes
+      this.timers.setTimeout(() => {
+        // Find the container's slot position
+        const slotIndex = this.containerSlots.indexOf(container);
+        if (slotIndex !== -1) {
+          // Clear the slot but preserve the position
+          this.containerSlots[slotIndex] = null;
+        }
+
+        // Remove from containers array
+        const arrayIndex = this.containers.indexOf(container);
+        if (arrayIndex !== -1) {
+          this.containers.splice(arrayIndex, 1);
+        }
+
+        // Emit removal event
+        EventEmissionUtils.emit<ContainerRemovedEvent>(
           this.eventBus,
-          'container:removing:screws',
+          'container:removed',
           {
             containerIndex: visualIndex,
-            screwIds: event.screws
+            screwIds: event.screws,
+            color: container.color
           }
         );
-        
-        // Mark for removal with fade animation
-        container.isMarkedForRemoval = true;
-        container.isFadingOut = true;
-        container.fadeStartTime = Date.now();
-        
-        // Schedule both container removal AND replacement after fade animation completes
-        this.timers.setTimeout(() => {
-          // Find the container's slot position
-          const slotIndex = this.containerSlots.indexOf(container);
-          if (slotIndex !== -1) {
-            // Clear the slot but preserve the position
-            this.containerSlots[slotIndex] = null;
-          }
-          
-          // Remove from containers array
-          const arrayIndex = this.containers.indexOf(container);
-          if (arrayIndex !== -1) {
-            this.containers.splice(arrayIndex, 1);
-          }
-          
-          // Emit removal event
-          EventEmissionUtils.emit<ContainerRemovedEvent>(
-            this.eventBus,
-            'container:removed',
-            {
-              containerIndex: visualIndex,
-              screwIds: event.screws,
-              color: container.color
-            }
-          );
-          
-          DebugLogger.logContainer(`🗑️ Container ${container.id} physically removed after fade animation`);
-          
-          // Check if this was the last container and trigger burst effect
-          this.checkForLastContainerRemoval();
-          
-          // NOW check for replacement containers and create them with fade-in animation
-          EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
-            this.eventBus,
-            'remaining:screws:requested',
-            {
-              callback: (visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, visibleColors: Set<string>) => {
-              const totalRemainingScrews = Array.from(totalScrewsByColor.values()).reduce((sum, count) => sum + count, 0);
-              
-              // Create optimal inventory combining visible color selection with total screw counts for hole sizing
-              const optimalInventory = new Map<string, number>();
-              for (const color of visibleColors) {
-                const totalCount = totalScrewsByColor.get(color) || 0;
-                if (totalCount > 0) {
-                  optimalInventory.set(color, totalCount);
-                }
-              }
-              
-              const totalVisibleScrews = Array.from(optimalInventory.values()).reduce((sum, count) => sum + count, 0);
-              
-              if (totalVisibleScrews > 0) {
-                DebugLogger.logContainer(`🔄 Container removed, ${totalRemainingScrews} total screws remaining (${totalVisibleScrews} visible) - creating replacement containers with fade-in...`);
-                // Prefer the vacated slot for replacement fade-in
-                this.createReplacementContainersWithFadeIn(optimalInventory, [slotIndex]);
-              } else {
-                DebugLogger.logContainer(`✅ Container removed, no remaining screws - no replacement needed`);
+
+        DebugLogger.logContainer(`🗑️ Container ${container.id} physically removed after fade animation`);
+
+        // Check if this was the last container and trigger burst effect
+        this.checkForLastContainerRemoval();
+
+        // NOW check for replacement containers and create them with fade-in animation
+        EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
+          this.eventBus,
+          'remaining:screws:requested',
+          {
+            callback: (visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, visibleColors: Set<string>) => {
+            const totalRemainingScrews = Array.from(totalScrewsByColor.values()).reduce((sum, count) => sum + count, 0);
+
+            // Create optimal inventory combining visible color selection with total screw counts for hole sizing
+            const optimalInventory = new Map<string, number>();
+            for (const color of visibleColors) {
+              const totalCount = totalScrewsByColor.get(color) || 0;
+              if (totalCount > 0) {
+                optimalInventory.set(color, totalCount);
               }
             }
-          });
-          
-        }, container.fadeDuration || ANIMATION_CONSTANTS.container.fadeDuration);
-      }
-    });
+
+            const totalVisibleScrews = Array.from(optimalInventory.values()).reduce((sum, count) => sum + count, 0);
+
+            if (totalVisibleScrews > 0) {
+              DebugLogger.logContainer(`🔄 Container removed, ${totalRemainingScrews} total screws remaining (${totalVisibleScrews} visible) - creating replacement containers with fade-in...`);
+              // Prefer the vacated slot for replacement fade-in
+              this.createReplacementContainersWithFadeIn(optimalInventory, [slotIndex]);
+            } else {
+              DebugLogger.logContainer(`✅ Container removed, no remaining screws - no replacement needed`);
+            }
+          }
+        });
+
+      }, container.fadeDuration || ANIMATION_CONSTANTS.container.fadeDuration);
+    }
   }
 
   private handleScrewTransferCompleted(event: ScrewTransferCompletedEvent): void {
-    this.executeIfActive(() => {
-      const { screwId, toContainerIndex, toHoleIndex } = event;
-      
-      // Get container from visual order (getContainers returns slot-ordered containers)
-      const orderedContainers = this.getContainers();
-      if (toContainerIndex >= 0 && toContainerIndex < orderedContainers.length) {
-        const container = orderedContainers[toContainerIndex];
-        
-        // Validate container state and hole availability
-        if (container.isMarkedForRemoval) {
-          console.warn(`⚠️ Cannot complete transfer to container ${container.id} - marked for removal`);
+    const { screwId, toContainerIndex, toHoleIndex } = event;
+
+    // Get container from visual order (getContainers returns slot-ordered containers)
+    const orderedContainers = this.getContainers();
+    if (toContainerIndex >= 0 && toContainerIndex < orderedContainers.length) {
+      const container = orderedContainers[toContainerIndex];
+
+      // Validate container state and hole availability
+      if (container.isMarkedForRemoval) {
+        console.warn(`⚠️ Cannot complete transfer to container ${container.id} - marked for removal`);
+        return;
+      }
+
+      if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
+        // Validate hole state before placing screw
+        if (container.holes[toHoleIndex] !== null) {
+          console.error(`❌ Cannot place screw ${screwId} - hole ${toHoleIndex} in container ${container.id} is already occupied!`);
           return;
         }
-        
-        if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
-          // Validate hole state before placing screw
-          if (container.holes[toHoleIndex] !== null) {
-            console.error(`❌ Cannot place screw ${screwId} - hole ${toHoleIndex} in container ${container.id} is already occupied!`);
-            return;
-          }
-          
-          // Clear the reservation and place the screw in the actual hole
-          container.reservedHoles[toHoleIndex] = null;
-          container.holes[toHoleIndex] = screwId;
-          DebugLogger.logContainer(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
-          
-          // Check if container is now full
-          if (container.holes.filter(h => h !== null).length === container.maxHoles) {
-            container.isFull = true;
-            
-            EventEmissionUtils.emit<ContainerFilledEvent>(
-              this.eventBus,
-              'container:filled',
-              {
-                containerIndex: toContainerIndex,
-                color: container.color,
-                screws: container.holes.filter(id => id !== null) as string[]
-              }
-            );
-          }
-          
-          // Emit container state update
-          EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
+
+        // Clear the reservation and place the screw in the actual hole
+        container.reservedHoles[toHoleIndex] = null;
+        container.holes[toHoleIndex] = screwId;
+        DebugLogger.logContainer(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
+
+        // Check if container is now full
+        if (container.holes.filter(h => h !== null).length === container.maxHoles) {
+          container.isFull = true;
+
+          EventEmissionUtils.emit<ContainerFilledEvent>(
             this.eventBus,
-            'container:state:updated',
+            'container:filled',
             {
-              containers: this.getContainers() // Use getter to maintain proper order
+              containerIndex: toContainerIndex,
+              color: container.color,
+              screws: container.holes.filter(id => id !== null) as string[]
             }
           );
         }
+
+        // Emit container state update
+        EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
+          this.eventBus,
+          'container:state:updated',
+          {
+            containers: this.getContainers() // Use getter to maintain proper order
+          }
+        );
       }
-    });
+    }
   }
 
   private handleScrewTransferFailed(event: ScrewTransferFailedEvent): void {
-    this.executeIfActive(() => {
-      const { screwId, toContainerIndex, toHoleIndex, reason } = event;
-      
-      DebugLogger.logContainer(`❌ ContainerManager: Transfer failed for screw ${screwId}: ${reason}`);
-      
-      // Clear the reservation if it was made
-      // Get container from visual order (getContainers returns slot-ordered containers)
-      const orderedContainers = this.getContainers();
-      if (toContainerIndex >= 0 && toContainerIndex < orderedContainers.length) {
-        const container = orderedContainers[toContainerIndex];
-        if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
-          if (container.reservedHoles[toHoleIndex] === screwId) {
-            container.reservedHoles[toHoleIndex] = null;
-            DebugLogger.logContainer(`🧹 Cleared reservation for container ${container.id} hole ${toHoleIndex}`);
-          }
+    const { screwId, toContainerIndex, toHoleIndex, reason } = event;
+
+    DebugLogger.logContainer(`❌ ContainerManager: Transfer failed for screw ${screwId}: ${reason}`);
+
+    // Clear the reservation if it was made
+    // Get container from visual order (getContainers returns slot-ordered containers)
+    const orderedContainers = this.getContainers();
+    if (toContainerIndex >= 0 && toContainerIndex < orderedContainers.length) {
+      const container = orderedContainers[toContainerIndex];
+      if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
+        if (container.reservedHoles[toHoleIndex] === screwId) {
+          container.reservedHoles[toHoleIndex] = null;
+          DebugLogger.logContainer(`🧹 Cleared reservation for container ${container.id} hole ${toHoleIndex}`);
         }
       }
-    });
+    }
   }
 
   // Removed local color check handler; ScrewEventHandler is the single source of truth
 
   private handleLayersUpdated(): void {
-    this.executeIfActive(() => {
-      this.throttledUpdateContainers('layers updated');
-    });
+    this.throttledUpdateContainers('layers updated');
   }
 
   private handleLayerIndicesUpdated(): void {
-    this.executeIfActive(() => {
-      this.throttledUpdateContainers('layer indices updated');
-    });
+    this.throttledUpdateContainers('layer indices updated');
   }
 
   private handleScrewCollected(): void {
-    this.executeIfActive(() => {
-      // When screws are collected, proactively update containers
-      // This is less critical than layer updates but ensures consistency
-      this.throttledUpdateContainers('screw collected');
-    });
+    // When screws are collected, proactively update containers
+    // This is less critical than layer updates but ensures consistency
+    this.throttledUpdateContainers('screw collected');
   }
 
   private handleBoundsChanged(event: import('../../events/EventTypes').BoundsChangedEvent): void {
-    this.executeIfActive(() => {
-      this.virtualGameWidth = event.width;
-      this.virtualGameHeight = event.height;
-      DebugLogger.logContainer(`ContainerManager: Updated virtual dimensions to ${event.width}x${event.height}`);
-      this.repositionAllContainers();
-      
-      // Emit state update
-      EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
-        this.eventBus,
-        'container:state:updated',
-        {
-          containers: this.getContainers() // Use getter to maintain proper order
-        }
-      );
-    });
+    this.virtualGameWidth = event.width;
+    this.virtualGameHeight = event.height;
+    DebugLogger.logContainer(`ContainerManager: Updated virtual dimensions to ${event.width}x${event.height}`);
+    this.repositionAllContainers();
+
+    // Emit state update
+    EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
+      this.eventBus,
+      'container:state:updated',
+      {
+        containers: this.getContainers() // Use getter to maintain proper order
+      }
+    );
   }
 
   // ========== ESSENTIAL UTILITY METHODS ==========

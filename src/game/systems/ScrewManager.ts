@@ -184,93 +184,92 @@ export class ScrewManager extends BaseSystem {
    * @param deltaTime - Frame time delta in milliseconds for smooth animations
    */
   public update(deltaTime: number): void {
-    this.executeIfActive(() => {
-      
-      // Cleanup counter for periodic tasks (prevents memory leaks and stale state)
-      this.cleanupCounter++;
-      if (this.cleanupCounter >= 1800) { // ~30 seconds at 60 FPS
-        this.cleanupThrottlingStates();
-        this.cleanupCounter = 0;
-      }
+    if (this.getIsDestroyed()) return;
+    
+    // Cleanup counter for periodic tasks (prevents memory leaks and stale state)
+    this.cleanupCounter++;
+    if (this.cleanupCounter >= 1800) { // ~30 seconds at 60 FPS
+      this.cleanupThrottlingStates();
+      this.cleanupCounter = 0;
+    }
 
-      // Validate and cleanup reservations periodically (prevents race conditions)
-      if (this.cleanupCounter % 180 === 0) { // Every 3 seconds at 60 FPS (180 frames)
-        // Clean up any orphaned reservations from interrupted animations or errors
-        // Run periodically to ensure container/hole slots don't get permanently blocked
-        this.validateAndCleanupReservations();
-      }
+    // Validate and cleanup reservations periodically (prevents race conditions)
+    if (this.cleanupCounter % 180 === 0) { // Every 3 seconds at 60 FPS (180 frames)
+      // Clean up any orphaned reservations from interrupted animations or errors
+      // Run periodically to ensure container/hole slots don't get permanently blocked
+      this.validateAndCleanupReservations();
+    }
 
-      // Check for stuck shapes that should be falling periodically (physics recovery)
-      if (this.cleanupCounter % 300 === 0) { // Every 5 seconds at 60 FPS (300 frames)
-        // Detect and fix shapes that should be falling but aren't due to physics glitches
-        // Run less frequently as stuck shapes are rare and the check is expensive
-        this.checkForStuckShapes();
-      }
+    // Check for stuck shapes that should be falling periodically (physics recovery)
+    if (this.cleanupCounter % 300 === 0) { // Every 5 seconds at 60 FPS (300 frames)
+      // Detect and fix shapes that should be falling but aren't due to physics glitches
+      // Run less frequently as stuck shapes are rare and the check is expensive
+      this.checkForStuckShapes();
+    }
 
-      // Update collection animations
-      const { completed, screws: collectedScrews } = this.animationService.updateCollectionAnimations(deltaTime);
-      if (completed.length > 0) {
-        for (let i = 0; i < completed.length; i++) {
-          const screwId = completed[i];
-          const screw = collectedScrews[i];
-          if (screw) {
-            // Mark as placed in container FIRST before physics updates (not yet collected)
-            screw.placeInContainer();
+    // Update collection animations
+    const { completed, screws: collectedScrews } = this.animationService.updateCollectionAnimations(deltaTime);
+    if (completed.length > 0) {
+      for (let i = 0; i < completed.length; i++) {
+        const screwId = completed[i];
+        const screw = collectedScrews[i];
+        if (screw) {
+          // Mark as placed in container FIRST before physics updates (not yet collected)
+          screw.placeInContainer();
+          
+          // Find associated shape for logging (constraint already removed when collection started)
+          const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
+          if (shape) {
+            const remainingScrews = shape.getAllScrews().filter(s => !s.isCollected);
+            DebugLogger.logScrew(`🔧 Collection animation complete for screw ${screwId} from shape ${shape.id}. Remaining active screws: ${remainingScrews.length}`);
             
-            // Find associated shape for logging (constraint already removed when collection started)
-            const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
-            if (shape) {
-              const remainingScrews = shape.getAllScrews().filter(s => !s.isCollected);
-              DebugLogger.logScrew(`🔧 Collection animation complete for screw ${screwId} from shape ${shape.id}. Remaining active screws: ${remainingScrews.length}`);
-              
-              // Note: Physics constraint was already removed when collection started for immediate falling
-              
-              this.emit({
-                type: 'screw:collected',
-                timestamp: Date.now(),
-                source: 'ScrewManager',
-                screw,
-                destination: screw.targetType === 'container' ? 'container' : 'holding_hole',
-                points: 10
-              });
-
-              // Trigger haptic feedback for successful screw removal
-              HapticUtils.trigger('success');
-            } else {
-              DebugLogger.logWarning(`Could not find shape for collected screw ${screwId}`);
-            }
-
-            // Update transfer service state before placement to ensure fresh container/holding hole data
-            const transferState = this.transferService as unknown as { state: { virtualGameWidth: number; containers: Container[]; holdingHoles: HoldingHole[] } };
-            transferState.state.virtualGameWidth = this.state.virtualGameWidth;
-            transferState.state.containers = this.state.containers;
-            transferState.state.holdingHoles = this.state.holdingHoles;
+            // Note: Physics constraint was already removed when collection started for immediate falling
             
-            // Place in destination
-            this.transferService.placeScrewInDestination(screw);
+            this.emit({
+              type: 'screw:collected',
+              timestamp: Date.now(),
+              source: 'ScrewManager',
+              screw,
+              destination: screw.targetType === 'container' ? 'container' : 'holding_hole',
+              points: 10
+            });
+
+            // Trigger haptic feedback for successful screw removal
+            HapticUtils.trigger('success');
+          } else {
+            DebugLogger.logWarning(`Could not find shape for collected screw ${screwId}`);
           }
+
+          // Update transfer service state before placement to ensure fresh container/holding hole data
+          const transferState = this.transferService as unknown as { state: { virtualGameWidth: number; containers: Container[]; holdingHoles: HoldingHole[] } };
+          transferState.state.virtualGameWidth = this.state.virtualGameWidth;
+          transferState.state.containers = this.state.containers;
+          transferState.state.holdingHoles = this.state.holdingHoles;
+          
+          // Place in destination
+          this.transferService.placeScrewInDestination(screw);
         }
       }
+    }
 
-      // Update transfer animations
-      const { completed: transferCompleted } = this.animationService.updateTransferAnimations(deltaTime);
-      if (transferCompleted.length > 0) {
-        DebugLogger.logScrew(`Transfer animations completed: ${transferCompleted.join(', ')}`);
-      }
+    // Update transfer animations
+    const { completed: transferCompleted } = this.animationService.updateTransferAnimations(deltaTime);
+    if (transferCompleted.length > 0) {
+      DebugLogger.logScrew(`Transfer animations completed: ${transferCompleted.join(', ')}`);
+    }
 
-      // Update shake animations
-      this.animationService.updateShakeAnimations(deltaTime);
+    // Update shake animations
+    this.animationService.updateShakeAnimations(deltaTime);
 
-      // Note: Screw position synchronization is handled by LayerManager.updateShapePositions()
-      // which calls screw.updateFromAnchorBody() for each screw every frame
+    // Note: Screw position synchronization is handled by LayerManager.updateShapePositions()
+    // which calls screw.updateFromAnchorBody() for each screw every frame
 
-      // Update screw removability with throttling
-      const now = Date.now();
-      if (now - this.lastRemovabilityUpdate > ScrewManager.REMOVABILITY_UPDATE_THROTTLE_MS) {
-        this.updateScrewRemovability();
-        this.lastRemovabilityUpdate = now;
-      }
-    });
+    // Update screw removability with throttling
+    const now = Date.now();
+    if (now - this.lastRemovabilityUpdate > ScrewManager.REMOVABILITY_UPDATE_THROTTLE_MS) {
+      this.updateScrewRemovability();
+      this.lastRemovabilityUpdate = now;
+    }
   }
 
   private setupEventHandlers(): void {
@@ -298,42 +297,41 @@ export class ScrewManager extends BaseSystem {
    * @param preferredColors - Optional color preferences for strategic screw distribution
    */
   public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[]): void {
-    this.executeIfActive(() => {
-      DebugLogger.logScrew(`🎯 ScrewManager.generateScrewsForShape called for shape ${shape.id}, preferredColors:`, preferredColors);
-      DebugLogger.logScrew(`🎯 Shape ${shape.id} current state:`, {
-        screwsLength: shape.screws.length,
-        screwIds: shape.screws.map(s => s.id),
-        shapePosition: { x: shape.position.x, y: shape.position.y },
-        shapeType: shape.type
-      });
+    if (this.getIsDestroyed()) return;
+    DebugLogger.logScrew(`🎯 ScrewManager.generateScrewsForShape called for shape ${shape.id}, preferredColors:`, preferredColors);
+    DebugLogger.logScrew(`🎯 Shape ${shape.id} current state:`, {
+      screwsLength: shape.screws.length,
+      screwIds: shape.screws.map(s => s.id),
+      shapePosition: { x: shape.position.x, y: shape.position.y },
+      shapeType: shape.type
+    });
 
-      const screws = this.placementService.generateScrewsForShape(shape, preferredColors);
+    const screws = this.placementService.generateScrewsForShape(shape, preferredColors);
 
-      DebugLogger.logScrew(`🔧 PlacementService generated ${screws.length} screws for shape ${shape.id}:`, screws.map(s => ({ id: s.id, color: s.color, position: s.position })));
-      
-      // Update counter state
-      const placementState = this.placementService as unknown as { state: { screwCounter: number } };
-      this.state.screwCounter = placementState.state.screwCounter;
-      
-      // Add screws to state and create constraints
-      screws.forEach(screw => {
-        this.state.screws.set(screw.id, screw);
-        this.physicsService.createScrewConstraint(screw, shape);
+    DebugLogger.logScrew(`🔧 PlacementService generated ${screws.length} screws for shape ${shape.id}:`, screws.map(s => ({ id: s.id, color: s.color, position: s.position })));
+    
+    // Update counter state
+    const placementState = this.placementService as unknown as { state: { screwCounter: number } };
+    this.state.screwCounter = placementState.state.screwCounter;
+    
+    // Add screws to state and create constraints
+    screws.forEach(screw => {
+      this.state.screws.set(screw.id, screw);
+      this.physicsService.createScrewConstraint(screw, shape);
 
-        DebugLogger.logScrew(`🔧 Added screw ${screw.id} to ScrewManager state and created constraint`);
-      });
+      DebugLogger.logScrew(`🔧 Added screw ${screw.id} to ScrewManager state and created constraint`);
+    });
 
-      DebugLogger.logScrew(`🎯 After screw generation, shape ${shape.id} now reports ${shape.screws.length} screws, ScrewManager has ${screws.length} screws for this shape`);
+    DebugLogger.logScrew(`🎯 After screw generation, shape ${shape.id} now reports ${shape.screws.length} screws, ScrewManager has ${screws.length} screws for this shape`);
 
-      // Emit shape:screws:ready event to notify LayerManager that this shape's screws are ready
-      DebugLogger.logProgress(`🚀 ScrewManager: Emitting shape:screws:ready for shape ${shape.id} with ${screws.length} screws`);
-      this.emit({
-        type: 'shape:screws:ready',
-        timestamp: Date.now(),
-        source: 'ScrewManager',
-        shape,
-        screws
-      });
+    // Emit shape:screws:ready event to notify LayerManager that this shape's screws are ready
+    DebugLogger.logProgress(`🚀 ScrewManager: Emitting shape:screws:ready for shape ${shape.id} with ${screws.length} screws`);
+    this.emit({
+      type: 'shape:screws:ready',
+      timestamp: Date.now(),
+      source: 'ScrewManager',
+      shape,
+      screws
     });
   }
 
@@ -358,21 +356,20 @@ export class ScrewManager extends BaseSystem {
    * state stays in sync with what the player can actually click.
    */
   public updateScrewRemovability(): void {
-    this.executeIfActive(() => {
-      // Throttled debug logging for removability updates
-      if (DEBUG_CONFIG.logScrewRemovabilityUpdates) {
-        const now = Date.now();
-        if (now - this.lastRemovabilityDebugLog > ScrewManager.REMOVABILITY_DEBUG_THROTTLE_MS) {
-          DebugLogger.logConditional(DEBUG_CONFIG.logScrewRemovabilityUpdates, `🔄 ScrewManager: updateScrewRemovability called, visibleLayers:`, {
-            visibleLayersSize: this.state.visibleLayers.size,
-            visibleLayers: Array.from(this.state.visibleLayers),
-            stateReference: this.state.visibleLayers
-          });
-          this.lastRemovabilityDebugLog = now;
-        }
+    if (this.getIsDestroyed()) return;
+    // Throttled debug logging for removability updates
+    if (DEBUG_CONFIG.logScrewRemovabilityUpdates) {
+      const now = Date.now();
+      if (now - this.lastRemovabilityDebugLog > ScrewManager.REMOVABILITY_DEBUG_THROTTLE_MS) {
+        DebugLogger.logConditional(DEBUG_CONFIG.logScrewRemovabilityUpdates, `🔄 ScrewManager: updateScrewRemovability called, visibleLayers:`, {
+          visibleLayersSize: this.state.visibleLayers.size,
+          visibleLayers: Array.from(this.state.visibleLayers),
+          stateReference: this.state.visibleLayers
+        });
+        this.lastRemovabilityDebugLog = now;
       }
-      this.collisionService.updateScrewRemovability();
-    });
+    }
+    this.collisionService.updateScrewRemovability();
   }
 
   // Physics delegation
@@ -387,26 +384,25 @@ export class ScrewManager extends BaseSystem {
    * @returns `true` if the constraint was removed; `false` if the screw or constraint was missing.
    */
   public removeScrewFromShape(screwId: string): boolean {
-    return this.executeIfActive(() => {
-      const screw = this.state.screws.get(screwId);
-      if (!screw) return false;
+    if (this.getIsDestroyed()) return false;
+    const screw = this.state.screws.get(screwId);
+    if (!screw) return false;
 
-      // Remove constraint
-      const removed = this.physicsService.removeConstraintOnly(screwId);
+    // Remove constraint
+    const removed = this.physicsService.removeConstraintOnly(screwId);
+    
+    if (removed) {
+      // Update shape constraints if needed
+      this.physicsService.updateShapeConstraints(screw.shapeId);
       
-      if (removed) {
-        // Update shape constraints if needed
-        this.physicsService.updateShapeConstraints(screw.shapeId);
-        
-        // Remove from shape's screw list
-        const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
-        if (shape) {
-          shape.removeScrew(screwId);
-        }
+      // Remove from shape's screw list
+      const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
+      if (shape) {
+        shape.removeScrew(screwId);
       }
+    }
 
-      return removed;
-    }) || false;
+    return removed;
   }
 
   /**
@@ -415,9 +411,8 @@ export class ScrewManager extends BaseSystem {
    * has moved screws.
    */
   public updateScrewPositions(): void {
-    this.executeIfActive(() => {
-      this.physicsService.updateScrewPositions();
-    });
+    if (this.getIsDestroyed()) return;
+    this.physicsService.updateScrewPositions();
   }
 
   // Transfer and collection delegation
@@ -460,41 +455,38 @@ export class ScrewManager extends BaseSystem {
    * @returns True if collection started successfully, false if screw is invalid/busy
    */
   public startScrewCollection(screwId: string, targetPosition: Vector2, destinationInfo?: { type: 'container' | 'holding_hole'; id: string; holeIndex?: number }, forceRemoval = false): boolean {
-    return this.executeIfActive(() => {
-      // Attempt to start collection first (this sets isBeingCollected atomically)
-      const success = this.transferService.startScrewCollection(screwId, targetPosition, destinationInfo, forceRemoval);
+    if (this.getIsDestroyed()) return false;
+    // Attempt to start collection first (this sets isBeingCollected atomically)
+    const success = this.transferService.startScrewCollection(screwId, targetPosition, destinationInfo, forceRemoval);
+    
+    if (success) {
+      // Remove physics constraint
+      this.physicsService.removeConstraintOnly(screwId);
       
-      if (success) {
-        // Remove physics constraint
-        this.physicsService.removeConstraintOnly(screwId);
-        
-        // Remove screw from shape's screw list so it stops being rendered on the shape
-        const screw = this.state.screws.get(screwId);
-        if (screw) {
-          const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
-          if (shape) {
-            shape.removeScrew(screwId);
-            DebugLogger.logScrew(`🔧 Removed screw ${screwId} from shape ${shape.id} screw list`);
-          }
+      // Remove screw from shape's screw list so it stops being rendered on the shape
+      const screw = this.state.screws.get(screwId);
+      if (screw) {
+        const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
+        if (shape) {
+          shape.removeScrew(screwId);
+          DebugLogger.logScrew(`🔧 Removed screw ${screwId} from shape ${shape.id} screw list`);
         }
-
-        DebugLogger.logScrew(`🔧 Physics constraint removed atomically for screw ${screwId} (collection confirmed)`);
       }
-      
-      return success;
-    }) || false;
+
+      DebugLogger.logScrew(`🔧 Physics constraint removed atomically for screw ${screwId} (collection confirmed)`);
+    }
+    
+    return success;
   }
 
   private checkAllHoldingHolesForTransfers(): void {
-    this.executeIfActive(() => {
-      // Update transfer service state
-      const transferState = this.transferService as unknown as { state: { virtualGameWidth: number; containers: Container[]; holdingHoles: HoldingHole[] } };
-      transferState.state.containers = this.state.containers;
-      transferState.state.holdingHoles = this.state.holdingHoles;
-      transferState.state.virtualGameWidth = this.state.virtualGameWidth;
-      
-      this.transferService.checkAllHoldingHolesForTransfers();
-    });
+    // Update transfer service state
+    const transferState = this.transferService as unknown as { state: { virtualGameWidth: number; containers: Container[]; holdingHoles: HoldingHole[] } };
+    transferState.state.containers = this.state.containers;
+    transferState.state.holdingHoles = this.state.holdingHoles;
+    transferState.state.virtualGameWidth = this.state.virtualGameWidth;
+    
+    this.transferService.checkAllHoldingHolesForTransfers();
   }
 
   // Public accessors
@@ -617,20 +609,19 @@ export class ScrewManager extends BaseSystem {
    * Used by `onDestroy` and on full level teardown.
    */
   public clearAllScrews(): void {
-    this.executeIfActive(() => {
-      // Remove all constraints
-      for (const screwId of this.state.screws.keys()) {
-        this.physicsService.removeConstraintOnly(screwId);
-      }
-      
-      // Clear all screws
-      this.state.screws.clear();
-      this.state.constraints.clear();
-      this.state.allShapes.length = 0; // Clear array without replacing reference
-      this.state.screwCounter = 0;
+    if (this.getIsDestroyed()) return;
+    // Remove all constraints
+    for (const screwId of this.state.screws.keys()) {
+      this.physicsService.removeConstraintOnly(screwId);
+    }
+    
+    // Clear all screws
+    this.state.screws.clear();
+    this.state.constraints.clear();
+    this.state.allShapes.length = 0; // Clear array without replacing reference
+    this.state.screwCounter = 0;
 
-      DebugLogger.logScrew('All screws cleared');
-    });
+    DebugLogger.logScrew('All screws cleared');
   }
 
   // Event handler callbacks
@@ -820,21 +811,19 @@ export class ScrewManager extends BaseSystem {
   }
 
   private handleContainerRemoved(screwIds: string[]): void {
-    this.executeIfActive(() => {
-      DebugLogger.logScrew(`🔧 ScrewManager: Marking ${screwIds.length} screws as truly collected after container removal:`, screwIds);
+    DebugLogger.logScrew(`🔧 ScrewManager: Marking ${screwIds.length} screws as truly collected after container removal:`, screwIds);
 
-      // Mark all screws in the removed container as truly collected
-      for (const screwId of screwIds) {
-        const screw = this.state.screws.get(screwId);
-        if (screw) {
-          screw.collect(); // Now mark as truly collected
+    // Mark all screws in the removed container as truly collected
+    for (const screwId of screwIds) {
+      const screw = this.state.screws.get(screwId);
+      if (screw) {
+        screw.collect(); // Now mark as truly collected
 
-          DebugLogger.logScrew(`  ✅ Screw ${screwId} marked as collected`);
-        } else {
-          console.warn(`⚠️ Screw ${screwId} not found when marking as collected`);
-        }
+        DebugLogger.logScrew(`  ✅ Screw ${screwId} marked as collected`);
+      } else {
+        console.warn(`⚠️ Screw ${screwId} not found when marking as collected`);
       }
-    });
+    }
   }
 
   // Utility methods
@@ -843,26 +832,24 @@ export class ScrewManager extends BaseSystem {
   }
 
   private checkForStuckShapes(): void {
-    this.executeIfActive(() => {
-      // Check all shapes to see if any should be falling but are stuck
-      for (const shape of this.state.allShapes) {
-        if (!shape.body) continue;
+    // Check all shapes to see if any should be falling but are stuck
+    for (const shape of this.state.allShapes) {
+      if (!shape.body) continue;
 
-        // Get active screws for this shape
-        const activeScrews = this.getScrewsForShape(shape.id).filter(
-          s => !s.isCollected && !s.isBeingCollected && !s.isInContainer
-        );
+      // Get active screws for this shape
+      const activeScrews = this.getScrewsForShape(shape.id).filter(
+        s => !s.isCollected && !s.isBeingCollected && !s.isInContainer
+      );
 
-        // If shape has no active screws but is still static, make it dynamic
-        if (activeScrews.length === 0 && shape.body.isStatic) {
-          DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🚨 STUCK SHAPE DETECTED: Shape ${shape.id} has no screws but is still static - making dynamic`);
+      // If shape has no active screws but is still static, make it dynamic
+      if (activeScrews.length === 0 && shape.body.isStatic) {
+        DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🚨 STUCK SHAPE DETECTED: Shape ${shape.id} has no screws but is still static - making dynamic`);
 
-          this.physicsService.makeFullyDynamic(shape);
+        this.physicsService.makeFullyDynamic(shape);
 
-          DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Fixed stuck shape ${shape.id}: isStatic=${shape.body.isStatic}, velocity=(${shape.body.velocity.x.toFixed(2)}, ${shape.body.velocity.y.toFixed(2)})`);
-        }
+        DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Fixed stuck shape ${shape.id}: isStatic=${shape.body.isStatic}, velocity=(${shape.body.velocity.x.toFixed(2)}, ${shape.body.velocity.y.toFixed(2)})`);
       }
-    });
+    }
   }
 
   private validateAndCleanupReservations(): void {

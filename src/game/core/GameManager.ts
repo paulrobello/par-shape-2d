@@ -10,7 +10,7 @@ import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
 import { Vector2 } from '@/types/game';
-import { 
+import {
   DebugModeToggledEvent,
   ScrewClickedEvent,
   GameOverEvent,
@@ -41,7 +41,7 @@ interface GameManagerState {
 
 export class GameManager extends BaseSystem {
   private state: GameManagerState;
-  
+
   // Manager modules
   private stateManager: GameStateManager;
   private renderManager: GameRenderManager;
@@ -152,40 +152,37 @@ export class GameManager extends BaseSystem {
    * No-op unless this system is active.
    */
   public initializeCanvas(canvas: HTMLCanvasElement): void {
-    this.executeIfActive(() => {
-      const success = this.renderManager.initializeCanvas(canvas);
-      
-      if (!success) {
-        throw new Error('Unable to initialize canvas');
-      }
+    if (this.getIsDestroyed()) return;
+    const success = this.renderManager.initializeCanvas(canvas);
 
-      DebugLogger.logGame(`GameManager initialized: Canvas ${canvas.width}x${canvas.height}`);
+    if (!success) {
+      throw new Error('Unable to initialize canvas');
+    }
 
-      // Set up event listeners (delegated to InputManager — ARC-017)
-      this.inputManager.attach(canvas, this.boundEventHandlers);
+    DebugLogger.logGame(`GameManager initialized: Canvas ${canvas.width}x${canvas.height}`);
 
-      // Emit bounds changed event
-      this.emitBoundsChanged();
+    // Set up event listeners (delegated to InputManager — ARC-017)
+    this.inputManager.attach(canvas, this.boundEventHandlers);
 
-      // Try to restore game state
-      EventEmissionUtils.emit(this.eventBus, 'restore:requested');
-    });
+    // Emit bounds changed event
+    this.emitBoundsChanged();
+
+    // Try to restore game state
+    EventEmissionUtils.emit(this.eventBus, 'restore:requested');
   }
 
   /** Starts the fixed-step game loop (60 Hz). No-op unless this system is active. */
   public start(): void {
-    this.executeIfActive(() => {
-      this.state.gameLoop.start();
-      DebugLogger.logGame('Game loop started');
-    });
+    if (this.getIsDestroyed()) return;
+    this.state.gameLoop.start();
+    DebugLogger.logGame('Game loop started');
   }
 
   /** Stops the game loop. No-op unless this system is active. */
   public stop(): void {
-    this.executeIfActive(() => {
-      this.state.gameLoop.stop();
-      DebugLogger.logGame('Game loop stopped');
-    });
+    if (this.getIsDestroyed()) return;
+    this.state.gameLoop.stop();
+    DebugLogger.logGame('Game loop stopped');
   }
 
   /**
@@ -194,10 +191,9 @@ export class GameManager extends BaseSystem {
    * after the canvas element is resized by the host (e.g. on window resize).
    */
   public updateCanvasSize(): void {
-    this.executeIfActive(() => {
-      this.renderManager.updateCanvasSize();
-      this.emitBoundsChanged();
-    });
+    if (this.getIsDestroyed()) return;
+    this.renderManager.updateCanvasSize();
+    this.emitBoundsChanged();
   }
 
   /**
@@ -219,28 +215,23 @@ export class GameManager extends BaseSystem {
    */
   // GameLoop methods
   public update(deltaTime: number): void {
+    if (this.getIsDestroyed()) return;
     // Update all systems through SystemCoordinator
-    this.executeIfActive(() => {
-      if (this.state.systemCoordinator) {
-        this.state.systemCoordinator.update(deltaTime);
-      }
-    });
+    if (this.state.systemCoordinator) {
+      this.state.systemCoordinator.update(deltaTime);
+    }
   }
 
   // GameLoop render method
   private renderFrame(): void {
-    this.executeIfActive(() => {
-      this.renderManager.render();
-    });
+    this.renderManager.render();
   }
 
   // Input event handling
 
   private handleClick(event: MouseEvent): void {
-    this.executeIfActive(() => {
-      const point = this.inputManager.mouseEventToPoint(event);
-      this.handleGameInput(point, 'mouse');
-    });
+    const point = this.inputManager.mouseEventToPoint(event);
+    this.handleGameInput(point, 'mouse');
   }
 
   private handleTouchStart(event: TouchEvent): void {
@@ -248,59 +239,53 @@ export class GameManager extends BaseSystem {
   }
 
   private handleTouchEnd(event: TouchEvent): void {
-    this.executeIfActive(() => {
-      event.preventDefault();
-      const point = this.inputManager.touchEventToPoint(event);
-      this.handleGameInput(point, 'touch');
-    });
+    event.preventDefault();
+    const point = this.inputManager.touchEventToPoint(event);
+    this.handleGameInput(point, 'touch');
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    this.executeIfActive(() => {
-      // Track Shift key state for debug bypass
-      if (event.key === 'Shift') {
-        this.debugManager.setShiftKeyPressed(true);
-      }
-      
-      switch (event.key.toLowerCase()) {
-        case 'd':
-          this.toggleDebug();
-          break;
-        case 'r':
-          this.restart();
-          break;
-        case 'g':
-          this.handleGameOver();
-          break;
-        case 'c':
-          // Debug: trigger level complete sequence (only in debug mode)
-          if (this.debugManager.isDebugMode()) {
-            this.handleDebugLevelComplete();
-          }
-          break;
-        case ' ':
-          this.handleSpaceKey();
-          break;
-        case 'escape':
-          this.hideMenuOverlayWithResume();
-          break;
-      }
-    });
+    // Track Shift key state for debug bypass
+    if (event.key === 'Shift') {
+      this.debugManager.setShiftKeyPressed(true);
+    }
+
+    switch (event.key.toLowerCase()) {
+      case 'd':
+        this.toggleDebug();
+        break;
+      case 'r':
+        this.restart();
+        break;
+      case 'g':
+        this.handleGameOver();
+        break;
+      case 'c':
+        // Debug: trigger level complete sequence (only in debug mode)
+        if (this.debugManager.isDebugMode()) {
+          this.handleDebugLevelComplete();
+        }
+        break;
+      case ' ':
+        this.handleSpaceKey();
+        break;
+      case 'escape':
+        this.hideMenuOverlayWithResume();
+        break;
+    }
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
-    this.executeIfActive(() => {
-      // Track Shift key release
-      if (event.key === 'Shift') {
-        this.debugManager.setShiftKeyPressed(false);
-      }
-    });
+    // Track Shift key release
+    if (event.key === 'Shift') {
+      this.debugManager.setShiftKeyPressed(false);
+    }
   }
 
   private handleGameInput(point: Vector2, inputType: 'mouse' | 'touch'): void {
     // Notify collision system of user interaction for debug logging
     notifyUserClick();
-    
+
     const gameState = this.stateManager.getGameState();
     const uiState = this.uiManager.getUIState();
 
@@ -362,14 +347,14 @@ export class GameManager extends BaseSystem {
     const buttonX = renderState.virtualGameWidth - 50;
     const buttonY = 15;
     const buttonSize = 30;
-    
-    const buttonRect = { 
-      x: buttonX, 
-      y: buttonY, 
-      width: buttonSize, 
-      height: buttonSize 
+
+    const buttonRect = {
+      x: buttonX,
+      y: buttonY,
+      width: buttonSize,
+      height: buttonSize
     };
-    
+
     const isClicked = pointInRectangle(point, buttonRect);
 
     DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle && isClicked, '🎯 Menu button hit test passed:', {
@@ -387,10 +372,9 @@ export class GameManager extends BaseSystem {
    */
   // Game control handlers
   public startGame(): void {
-    this.executeIfActive(() => {
-      const gameState = this.state.systemCoordinator?.getGameState();
-      gameState?.startGame();
-    });
+    if (this.getIsDestroyed()) return;
+    const gameState = this.state.systemCoordinator?.getGameState();
+    gameState?.startGame();
   }
 
   /**
@@ -400,17 +384,16 @@ export class GameManager extends BaseSystem {
    * from React (ARC-002). No-op unless this system is active.
    */
   public restart(): void {
-    this.executeIfActive(() => {
-      DebugLogger.logGame('🔄 Restart requested');
-      this.timerManager.clearAllTimers();
-      this.uiManager.resetUIState();
-      this.stateManager.resetGameState(true); // Preserve level and total score
+    if (this.getIsDestroyed()) return;
+    DebugLogger.logGame('🔄 Restart requested');
+    this.timerManager.clearAllTimers();
+    this.uiManager.resetUIState();
+    this.stateManager.resetGameState(true); // Preserve level and total score
 
-      // Reset all game systems by emitting game started event
-      if (this.state.systemCoordinator) {
-        EventEmissionUtils.emit(this.eventBus, 'game:started');
-      }
-    });
+    // Reset all game systems by emitting game started event
+    if (this.state.systemCoordinator) {
+      EventEmissionUtils.emit(this.eventBus, 'game:started');
+    }
   }
 
   /**
@@ -418,13 +401,12 @@ export class GameManager extends BaseSystem {
    * Returns the new debug-mode state, or `false` if this system is not active.
    */
   public toggleDebug(): boolean {
-    return this.executeIfActive<boolean>(() => {
-      const newDebugMode = this.debugManager.toggleDebugMode();
-      EventEmissionUtils.emit<DebugModeToggledEvent>(this.eventBus, 'debug:mode:toggled', {
-        enabled: newDebugMode
-      });
-      return newDebugMode;
-    }) ?? false;
+    if (this.getIsDestroyed()) return false;
+    const newDebugMode = this.debugManager.toggleDebugMode();
+    EventEmissionUtils.emit<DebugModeToggledEvent>(this.eventBus, 'debug:mode:toggled', {
+      enabled: newDebugMode
+    });
+    return newDebugMode;
   }
 
   private handleGameOver(): void {
@@ -437,7 +419,7 @@ export class GameManager extends BaseSystem {
 
   private handleSpaceKey(): void {
     const uiState = this.uiManager.getUIState();
-    
+
     if (uiState.showMenuOverlay) {
       this.hideMenuOverlayWithResume();
     } else {
@@ -447,7 +429,7 @@ export class GameManager extends BaseSystem {
 
   private toggleMenuOverlayWithPause(): void {
     const uiState = this.uiManager.getUIState();
-    
+
     if (uiState.showMenuOverlay) {
       this.hideMenuOverlayWithResume();
     } else {
@@ -457,7 +439,7 @@ export class GameManager extends BaseSystem {
 
   private showMenuOverlayWithPause(): void {
     this.uiManager.showMenuOverlay();
-    
+
     // Pause physics when menu is shown
     EventEmissionUtils.emit(this.eventBus, 'game:paused');
 
@@ -466,7 +448,7 @@ export class GameManager extends BaseSystem {
 
   private hideMenuOverlayWithResume(): void {
     this.uiManager.hideMenuOverlay();
-    
+
     // Resume physics when menu is hidden
     EventEmissionUtils.emit(this.eventBus, 'game:resumed');
 
@@ -553,7 +535,7 @@ export class GameManager extends BaseSystem {
   protected onDestroy(): void {
     // Stop the game loop first to prevent further updates
     this.state.gameLoop.stop();
-    
+
     this.timerManager.clearAllTimers();
     this.eventCoordinator.cleanup();
     this.renderManager.cleanup();

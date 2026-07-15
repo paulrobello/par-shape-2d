@@ -87,141 +87,123 @@ export class ProgressTracker extends BaseSystem {
   }
 
   private handleTotalScrewCountSet(event: TotalScrewCountSetEvent): void {
-    this.executeIfActive(() => {
-      DebugLogger.logProgress(`[ProgressTracker] Received total_screw_count:set event: ${event.totalScrews} screws from ${event.source}`);
-      DebugLogger.logProgress(`[ProgressTracker] Previous totalScrews: ${this.state.totalScrews}`);
-      this.state.totalScrews = event.totalScrews;
-      this.calculateAndEmitProgress();
-    });
+    DebugLogger.logProgress(`[ProgressTracker] Received total_screw_count:set event: ${event.totalScrews} screws from ${event.source}`);
+    DebugLogger.logProgress(`[ProgressTracker] Previous totalScrews: ${this.state.totalScrews}`);
+    this.state.totalScrews = event.totalScrews;
+    this.calculateAndEmitProgress();
   }
 
   private handleTotalScrewCountAdd(event: TotalScrewCountAddEvent): void {
-    this.executeIfActive(() => {
-      this.state.totalScrews += event.additionalScrews;
-      this.calculateAndEmitProgress();
-    });
+    this.state.totalScrews += event.additionalScrews;
+    this.calculateAndEmitProgress();
   }
 
   private handleScrewCountResponse(event: ScrewCountResponseEvent): void {
-    this.executeIfActive(() => {
-      this.state.totalScrews = event.totalScrews;
-      this.calculateAndEmitProgress();
-    });
+    this.state.totalScrews = event.totalScrews;
+    this.calculateAndEmitProgress();
   }
 
   private handleScrewCollected(event: ScrewCollectedEvent): void {
-    this.executeIfActive(() => {
-      // Don't count screws as collected just for being placed in containers
-      // Screws should only be counted as collected after their container is removed when full
-      // This method now only handles the overflow check for totalScrews if needed
-      if (event.destination === 'container') {
-        // Only check for overflow scenarios, but don't increment the collection count
-        // The actual collection counting happens in handleContainerFilled when containers are removed
-        DebugLogger.logProgress(`[ProgressTracker] Screw placed in container, but not counted as collected until container is removed`);
-      }
-    });
+    // Don't count screws as collected just for being placed in containers
+    // Screws should only be counted as collected after their container is removed when full
+    // This method now only handles the overflow check for totalScrews if needed
+    if (event.destination === 'container') {
+      // Only check for overflow scenarios, but don't increment the collection count
+      // The actual collection counting happens in handleContainerFilled when containers are removed
+      DebugLogger.logProgress(`[ProgressTracker] Screw placed in container, but not counted as collected until container is removed`);
+    }
   }
 
   private handleLevelStarted(event: LevelStartedEvent): void {
     void event;
-    this.executeIfActive(() => {
-      // Only reset the collection counters, not totalScrews
-      // totalScrews might already be set by total_screw_count:set event before level:started
-      const currentTotalScrews = this.state.totalScrews;
-      this.state.screwsInContainer = 0;
-      this.state.screwsFromRemovedContainers = 0;
-      this.state.progress = 0;
-      this.previousProgress = -1;
-      
-      // Preserve totalScrews if it was already set
-      this.state.totalScrews = currentTotalScrews;
-      
-      // Only emit progress if we have a valid total screw count
-      // Otherwise wait for total:screw:count:set event
-      if (currentTotalScrews > 0) {
-        // Emit the reset progress
-        this.calculateAndEmitProgress();
-      }
-      
-      // Only set fallback timer if totalScrews wasn't already set
-      if (currentTotalScrews === 0) {
-        this.timers.setTimeout(() => {
-          if (this.state.totalScrews === 0) {
-            console.warn(`[ProgressTracker] No screw count received after 3 seconds, requesting manually...`);
-            EventEmissionUtils.emit<import('../events/EventTypes').ScrewCountRequestedEvent>(
-              this.eventBus,
-              'screw:count:requested',
-              {
-                source: 'ProgressTracker-fallback'
-              }
-            );
-          }
-        }, 3000);
-      }
-    });
+    // Only reset the collection counters, not totalScrews
+    // totalScrews might already be set by total_screw_count:set event before level:started
+    const currentTotalScrews = this.state.totalScrews;
+    this.state.screwsInContainer = 0;
+    this.state.screwsFromRemovedContainers = 0;
+    this.state.progress = 0;
+    this.previousProgress = -1;
+    
+    // Preserve totalScrews if it was already set
+    this.state.totalScrews = currentTotalScrews;
+    
+    // Only emit progress if we have a valid total screw count
+    // Otherwise wait for total:screw:count:set event
+    if (currentTotalScrews > 0) {
+      // Emit the reset progress
+      this.calculateAndEmitProgress();
+    }
+    
+    // Only set fallback timer if totalScrews wasn't already set
+    if (currentTotalScrews === 0) {
+      this.timers.setTimeout(() => {
+        if (this.state.totalScrews === 0) {
+          console.warn(`[ProgressTracker] No screw count received after 3 seconds, requesting manually...`);
+          EventEmissionUtils.emit<import('../events/EventTypes').ScrewCountRequestedEvent>(
+            this.eventBus,
+            'screw:count:requested',
+            {
+              source: 'ProgressTracker-fallback'
+            }
+          );
+        }
+      }, 3000);
+    }
   }
 
   private handleGameOver(event: GameOverEvent): void {
     void event;
-    this.executeIfActive(() => {
-      this.resetProgress();
-    });
+    this.resetProgress();
   }
 
   private handleContainerFilled(event: import('../events/EventTypes').ContainerFilledEvent): void {
-    this.executeIfActive(() => {
-      // Container is filled but not yet removed - don't count screws as collected yet
-      // Wait for container:removed event to actually count the screws
-      DebugLogger.logProgress(`[ProgressTracker] Container filled with ${event.screws.length} screws, but waiting for removal to count as collected`);
-    });
+    // Container is filled but not yet removed - don't count screws as collected yet
+    // Wait for container:removed event to actually count the screws
+    DebugLogger.logProgress(`[ProgressTracker] Container filled with ${event.screws.length} screws, but waiting for removal to count as collected`);
   }
 
   private handleContainerRemoved(event: ContainerRemovedEvent): void {
-    this.executeIfActive(() => {
-      // When a container is actually removed, count the screws as collected
-      const screwsInRemovedContainer = event.screwIds.length;
-      
-      this.state.screwsFromRemovedContainers += screwsInRemovedContainer;
+    // When a container is actually removed, count the screws as collected
+    const screwsInRemovedContainer = event.screwIds.length;
+    
+    this.state.screwsFromRemovedContainers += screwsInRemovedContainer;
 
-      DebugLogger.logProgress(`[ProgressTracker] Container removed with ${screwsInRemovedContainer} screws. Total collected: ${this.state.screwsFromRemovedContainers}`);
-      
-      this.calculateAndEmitProgress();
-    });
+    DebugLogger.logProgress(`[ProgressTracker] Container removed with ${screwsInRemovedContainer} screws. Total collected: ${this.state.screwsFromRemovedContainers}`);
+    
+    this.calculateAndEmitProgress();
   }
 
   private handleAllContainersRemoved(event: import('../events/EventTypes').ContainerAllRemovedEvent): void {
     void event;
-    this.executeIfActive(() => {
-      // Request remaining screw counts to verify all screws are collected
-      EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
-        this.eventBus,
-        'remaining:screws:requested',
-        {
-          callback: (_visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, _visibleColors: Set<string>) => {
-            void _visibleScrewsByColor;
-            void _visibleColors;
-            // Check if there are any remaining screws
-            let totalRemaining = 0;
-            totalScrewsByColor.forEach(count => {
-              totalRemaining += count;
-            });
-            
-            if (totalRemaining === 0) {
-              // All screws collected and last container removed - level complete!
-              EventEmissionUtils.emit<LevelWinConditionMetEvent>(
-                this.eventBus,
-                'level:win:condition:met',
-                {
-                  totalScrews: this.state.totalScrews,
-                  finalProgress: 100,
-                  source: this.systemName
-                }
-              );
-            }
+    // Request remaining screw counts to verify all screws are collected
+    EventEmissionUtils.emit<RemainingScrewCountsRequestedEvent>(
+      this.eventBus,
+      'remaining:screws:requested',
+      {
+        callback: (_visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, _visibleColors: Set<string>) => {
+          void _visibleScrewsByColor;
+          void _visibleColors;
+          // Check if there are any remaining screws
+          let totalRemaining = 0;
+          totalScrewsByColor.forEach(count => {
+            totalRemaining += count;
+          });
+          
+          if (totalRemaining === 0) {
+            // All screws collected and last container removed - level complete!
+            EventEmissionUtils.emit<LevelWinConditionMetEvent>(
+              this.eventBus,
+              'level:win:condition:met',
+              {
+                totalScrews: this.state.totalScrews,
+                finalProgress: 100,
+                source: this.systemName
+              }
+            );
           }
         }
-      );
-    });
+      }
+    );
   }
 
   private calculateAndEmitProgress(): void {
@@ -334,36 +316,34 @@ export class ProgressTracker extends BaseSystem {
    * Manual reset method (for level restart functionality)
    */
   reset(): void {
-    this.executeIfActive(() => {
-      this.resetProgress();
-      
-      // Emit reset progress event
-      EventEmissionUtils.emit<ProgressUpdatedEvent>(
-        this.eventBus,
-        'progress:updated',
-        {
-          totalScrews: 0,
-          screwsInContainer: 0,
-          progress: 0,
-          source: this.systemName
-        }
-      );
-    });
+    if (this.getIsDestroyed()) return;
+    this.resetProgress();
+    
+    // Emit reset progress event
+    EventEmissionUtils.emit<ProgressUpdatedEvent>(
+      this.eventBus,
+      'progress:updated',
+      {
+        totalScrews: 0,
+        screwsInContainer: 0,
+        progress: 0,
+        source: this.systemName
+      }
+    );
   }
 
   /**
    * Set total screw count manually (for testing or special cases)
    */
   setTotalScrews(count: number): void {
-    this.executeIfActive(() => {
-      if (count < 0) {
-        console.warn('ProgressTracker: Total screw count cannot be negative');
-        return;
-      }
+    if (this.getIsDestroyed()) return;
+    if (count < 0) {
+      console.warn('ProgressTracker: Total screw count cannot be negative');
+      return;
+    }
 
-      this.state.totalScrews = count;
-      this.calculateAndEmitProgress();
-    });
+    this.state.totalScrews = count;
+    this.calculateAndEmitProgress();
   }
 
   protected onDestroy(): void {

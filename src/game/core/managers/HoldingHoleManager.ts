@@ -54,224 +54,210 @@ export class HoldingHoleManager extends BaseSystem {
   }
 
   private handleHoldingHoleFilled(event: HoldingHoleFilledEvent): void {
-    this.executeIfActive(() => {
-      DebugLogger.logScrew(`📥 HoldingHoleManager: RECEIVED holding_hole:filled event for hole ${event.holeIndex}, screwId: ${event.screwId || 'null'}`);
-      const { holeIndex, screwId } = event;
-      
-      if (holeIndex >= 0 && holeIndex < this.holdingHoles.length) {
-        const hole = this.holdingHoles[holeIndex];
-        
-        const wasFullBefore = this.isHoldingAreaFull();
-        
-        if (screwId === null) {
-          // Screw was transferred out of hole (hole now empty)
-          hole.screwId = null;
-          hole.screwColor = undefined; // Clear the stored color
-          DebugLogger.logScrew(`🕳️ Holding hole ${holeIndex} is now empty`);
+    DebugLogger.logScrew(`📥 HoldingHoleManager: RECEIVED holding_hole:filled event for hole ${event.holeIndex}, screwId: ${event.screwId || 'null'}`);
+    const { holeIndex, screwId } = event;
 
-          // If holes were full before but not anymore, cancel the timer
-          if (wasFullBefore && !this.isHoldingAreaFull()) {
-            DebugLogger.logScrew(`✅ Holding holes no longer full - cancelling game over timer`);
-            this.emit({
-              type: 'holding_holes:available',
-              timestamp: Date.now()
-            });
-          }
-        } else {
-          // Screw was placed in hole
-          hole.screwId = screwId;
-          hole.screwColor = event.screwColor; // Store the screw color from the event
-          DebugLogger.logScrew(`✅ HoldingHoleManager: Placed screw ${screwId} (color: ${event.screwColor}) in holding hole ${holeIndex}`);
-          DebugLogger.logScrew(`🏠 HoldingHoleManager: Total screws in holding holes:`, this.holdingHoles.filter(h => h.screwId !== null).length);
-          
-          if (this.isHoldingAreaFull()) {
-            this.emit({
-              type: 'holding_holes:full',
-              timestamp: Date.now(),
-              countdown: 5000 // 5 second countdown
-            });
-          }
-        }
-        
-        // Emit holding hole state update
-        this.emit({
-          type: 'holding_hole:state:updated',
-          timestamp: Date.now(),
-          holdingHoles: this.holdingHoles
-        });
-      }
-    });
-  }
+    if (holeIndex >= 0 && holeIndex < this.holdingHoles.length) {
+      const hole = this.holdingHoles[holeIndex];
 
-  private handleScrewTransferStarted(event: ScrewTransferStartedEvent): void {
-    this.executeIfActive(() => {
-      const { fromHoleIndex, screwId } = event;
-      
-      // Delay clearing the holding hole to allow transfer animation to start properly
-      // This prevents the teleporting issue where screws disappear before animation begins
-      if (fromHoleIndex >= 0 && fromHoleIndex < this.holdingHoles.length) {
-        const hole = this.holdingHoles[fromHoleIndex];
-        
-        if (hole.screwId === screwId) {
-          DebugLogger.logScrew(`🚀 HoldingHoleManager: Transfer started - will clear holding hole ${fromHoleIndex} for screw ${screwId} after animation starts`);
-          
-          // Use setTimeout to clear the hole after animation has time to start
-          // This ensures the screw remains visible during the initial animation frame
-          this.timers.setTimeout(() => {
-            if (this.holdingHoles[fromHoleIndex]?.screwId === screwId) {
-              const wasFullBefore = this.isHoldingAreaFull();
-              
-              // Clear the holding hole to free it up for other screws
-              hole.screwId = null;
-              hole.screwColor = undefined;
-              
-              DebugLogger.logScrew(`🧹 HoldingHoleManager: Delayed clear of holding hole ${fromHoleIndex} for screw ${screwId}`);
-              
-              // If holes were full before but not anymore, cancel the timer
-              if (wasFullBefore && !this.isHoldingAreaFull()) {
-                DebugLogger.logScrew(`✅ Holding holes no longer full after delayed transfer clear - cancelling game over timer`);
-                this.emit({
-                  type: 'holding_holes:available',
-                  timestamp: Date.now()
-                });
-              }
-              
-              // Emit holding hole state update
-              this.emit({
-                type: 'holding_hole:state:updated',
-                timestamp: Date.now(),
-                holdingHoles: this.holdingHoles
-              });
-            }
-          }, 50); // 50ms delay allows animation to start before clearing
-          
-        } else {
-          DebugLogger.logScrew(`⚠️ HoldingHoleManager: Transfer started but hole ${fromHoleIndex} contains different screw (${hole.screwId} vs ${screwId})`);
-        }
-      }
-    });
-  }
-
-  private handleScrewTransferCompleted(event: ScrewTransferCompletedEvent): void {
-    this.executeIfActive(() => {
-      const { screwId } = event;
-      
-      DebugLogger.logScrew(`✅ HoldingHoleManager: Transfer completed for screw ${screwId}`);
-      DebugLogger.logScrew(`ℹ️ Holding hole was already cleared when transfer started`);
-      
-      // The holding hole was already cleared in handleScrewTransferStarted
-      // This is just a completion notification - no action needed
-      // The hole is already available for other screws to use
-    });
-  }
-
-  private handleScrewTransferFailed(event: ScrewTransferFailedEvent): void {
-    this.executeIfActive(() => {
-      const { screwId, reason, fromHoleIndex } = event;
-      
-      DebugLogger.logScrew(`❌ HoldingHoleManager: Transfer failed for screw ${screwId}: ${reason}`);
-      DebugLogger.logScrew(`🔄 Need to restore screw to holding hole since we cleared it optimistically`);
-      
-      // Since we cleared the holding hole optimistically when transfer started,
-      // we need to restore the screw to a holding hole when transfer fails
-      let targetHoleIndex = fromHoleIndex;
-      
-      // Check if original hole is still available
-      if (fromHoleIndex >= 0 && fromHoleIndex < this.holdingHoles.length) {
-        const originalHole = this.holdingHoles[fromHoleIndex];
-        if (originalHole.screwId !== null) {
-          // Original hole is occupied, find any available hole
-          targetHoleIndex = this.holdingHoles.findIndex(h => h.screwId === null);
-          DebugLogger.logScrew(`⚠️ Original hole ${fromHoleIndex} is occupied, using hole ${targetHoleIndex}`);
-        }
-      } else {
-        // Invalid original hole index, find any available hole
-        targetHoleIndex = this.holdingHoles.findIndex(h => h.screwId === null);
-        DebugLogger.logScrew(`⚠️ Invalid original hole ${fromHoleIndex}, using hole ${targetHoleIndex}`);
-      }
-      
-      if (targetHoleIndex >= 0) {
-        // Restore the screw to the available holding hole
-        // We need to emit a holding_hole:filled event to properly restore the screw
-        this.emit({
-          type: 'holding_hole:filled',
-          timestamp: Date.now(),
-          source: 'HoldingHoleManager',
-          holeIndex: targetHoleIndex,
-          screwId: screwId,
-          // Note: screwColor will be set by the ScrewManager when it handles this event
-        });
-        
-        DebugLogger.logScrew(`🔄 Restored screw ${screwId} to holding hole ${targetHoleIndex} after failed transfer`);
-      } else {
-        console.error(`❌ No available holding holes to restore failed transfer screw ${screwId}!`);
-        // The screw will remain in limbo - this is a critical error that should be rare
-      }
-    });
-  }
-
-  private handleCheckTransfers(event: HoldingHolesCheckTransfersEvent): void {
-    void event;
-    this.executeIfActive(() => {
-      DebugLogger.logScrew(`🔄 HoldingHoleManager: Received check_transfers event - attempting automatic transfers`);
-
-      // Trigger automatic transfers from holding holes to available containers
-      this.tryTransferFromHoldingHoles();
-    });
-  }
-
-  private handleContainerRemovingScrews(event: ContainerRemovingScrewsEvent): void {
-    this.executeIfActive(() => {
-      const { screwIds } = event;
-      
-      DebugLogger.logScrew(`🧹 HoldingHoleManager: Container being removed with screws:`, screwIds);
-      DebugLogger.logScrew(`🔍 Checking holding holes for stale references to these screws...`);
-      
-      let clearedCount = 0;
       const wasFullBefore = this.isHoldingAreaFull();
-      
-      // Clear any holding holes that contain screws being removed with the container
-      this.holdingHoles.forEach((hole, index) => {
-        if (hole.screwId && screwIds.includes(hole.screwId)) {
-          DebugLogger.logScrew(`🧹 Clearing holding hole ${index} - contained screw ${hole.screwId} that was removed with container`);
-          
-          hole.screwId = null;
-          hole.screwColor = undefined;
-          clearedCount++;
-        }
-      });
-      
-      if (clearedCount > 0) {
-        DebugLogger.logScrew(`✅ HoldingHoleManager: Cleared ${clearedCount} holding holes with stale screw references`);
-        
-        // If holes were full before but not anymore, emit available event
+
+      if (screwId === null) {
+        // Screw was transferred out of hole (hole now empty)
+        hole.screwId = null;
+        hole.screwColor = undefined; // Clear the stored color
+        DebugLogger.logScrew(`🕳️ Holding hole ${holeIndex} is now empty`);
+
+        // If holes were full before but not anymore, cancel the timer
         if (wasFullBefore && !this.isHoldingAreaFull()) {
-          DebugLogger.logScrew(`✅ Holding holes no longer full after clearing stale references - emitting available event`);
+          DebugLogger.logScrew(`✅ Holding holes no longer full - cancelling game over timer`);
           this.emit({
             type: 'holding_holes:available',
             timestamp: Date.now()
           });
         }
-        
-        // Emit holding hole state update
-        this.emit({
-          type: 'holding_hole:state:updated',
-          timestamp: Date.now(),
-          holdingHoles: this.holdingHoles
-        });
       } else {
-        DebugLogger.logScrew(`ℹ️ HoldingHoleManager: No stale references found for removed screws`);
+        // Screw was placed in hole
+        hole.screwId = screwId;
+        hole.screwColor = event.screwColor; // Store the screw color from the event
+        DebugLogger.logScrew(`✅ HoldingHoleManager: Placed screw ${screwId} (color: ${event.screwColor}) in holding hole ${holeIndex}`);
+        DebugLogger.logScrew(`🏠 HoldingHoleManager: Total screws in holding holes:`, this.holdingHoles.filter(h => h.screwId !== null).length);
+
+        if (this.isHoldingAreaFull()) {
+          this.emit({
+            type: 'holding_holes:full',
+            timestamp: Date.now(),
+            countdown: 5000 // 5 second countdown
+          });
+        }
+      }
+
+      // Emit holding hole state update
+      this.emit({
+        type: 'holding_hole:state:updated',
+        timestamp: Date.now(),
+        holdingHoles: this.holdingHoles
+      });
+    }
+  }
+
+  private handleScrewTransferStarted(event: ScrewTransferStartedEvent): void {
+    const { fromHoleIndex, screwId } = event;
+
+    // Delay clearing the holding hole to allow transfer animation to start properly
+    // This prevents the teleporting issue where screws disappear before animation begins
+    if (fromHoleIndex >= 0 && fromHoleIndex < this.holdingHoles.length) {
+      const hole = this.holdingHoles[fromHoleIndex];
+
+      if (hole.screwId === screwId) {
+        DebugLogger.logScrew(`🚀 HoldingHoleManager: Transfer started - will clear holding hole ${fromHoleIndex} for screw ${screwId} after animation starts`);
+
+        // Use setTimeout to clear the hole after animation has time to start
+        // This ensures the screw remains visible during the initial animation frame
+        this.timers.setTimeout(() => {
+          if (this.holdingHoles[fromHoleIndex]?.screwId === screwId) {
+            const wasFullBefore = this.isHoldingAreaFull();
+
+            // Clear the holding hole to free it up for other screws
+            hole.screwId = null;
+            hole.screwColor = undefined;
+
+            DebugLogger.logScrew(`🧹 HoldingHoleManager: Delayed clear of holding hole ${fromHoleIndex} for screw ${screwId}`);
+
+            // If holes were full before but not anymore, cancel the timer
+            if (wasFullBefore && !this.isHoldingAreaFull()) {
+              DebugLogger.logScrew(`✅ Holding holes no longer full after delayed transfer clear - cancelling game over timer`);
+              this.emit({
+                type: 'holding_holes:available',
+                timestamp: Date.now()
+              });
+            }
+
+            // Emit holding hole state update
+            this.emit({
+              type: 'holding_hole:state:updated',
+              timestamp: Date.now(),
+              holdingHoles: this.holdingHoles
+            });
+          }
+        }, 50); // 50ms delay allows animation to start before clearing
+
+      } else {
+        DebugLogger.logScrew(`⚠️ HoldingHoleManager: Transfer started but hole ${fromHoleIndex} contains different screw (${hole.screwId} vs ${screwId})`);
+      }
+    }
+  }
+
+  private handleScrewTransferCompleted(event: ScrewTransferCompletedEvent): void {
+    const { screwId } = event;
+
+    DebugLogger.logScrew(`✅ HoldingHoleManager: Transfer completed for screw ${screwId}`);
+    DebugLogger.logScrew(`ℹ️ Holding hole was already cleared when transfer started`);
+
+    // The holding hole was already cleared in handleScrewTransferStarted
+    // This is just a completion notification - no action needed
+    // The hole is already available for other screws to use
+  }
+
+  private handleScrewTransferFailed(event: ScrewTransferFailedEvent): void {
+    const { screwId, reason, fromHoleIndex } = event;
+
+    DebugLogger.logScrew(`❌ HoldingHoleManager: Transfer failed for screw ${screwId}: ${reason}`);
+    DebugLogger.logScrew(`🔄 Need to restore screw to holding hole since we cleared it optimistically`);
+
+    // Since we cleared the holding hole optimistically when transfer started,
+    // we need to restore the screw to a holding hole when transfer fails
+    let targetHoleIndex = fromHoleIndex;
+
+    // Check if original hole is still available
+    if (fromHoleIndex >= 0 && fromHoleIndex < this.holdingHoles.length) {
+      const originalHole = this.holdingHoles[fromHoleIndex];
+      if (originalHole.screwId !== null) {
+        // Original hole is occupied, find any available hole
+        targetHoleIndex = this.holdingHoles.findIndex(h => h.screwId === null);
+        DebugLogger.logScrew(`⚠️ Original hole ${fromHoleIndex} is occupied, using hole ${targetHoleIndex}`);
+      }
+    } else {
+      // Invalid original hole index, find any available hole
+      targetHoleIndex = this.holdingHoles.findIndex(h => h.screwId === null);
+      DebugLogger.logScrew(`⚠️ Invalid original hole ${fromHoleIndex}, using hole ${targetHoleIndex}`);
+    }
+
+    if (targetHoleIndex >= 0) {
+      // Restore the screw to the available holding hole
+      // We need to emit a holding_hole:filled event to properly restore the screw
+      this.emit({
+        type: 'holding_hole:filled',
+        timestamp: Date.now(),
+        source: 'HoldingHoleManager',
+        holeIndex: targetHoleIndex,
+        screwId: screwId,
+        // Note: screwColor will be set by the ScrewManager when it handles this event
+      });
+
+      DebugLogger.logScrew(`🔄 Restored screw ${screwId} to holding hole ${targetHoleIndex} after failed transfer`);
+    } else {
+      console.error(`❌ No available holding holes to restore failed transfer screw ${screwId}!`);
+      // The screw will remain in limbo - this is a critical error that should be rare
+    }
+  }
+
+  private handleCheckTransfers(event: HoldingHolesCheckTransfersEvent): void {
+    void event;
+    DebugLogger.logScrew(`🔄 HoldingHoleManager: Received check_transfers event - attempting automatic transfers`);
+
+    // Trigger automatic transfers from holding holes to available containers
+    this.tryTransferFromHoldingHoles();
+  }
+
+  private handleContainerRemovingScrews(event: ContainerRemovingScrewsEvent): void {
+    const { screwIds } = event;
+
+    DebugLogger.logScrew(`🧹 HoldingHoleManager: Container being removed with screws:`, screwIds);
+    DebugLogger.logScrew(`🔍 Checking holding holes for stale references to these screws...`);
+
+    let clearedCount = 0;
+    const wasFullBefore = this.isHoldingAreaFull();
+
+    // Clear any holding holes that contain screws being removed with the container
+    this.holdingHoles.forEach((hole, index) => {
+      if (hole.screwId && screwIds.includes(hole.screwId)) {
+        DebugLogger.logScrew(`🧹 Clearing holding hole ${index} - contained screw ${hole.screwId} that was removed with container`);
+
+        hole.screwId = null;
+        hole.screwColor = undefined;
+        clearedCount++;
       }
     });
+
+    if (clearedCount > 0) {
+      DebugLogger.logScrew(`✅ HoldingHoleManager: Cleared ${clearedCount} holding holes with stale screw references`);
+
+      // If holes were full before but not anymore, emit available event
+      if (wasFullBefore && !this.isHoldingAreaFull()) {
+        DebugLogger.logScrew(`✅ Holding holes no longer full after clearing stale references - emitting available event`);
+        this.emit({
+          type: 'holding_holes:available',
+          timestamp: Date.now()
+        });
+      }
+
+      // Emit holding hole state update
+      this.emit({
+        type: 'holding_hole:state:updated',
+        timestamp: Date.now(),
+        holdingHoles: this.holdingHoles
+      });
+    } else {
+      DebugLogger.logScrew(`ℹ️ HoldingHoleManager: No stale references found for removed screws`);
+    }
   }
 
   private handleBoundsChanged(event: BoundsChangedEvent): void {
-    this.executeIfActive(() => {
-      this.virtualGameWidth = event.width;
-      this.virtualGameHeight = event.height;
-      DebugLogger.logScrew(`HoldingHoleManager: Updated virtual dimensions to ${event.width}x${event.height}`);
-      this.recalculateHoldingHolePositions(event.width, event.height);
-    });
+    this.virtualGameWidth = event.width;
+    this.virtualGameHeight = event.height;
+    DebugLogger.logScrew(`HoldingHoleManager: Updated virtual dimensions to ${event.width}x${event.height}`);
+    this.recalculateHoldingHolePositions(event.width, event.height);
   }
 
   // Holding hole management methods

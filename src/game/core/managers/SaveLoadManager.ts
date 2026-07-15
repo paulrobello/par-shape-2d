@@ -33,62 +33,58 @@ export class SaveLoadManager extends BaseSystem {
 
   private handleSaveRequested(event: SaveRequestedEvent): void {
     void event;
-    this.executeIfActive(() => {
-      // Prevent concurrent save operations
-      if (this.isSaving) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.warn('SaveLoadManager: Save already in progress, ignoring request');
-        }
-        return;
+    // Prevent concurrent save operations
+    if (this.isSaving) {
+      if (DEBUG_CONFIG.logScrewDebug) {
+        console.warn('SaveLoadManager: Save already in progress, ignoring request');
       }
+      return;
+    }
 
-      try {
-        this.isSaving = true;
-        // Request current state from other managers
-        this.requestCurrentStateAndSave();
-      } catch (error) {
-        this.isSaving = false;
-        this.emit({
-          type: 'save:completed',
-          timestamp: Date.now(),
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
-        });
-      }
-    });
+    try {
+      this.isSaving = true;
+      // Request current state from other managers
+      this.requestCurrentStateAndSave();
+    } catch (error) {
+      this.isSaving = false;
+      this.emit({
+        type: 'save:completed',
+        timestamp: Date.now(),
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
   }
 
   private handleRestoreRequested(event: RestoreRequestedEvent): void {
     void event;
-    this.executeIfActive(() => {
-      try {
-        const success = this.loadState();
-        
+    try {
+      const success = this.loadState();
+
+      this.emit({
+        type: 'restore:completed',
+        timestamp: Date.now(),
+        success
+      });
+
+      if (success) {
         this.emit({
-          type: 'restore:completed',
+          type: 'save:state:changed',
           timestamp: Date.now(),
-          success
+          hasUnsavedChanges: false
         });
 
-        if (success) {
-          this.emit({
-            type: 'save:state:changed',
-            timestamp: Date.now(),
-            hasUnsavedChanges: false
-          });
-
-          // Emit events to notify other systems of restored state
-          this.emitRestoreEvents();
-        }
-      } catch (error) {
-        this.emit({
-          type: 'restore:completed',
-          timestamp: Date.now(),
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
-        });
+        // Emit events to notify other systems of restored state
+        this.emitRestoreEvents();
       }
-    });
+    } catch (error) {
+      this.emit({
+        type: 'restore:completed',
+        timestamp: Date.now(),
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
   }
 
   private requestCurrentStateAndSave(): void {

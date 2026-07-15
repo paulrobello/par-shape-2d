@@ -98,7 +98,7 @@ export abstract class BaseSystem {
 
     const subscriptionId = this.eventBus.subscribe(eventType, handler, subscriptionOptions);
     this.subscriptionIds.push(subscriptionId);
-    
+
     return subscriptionId;
   }
 
@@ -130,7 +130,7 @@ export abstract class BaseSystem {
     if (!event.source) {
       event.source = this.systemName;
     }
-    
+
     this.eventBus.emit(event);
   }
 
@@ -142,7 +142,7 @@ export abstract class BaseSystem {
     if (!event.source) {
       event.source = this.systemName;
     }
-    
+
     this.eventBus.emitAsync(event);
   }
 
@@ -202,39 +202,5 @@ export abstract class BaseSystem {
   render(context: CanvasRenderingContext2D): void {
     // Default implementation - override if needed
     void context;
-  }
-
-  /**
-   * Helper method to safely execute code only if system is active
-   */
-  protected executeIfActive<T>(fn: () => T): T | undefined {
-    if (this.isDestroyed) {
-      console.warn(`Attempted to execute code on destroyed system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    if (!this.isInitialized) {
-      console.warn(`Attempted to execute code on uninitialized system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    return fn();
-  }
-
-  /**
-   * Helper method to safely execute async code only if system is active
-   */
-  protected async executeIfActiveAsync<T>(fn: () => Promise<T>): Promise<T | undefined> {
-    if (this.isDestroyed) {
-      console.warn(`Attempted to execute async code on destroyed system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    if (!this.isInitialized) {
-      console.warn(`Attempted to execute async code on uninitialized system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    return await fn();
   }
 }
