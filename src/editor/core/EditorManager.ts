@@ -30,6 +30,7 @@ import {
   EditorToolSelectedEvent
 } from '../events/EditorEventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 /**
  * Main editor orchestrator that manages all editor systems
@@ -193,7 +194,7 @@ export class EditorManager extends BaseEditorSystem {
 
     // File operations
     this.subscribe('editor:file:load:completed', async (event: EditorFileLoadCompletedEvent) => {
-      console.log('Shape loaded:', event.payload.filename);
+      DebugLogger.logInfo('Shape loaded:', event.payload.filename);
       this.showMessage(`Shape loaded: ${event.payload.filename}`);
       this.needsRender = true;
       
@@ -201,7 +202,7 @@ export class EditorManager extends BaseEditorSystem {
     });
 
     this.subscribe('editor:file:save:completed', async (event: EditorFileSaveCompletedEvent) => {
-      console.log('Shape saved:', event.payload.filename);
+      DebugLogger.logInfo('Shape saved:', event.payload.filename);
       this.showMessage(`Shape saved: ${event.payload.filename}`);
     });
 
@@ -242,7 +243,7 @@ export class EditorManager extends BaseEditorSystem {
     // Phase 2 drawing events
     this.subscribe('editor:drawing:mode:changed', async (event: EditorDrawingModeChangedEvent) => {
       this.needsRender = true;
-      console.log(`Drawing mode changed: ${event.payload.mode}`);
+      DebugLogger.logInfo(`Drawing mode changed: ${event.payload.mode}`);
     });
 
     this.subscribe('editor:drawing:preview:updated', async (event: EditorDrawingPreviewUpdatedEvent) => {
@@ -252,7 +253,7 @@ export class EditorManager extends BaseEditorSystem {
 
     this.subscribe('editor:drawing:completed', async (event: EditorDrawingCompletedEvent) => {
       // A shape was created via drawing tool, load it into the editor
-      console.log('Shape created via drawing tool:', event.payload.shapeDefinition.name);
+      DebugLogger.logInfo('Shape created via drawing tool:', event.payload.shapeDefinition.name);
       this.showMessage(`Shape created: ${event.payload.shapeDefinition.name}`);
       
       // Load the created shape into the editor state
@@ -272,7 +273,7 @@ export class EditorManager extends BaseEditorSystem {
 
     this.subscribe('editor:tool:selected', async (event: EditorToolSelectedEvent) => {
       this.needsRender = true;
-      console.log(`Tool selected: ${event.payload.toolName}`);
+      DebugLogger.logInfo(`Tool selected: ${event.payload.toolName}`);
       void event; // Using event to avoid unused parameter warning
     });
 
@@ -399,7 +400,7 @@ export class EditorManager extends BaseEditorSystem {
   }
 
   private showMessage(message: string): void {
-    console.log(message);
+    DebugLogger.logInfo(message);
     toast.success(message);
   }
 

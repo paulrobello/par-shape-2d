@@ -19,6 +19,7 @@ import {
 } from '../events/EditorEventTypes';
 import { Vector2, ShapeType } from '@/types/game';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/PhysicsInit';
 import {
   ScrewPlacementStrategyFactory
@@ -68,9 +69,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   protected async onInitialize(): Promise<void> {
     // System-specific initialization logic
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log('✅ ShapeEditorManager initialized');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, '✅ ShapeEditorManager initialized');
   }
 
   protected onUpdate(deltaTime: number): void {
@@ -87,9 +86,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     // Clean up resources
     this.currentShape = null;
     
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log('❌ ShapeEditorManager destroyed');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, '❌ ShapeEditorManager destroyed');
   }
 
   // Event handlers
@@ -120,9 +117,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     if (this.currentShape && this.currentShape.id === event.payload.shapeId) {
       this.currentShape = null;
       
-      if (DEBUG_CONFIG.logShapeDebug) {
-        console.log(`ShapeEditorManager: Destroyed shape ${event.payload.shapeId}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Destroyed shape ${event.payload.shapeId}`);
     }
   }
 
@@ -132,9 +127,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     this.canvasWidth = event.payload.width;
     this.canvasHeight = event.payload.height;
     
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`ShapeEditorManager: Canvas resized to ${this.canvasWidth}x${this.canvasHeight}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Canvas resized to ${this.canvasWidth}x${this.canvasHeight}`);
   }
 
   private async handlePhysicsDebugToggled(event: EditorPhysicsDebugToggledEvent): Promise<void> {
@@ -142,9 +135,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     
     this.debugMode = event.payload.enabled;
     
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`ShapeEditorManager: Debug mode ${this.debugMode ? 'enabled' : 'disabled'}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Debug mode ${this.debugMode ? 'enabled' : 'disabled'}`);
   }
 
   private async handleScrewAdded(event: EditorScrewAddedEvent): Promise<void> {
@@ -252,24 +243,18 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   // Shape creation methods
   private async createShape(definition: ShapeDefinition, shapeId: string): Promise<void> {
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log('ShapeEditorManager: Creating shape', shapeId);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Creating shape', shapeId);
     
     // Prevent duplicate creation
     if (this.currentShape && this.currentShape.id === shapeId) {
-      if (DEBUG_CONFIG.logShapeDebug) {
-        console.log('ShapeEditorManager: Shape already exists, skipping creation');
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Shape already exists, skipping creation');
       return;
     }
     
     try {
       // For the editor, create a simplified shape for preview
       const dimensions = this.generateDimensions(definition);
-      if (DEBUG_CONFIG.logShapeDebug) {
-        console.log('ShapeEditorManager: Generated dimensions:', dimensions);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Generated dimensions:', dimensions);
       
       const centerX = this.canvasWidth / 2;
       const centerY = this.canvasHeight / 2;
@@ -604,11 +589,11 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   private async provideShapeForSimulation(shapeId: string): Promise<void> {
     if (!this.currentShape || this.currentShape.id !== shapeId) {
-      console.log('ShapeEditorManager: Cannot provide shape for simulation - shape not found');
+      DebugLogger.logInfo('ShapeEditorManager: Cannot provide shape for simulation - shape not found');
       return;
     }
 
-    console.log('ShapeEditorManager: Providing shape for simulation', shapeId);
+    DebugLogger.logInfo('ShapeEditorManager: Providing shape for simulation', shapeId);
 
     await this.emit({
       type: 'editor:physics:simulation:shape:provided',

@@ -1,6 +1,7 @@
 import { Body } from 'matter-js';
 import { Shape as IShape, ShapeType, Vector2, Screw } from '@/types/game';
 import { UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { GeometryRenderer } from '@/shared/rendering/core/GeometryRenderer';
 
 /**
@@ -71,9 +72,7 @@ export class Shape implements IShape {
       parts: Body[];
     }
   ) {
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`Shape constructor: Creating shape with type='${type}', id='${id}', dimensions:`, dimensions);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `Shape constructor: Creating shape with type='${type}', id='${id}', dimensions:`, dimensions);
     
     this.id = id;
     this.type = type;
@@ -120,9 +119,7 @@ export class Shape implements IShape {
     this.screws.push(screw);
     
     // Debug logging to trace screw addition
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔩 Shape.addScrew: Added screw ${screw.id} to shape ${this.id}, now has ${this.screws.length} screws`);
-    }
+    DebugLogger.logScrew(`🔩 Shape.addScrew: Added screw ${screw.id} to shape ${this.id}, now has ${this.screws.length} screws`);
   }
 
   public removeScrew(screwId: string): boolean {
@@ -163,7 +160,7 @@ export class Shape implements IShape {
     if (DEBUG_CONFIG.logShapePathCreation) {
       const now = Date.now();
       if (now - Shape.lastPathCreationLog > Shape.PATH_CREATION_THROTTLE_MS) {
-        console.log(`Shape.getPath2D(): Creating path for shape type '${this.type}', width: ${this.width}, height: ${this.height}, radius: ${this.radius}`);
+        DebugLogger.logConditional(DEBUG_CONFIG.logShapePathCreation, `Shape.getPath2D(): Creating path for shape type '${this.type}', width: ${this.width}, height: ${this.height}, radius: ${this.radius}`);
         Shape.lastPathCreationLog = now;
       }
     }
@@ -479,10 +476,8 @@ export class Shape implements IShape {
         return false; // Remove from array
       } else {
         // Screw is owned by someone else (container/holding hole), keep reference
-        if (DEBUG_CONFIG.logScrewDebug) {
-          const ownerInfo = screw.getOwnerInfo();
-          console.log(`Shape ${this.id} preserving screw ${screw.id} - owned by ${ownerInfo.ownerType} ${ownerInfo.owner}`);
-        }
+        const ownerInfo = screw.getOwnerInfo();
+        DebugLogger.logScrew(`Shape ${this.id} preserving screw ${screw.id} - owned by ${ownerInfo.ownerType} ${ownerInfo.owner}`);
         return true; // Keep in array
       }
     });

@@ -3,10 +3,13 @@
  * Provides backward compatibility while using shared implementation
  */
 
+/* eslint-disable no-console -- diagnostic debugger tool: trace/pattern-analysis output uses console.group/table/log */
+
 import { EventBus } from './EventBus';
 import { EventLogger } from './EventLogger';
 import { EventPriority } from '@/shared/events';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import {
   EventDebugger as SharedEventDebugger,
   EventDebugInfo as SharedEventDebugInfo
@@ -131,7 +134,7 @@ export class EventDebugger {
    */
   private setupDebugLogging(): void {
     // This is now handled by the shared debugger
-    console.log('[EventDebugger] Debug logging setup delegated to shared implementation');
+    DebugLogger.logInfo('[EventDebugger] Debug logging setup delegated to shared implementation');
   }
 
   /**

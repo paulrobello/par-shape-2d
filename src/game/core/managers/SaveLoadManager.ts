@@ -7,6 +7,7 @@ import { BaseSystem } from '../BaseSystem';
 import { EventBus } from '../../events/EventBus';
 import { GameState as IGameState, Level, Container, HoldingHole, FullGameSave } from '@/types/game';
 import { GAME_CONFIG, DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { JsonUtils } from '@/shared/validation/JsonUtils';
 import {
   SaveRequestedEvent,
@@ -152,9 +153,10 @@ export class SaveLoadManager extends BaseSystem {
         hasUnsavedChanges: false
       });
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('SaveLoadManager: Game state saved successfully');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug,
+        'SaveLoadManager: Game state saved successfully'
+      );
     } catch (error) {
       this.emit({
         type: 'save:completed',
@@ -190,9 +192,10 @@ export class SaveLoadManager extends BaseSystem {
       this.emitContainerStateRestore(data);
       this.emitHoldingHoleStateRestore(data);
 
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('SaveLoadManager: Game state loaded and restored successfully');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug,
+        'SaveLoadManager: Game state loaded and restored successfully'
+      );
 
       return true;
     } catch (error) {
@@ -249,9 +252,7 @@ export class SaveLoadManager extends BaseSystem {
       // Ensure reservedHoles array exists and is properly sized
       if (!container.reservedHoles || !Array.isArray(container.reservedHoles)) {
         container.reservedHoles = new Array(container.maxHoles || GAME_CONFIG.containers.maxHoles).fill(null);
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔧 Added missing reservedHoles array to container ${container.id}`);
-        }
+        DebugLogger.logContainer(`🔧 Added missing reservedHoles array to container ${container.id}`);
       } else if (container.reservedHoles.length !== (container.maxHoles || GAME_CONFIG.containers.maxHoles)) {
         // Fix mismatched array size
         const targetSize = container.maxHoles || GAME_CONFIG.containers.maxHoles;
@@ -259,9 +260,7 @@ export class SaveLoadManager extends BaseSystem {
         while (container.reservedHoles.length < targetSize) {
           container.reservedHoles.push(null);
         }
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔧 Fixed reservedHoles array size for container ${container.id} to ${targetSize}`);
-        }
+        DebugLogger.logContainer(`🔧 Fixed reservedHoles array size for container ${container.id} to ${targetSize}`);
       }
 
       return container;
@@ -320,9 +319,10 @@ export class SaveLoadManager extends BaseSystem {
       hasUnsavedChanges: false
     });
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log('SaveLoadManager: Saved game cleared');
-    }
+    DebugLogger.logConditional(
+      DEBUG_CONFIG.logScrewDebug,
+      'SaveLoadManager: Saved game cleared'
+    );
   }
 
   public getSaveDataSize(): number {
@@ -351,9 +351,10 @@ export class SaveLoadManager extends BaseSystem {
       // Store the imported data
       localStorage.setItem('par-shape-2d-save', saveData);
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('SaveLoadManager: Save data imported successfully');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug,
+        'SaveLoadManager: Save data imported successfully'
+      );
       
       return true;
     } catch (error) {

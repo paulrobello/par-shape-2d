@@ -6,7 +6,7 @@
 import { Body, Constraint, Composite, World } from 'matter-js';
 import { Screw } from '@/game/entities/Screw';
 import { PhysicsBodyFactory, ConstraintOptions } from './PhysicsBodyFactory';
-import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export interface ScrewConstraintResult {
   constraint: Constraint;
@@ -32,9 +32,7 @@ export class ConstraintUtils {
       results.push(result);
     }
 
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`Created ${results.length} screw constraints for shape`);
-    }
+    DebugLogger.logPhysics(`Created ${results.length} screw constraints for shape`);
 
     return results;
   }
@@ -47,9 +45,7 @@ export class ConstraintUtils {
     screw: Screw,
     options: ConstraintOptions = {}
   ): ScrewConstraintResult {
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`Creating constraint for screw ${screw.id}`);
-    }
+    DebugLogger.logPhysics(`Creating constraint for screw ${screw.id}`);
 
     // Create anchor body
     const anchorBody = PhysicsBodyFactory.createScrewAnchorBody(screw);
@@ -85,9 +81,7 @@ export class ConstraintUtils {
       Composite.remove(world, anchorBodies);
     }
 
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`Removed ${constraints.length} constraints and anchor bodies`);
-    }
+    DebugLogger.logPhysics(`Removed ${constraints.length} constraints and anchor bodies`);
   }
 
   /**

@@ -159,7 +159,7 @@ export class GameManager extends BaseSystem {
         throw new Error('Unable to initialize canvas');
       }
 
-      DebugLogger.logInfo(`GameManager initialized: Canvas ${canvas.width}x${canvas.height}`);
+      DebugLogger.logGame(`GameManager initialized: Canvas ${canvas.width}x${canvas.height}`);
 
       // Set up event listeners (delegated to InputManager — ARC-017)
       this.inputManager.attach(canvas, this.boundEventHandlers);
@@ -176,7 +176,7 @@ export class GameManager extends BaseSystem {
   public start(): void {
     this.executeIfActive(() => {
       this.state.gameLoop.start();
-      DebugLogger.logInfo('Game loop started');
+      DebugLogger.logGame('Game loop started');
     });
   }
 
@@ -184,7 +184,7 @@ export class GameManager extends BaseSystem {
   public stop(): void {
     this.executeIfActive(() => {
       this.state.gameLoop.stop();
-      DebugLogger.logInfo('Game loop stopped');
+      DebugLogger.logGame('Game loop stopped');
     });
   }
 
@@ -371,14 +371,12 @@ export class GameManager extends BaseSystem {
     };
     
     const isClicked = pointInRectangle(point, buttonRect);
-    
-    if (DEBUG_CONFIG.logSystemLifecycle && isClicked) {
-      console.log('🎯 Menu button hit test passed:', { 
-        clickPoint: point, 
-        buttonRect: buttonRect 
-      });
-    }
-    
+
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle && isClicked, '🎯 Menu button hit test passed:', {
+      clickPoint: point,
+      buttonRect: buttonRect
+    });
+
     return isClicked;
   }
 
@@ -403,7 +401,7 @@ export class GameManager extends BaseSystem {
    */
   public restart(): void {
     this.executeIfActive(() => {
-      console.log('🔄 Restart requested');
+      DebugLogger.logGame('🔄 Restart requested');
       this.timerManager.clearAllTimers();
       this.uiManager.resetUIState();
       this.stateManager.resetGameState(true); // Preserve level and total score
@@ -430,7 +428,7 @@ export class GameManager extends BaseSystem {
   }
 
   private handleGameOver(): void {
-    console.log('🚨 Game over triggered manually');
+    DebugLogger.logGame('🚨 Game over triggered manually');
     EventEmissionUtils.emit<GameOverEvent>(this.eventBus, 'game:over', {
       finalScore: this.stateManager.getScore().total,
       reason: 'user_triggered'
@@ -463,9 +461,7 @@ export class GameManager extends BaseSystem {
     // Pause physics when menu is shown
     EventEmissionUtils.emit(this.eventBus, 'game:paused');
 
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log('🔋 Game paused: Menu overlay shown');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, '🔋 Game paused: Menu overlay shown');
   }
 
   private hideMenuOverlayWithResume(): void {
@@ -474,15 +470,11 @@ export class GameManager extends BaseSystem {
     // Resume physics when menu is hidden
     EventEmissionUtils.emit(this.eventBus, 'game:resumed');
 
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log('▶️ Game resumed: Menu overlay hidden');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, '▶️ Game resumed: Menu overlay hidden');
   }
 
   private handleDebugLevelComplete(): void {
-    if (DEBUG_CONFIG.logLevelCompletionEffects) {
-      console.log('🎆 Debug: Triggering level complete sequence');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Debug: Triggering level complete sequence');
 
     // Get the GameState system and trigger the burst effect manually
     if (this.state.systemCoordinator) {
@@ -547,9 +539,7 @@ export class GameManager extends BaseSystem {
         this.renderManager.getShapeAreaStartY()
       );
 
-      if (DEBUG_CONFIG.logBoundsOperations) {
-        console.log(`🔄 Bounds changed event emitted: ${width}x${height} (virtual), canvas: ${renderState.canvas.width}x${renderState.canvas.height} (scale: ${renderState.canvasScale || 1})`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `🔄 Bounds changed event emitted: ${width}x${height} (virtual), canvas: ${renderState.canvas.width}x${renderState.canvas.height} (scale: ${renderState.canvasScale || 1})`);
     }
   }
 

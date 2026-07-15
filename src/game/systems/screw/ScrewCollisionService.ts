@@ -6,6 +6,7 @@
 import { Screw } from '@/game/entities/Screw';
 import { Shape } from '@/game/entities/Shape';
 import { UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { isScrewAreaBlocked } from '@/shared/utils/CollisionUtils';
 import { ScrewColor, Container, HoldingHole } from '@/types/game';
 import { ScrewConstraintResult } from '@/shared/physics/ConstraintUtils';
@@ -81,7 +82,7 @@ export class ScrewCollisionService implements IScrewCollisionService {
                        (now - lastLog.timestamp) > DEBUG_CONFIG.layerVisibilityThrottleMs;
       
       if (shouldLog) {
-        console.log(`🔍 Layer visibility check for screw ${screwId}:`, {
+        DebugLogger.logConditional(DEBUG_CONFIG.logScrewLayerVisibility, `🔍 Layer visibility check for screw ${screwId}:`, {
           screwLayerId: screwShape.layerId,
           layerVisible,
           visibleLayers: Array.from(this.state.visibleLayers),
@@ -245,7 +246,7 @@ export class ScrewCollisionService implements IScrewCollisionService {
         if (DEBUG_CONFIG.logScrewDebug) {
           const lastState = this.lastLoggedGameplayBlocking.get(screwId);
           if (!lastState || !lastState.blocked) {
-            console.log(`[GAMEPLAY_BLOCKING] Screw ${screwId} blocked for gameplay by shape ${shape.id}`);
+            DebugLogger.logScrew(`[GAMEPLAY_BLOCKING] Screw ${screwId} blocked for gameplay by shape ${shape.id}`);
             this.lastLoggedGameplayBlocking.set(screwId, { blocked: true, timestamp: Date.now() });
           }
         }
@@ -257,7 +258,7 @@ export class ScrewCollisionService implements IScrewCollisionService {
     if (DEBUG_CONFIG.logScrewDebug) {
       const lastState = this.lastLoggedGameplayBlocking.get(screwId);
       if (lastState && lastState.blocked) {
-        console.log(`[GAMEPLAY_BLOCKING] Screw ${screwId} no longer blocked for gameplay`);
+        DebugLogger.logScrew(`[GAMEPLAY_BLOCKING] Screw ${screwId} no longer blocked for gameplay`);
         this.lastLoggedGameplayBlocking.set(screwId, { blocked: false, timestamp: Date.now() });
       }
     }
@@ -286,7 +287,7 @@ export class ScrewCollisionService implements IScrewCollisionService {
             const blockingShapes = this.getBlockingShapes(screw);
             const blockingShapeIds = blockingShapes.map(s => s.id);
             
-            console.log(`[REMOVABILITY] Screw ${screw.id}: ${wasRemovable} -> ${isRemovable}`, {
+            DebugLogger.logScrew(`[REMOVABILITY] Screw ${screw.id}: ${wasRemovable} -> ${isRemovable}`, {
               layerVisible,
               blockingShapes: blockingShapeIds
             });

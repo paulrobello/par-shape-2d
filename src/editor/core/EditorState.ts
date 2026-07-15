@@ -1,4 +1,5 @@
 import { ShapeDefinition } from '@/types/shapes';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { BaseEditorSystem } from './BaseEditorSystem';
 import { EditorEventPriority } from './EditorEventBus';
 import { 
@@ -59,7 +60,7 @@ export class EditorState extends BaseEditorSystem {
   private setupEventSubscriptions(): void {
     // File loading
     this.subscribe('editor:file:load:completed', async (event: EditorFileLoadCompletedEvent) => {
-      console.log('EditorState: File load completed, setting shape');
+      DebugLogger.logInfo('EditorState: File load completed, setting shape');
       const shapeId = `shape_${Date.now()}`;
       
       this.setState({

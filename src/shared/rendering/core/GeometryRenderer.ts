@@ -5,6 +5,7 @@
 
 import { withContext, setFillAndStroke } from './CanvasContext';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export interface CircleOptions {
   x: number;
@@ -355,9 +356,7 @@ export class GeometryRenderer {
     const radius = Math.max(3, cornerRadius);
     
     // Debug logging to check if method is being called
-    if (DEBUG_CONFIG.logPolygonRounding && radius > 0) {
-      console.log(`🔷 Creating rounded polygon Path2D: ${points.length} points, radius: ${radius}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logPolygonRounding && radius > 0, `🔷 Creating rounded polygon Path2D: ${points.length} points, radius: ${radius}`);
     
     if (radius <= 0 || points.length < 3) {
       // No rounding or insufficient points, draw regular polygon

@@ -156,9 +156,7 @@ export class ScrewManager extends BaseSystem {
     this.state.virtualGameHeight = GAME_CONFIG.canvas.height;
     
     // Debug: Check container colors on initialization
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`🔧 ScrewManager initialized with container colors:`, this.state.containerColors);
-    }
+    DebugLogger.logProgress(`🔧 ScrewManager initialized with container colors:`, this.state.containerColors);
     
     // Emit initialization event for EventFlowValidator
     this.emit({
@@ -223,9 +221,7 @@ export class ScrewManager extends BaseSystem {
             const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
             if (shape) {
               const remainingScrews = shape.getAllScrews().filter(s => !s.isCollected);
-              if (DEBUG_CONFIG.logScrewDebug) {
-                console.log(`🔧 Collection animation complete for screw ${screwId} from shape ${shape.id}. Remaining active screws: ${remainingScrews.length}`);
-              }
+              DebugLogger.logScrew(`🔧 Collection animation complete for screw ${screwId} from shape ${shape.id}. Remaining active screws: ${remainingScrews.length}`);
               
               // Note: Physics constraint was already removed when collection started for immediate falling
               
@@ -259,9 +255,7 @@ export class ScrewManager extends BaseSystem {
       // Update transfer animations
       const { completed: transferCompleted } = this.animationService.updateTransferAnimations(deltaTime);
       if (transferCompleted.length > 0) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`Transfer animations completed: ${transferCompleted.join(', ')}`);
-        }
+        DebugLogger.logScrew(`Transfer animations completed: ${transferCompleted.join(', ')}`);
       }
 
       // Update shake animations
@@ -305,21 +299,17 @@ export class ScrewManager extends BaseSystem {
    */
   public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[]): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🎯 ScrewManager.generateScrewsForShape called for shape ${shape.id}, preferredColors:`, preferredColors);
-        console.log(`🎯 Shape ${shape.id} current state:`, {
-          screwsLength: shape.screws.length,
-          screwIds: shape.screws.map(s => s.id),
-          shapePosition: { x: shape.position.x, y: shape.position.y },
-          shapeType: shape.type
-        });
-      }
-      
+      DebugLogger.logScrew(`🎯 ScrewManager.generateScrewsForShape called for shape ${shape.id}, preferredColors:`, preferredColors);
+      DebugLogger.logScrew(`🎯 Shape ${shape.id} current state:`, {
+        screwsLength: shape.screws.length,
+        screwIds: shape.screws.map(s => s.id),
+        shapePosition: { x: shape.position.x, y: shape.position.y },
+        shapeType: shape.type
+      });
+
       const screws = this.placementService.generateScrewsForShape(shape, preferredColors);
-      
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 PlacementService generated ${screws.length} screws for shape ${shape.id}:`, screws.map(s => ({ id: s.id, color: s.color, position: s.position })));
-      }
+
+      DebugLogger.logScrew(`🔧 PlacementService generated ${screws.length} screws for shape ${shape.id}:`, screws.map(s => ({ id: s.id, color: s.color, position: s.position })));
       
       // Update counter state
       const placementState = this.placementService as unknown as { state: { screwCounter: number } };
@@ -329,20 +319,14 @@ export class ScrewManager extends BaseSystem {
       screws.forEach(screw => {
         this.state.screws.set(screw.id, screw);
         this.physicsService.createScrewConstraint(screw, shape);
-        
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔧 Added screw ${screw.id} to ScrewManager state and created constraint`);
-        }
+
+        DebugLogger.logScrew(`🔧 Added screw ${screw.id} to ScrewManager state and created constraint`);
       });
-      
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🎯 After screw generation, shape ${shape.id} now reports ${shape.screws.length} screws, ScrewManager has ${screws.length} screws for this shape`);
-      }
-      
+
+      DebugLogger.logScrew(`🎯 After screw generation, shape ${shape.id} now reports ${shape.screws.length} screws, ScrewManager has ${screws.length} screws for this shape`);
+
       // Emit shape:screws:ready event to notify LayerManager that this shape's screws are ready
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`🚀 ScrewManager: Emitting shape:screws:ready for shape ${shape.id} with ${screws.length} screws`);
-      }
+      DebugLogger.logProgress(`🚀 ScrewManager: Emitting shape:screws:ready for shape ${shape.id} with ${screws.length} screws`);
       this.emit({
         type: 'shape:screws:ready',
         timestamp: Date.now(),
@@ -379,7 +363,7 @@ export class ScrewManager extends BaseSystem {
       if (DEBUG_CONFIG.logScrewRemovabilityUpdates) {
         const now = Date.now();
         if (now - this.lastRemovabilityDebugLog > ScrewManager.REMOVABILITY_DEBUG_THROTTLE_MS) {
-          console.log(`🔄 ScrewManager: updateScrewRemovability called, visibleLayers:`, {
+          DebugLogger.logConditional(DEBUG_CONFIG.logScrewRemovabilityUpdates, `🔄 ScrewManager: updateScrewRemovability called, visibleLayers:`, {
             visibleLayersSize: this.state.visibleLayers.size,
             visibleLayers: Array.from(this.state.visibleLayers),
             stateReference: this.state.visibleLayers
@@ -490,15 +474,11 @@ export class ScrewManager extends BaseSystem {
           const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
           if (shape) {
             shape.removeScrew(screwId);
-            if (DEBUG_CONFIG.logScrewDebug) {
-              console.log(`🔧 Removed screw ${screwId} from shape ${shape.id} screw list`);
-            }
+            DebugLogger.logScrew(`🔧 Removed screw ${screwId} from shape ${shape.id} screw list`);
           }
         }
-        
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔧 Physics constraint removed atomically for screw ${screwId} (collection confirmed)`);
-        }
+
+        DebugLogger.logScrew(`🔧 Physics constraint removed atomically for screw ${screwId} (collection confirmed)`);
       }
       
       return success;
@@ -648,10 +628,8 @@ export class ScrewManager extends BaseSystem {
       this.state.constraints.clear();
       this.state.allShapes.length = 0; // Clear array without replacing reference
       this.state.screwCounter = 0;
-      
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('All screws cleared');
-      }
+
+      DebugLogger.logScrew('All screws cleared');
     });
   }
 
@@ -661,27 +639,19 @@ export class ScrewManager extends BaseSystem {
   }
 
   private handlePhysicsBodyAdded(shape: Shape): void {
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`🔧 ScrewManager.handlePhysicsBodyAdded called for shape ${shape.id}, current screws on shape: ${shape.screws.length}`);
-    }
-    
+    DebugLogger.logProgress(`🔧 ScrewManager.handlePhysicsBodyAdded called for shape ${shape.id}, current screws on shape: ${shape.screws.length}`);
+
     // Check if shape already has screws
     if (shape.screws && shape.screws.length > 0) {
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`⏭️ Shape ${shape.id} already has ${shape.screws.length} screws, skipping generation in ScrewManager`);
-      }
+      DebugLogger.logProgress(`⏭️ Shape ${shape.id} already has ${shape.screws.length} screws, skipping generation in ScrewManager`);
       return;
     }
-    
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`🎨 Container colors available for screw generation:`, this.state.containerColors);
-    }
-    
+
+    DebugLogger.logProgress(`🎨 Container colors available for screw generation:`, this.state.containerColors);
+
     this.generateScrewsForShape(shape, this.state.containerColors);
-    
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`🔧 After generateScrewsForShape, shape ${shape.id} now has ${shape.screws.length} screws`);
-    }
+
+    DebugLogger.logProgress(`🔧 After generateScrewsForShape, shape ${shape.id} now has ${shape.screws.length} screws`);
   }
 
   private handleScrewClicked(screw: Screw, forceRemoval: boolean): void {
@@ -689,9 +659,7 @@ export class ScrewManager extends BaseSystem {
     const isBlockedForGameplay = this.isScrewBlockedForGameplay(screw.id);
 
     if (isBlockedForGameplay && !screw.isCollected && !screw.isBeingCollected && !screw.isInContainer && !forceRemoval) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`👆 Screw ${screw.id} is blocked - starting shake animation`);
-      }
+      DebugLogger.logScrew(`👆 Screw ${screw.id} is blocked - starting shake animation`);
       
       // Trigger shake animation
       screw.startShake();
@@ -712,23 +680,17 @@ export class ScrewManager extends BaseSystem {
 
     // Skip if already collected, being collected, or in container
     if (screw.isCollected || screw.isBeingCollected || screw.isInContainer) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`⏭️ Screw ${screw.id} already processed - collected: ${screw.isCollected}, being collected: ${screw.isBeingCollected}, in container: ${screw.isInContainer}`);
-      }
+      DebugLogger.logScrew(`⏭️ Screw ${screw.id} already processed - collected: ${screw.isCollected}, being collected: ${screw.isBeingCollected}, in container: ${screw.isInContainer}`);
       return;
     }
 
     // Find destination
     const destination = this.findScrewDestination(screw);
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🎯 Looking for destination for screw ${screw.id} (color: ${screw.color}):`, destination);
-    }
+    DebugLogger.logScrew(`🎯 Looking for destination for screw ${screw.id} (color: ${screw.color}):`, destination);
     if (!destination) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`❌ No destination found for screw ${screw.id} (color: ${screw.color})`);
-        console.log(`   Current containers: ${this.state.containers.length}/${GAME_CONFIG.containers.count}`);
-        console.log(`   Container details:`, this.state.containers.map(c => ({ id: c.id, color: c.color, holes: c.holes.length, filled: c.holes.filter(h => h !== null).length })));
-      }
+      DebugLogger.logScrew(`❌ No destination found for screw ${screw.id} (color: ${screw.color})`);
+      DebugLogger.logScrew(`   Current containers: ${this.state.containers.length}/${GAME_CONFIG.containers.count}`);
+      DebugLogger.logScrew(`   Container details:`, this.state.containers.map(c => ({ id: c.id, color: c.color, holes: c.holes.length, filled: c.holes.filter(h => h !== null).length })));
       
       // Note: Container creation is now handled by the clean ContainerPlanner system
       // No reactive container creation needed - containers are calculated optimally
@@ -746,9 +708,7 @@ export class ScrewManager extends BaseSystem {
     
     // Start collection (this will also handle physics constraint removal atomically)
     if (this.startScrewCollection(screw.id, destination.position, destination, forceRemoval)) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`✅ Started collection for screw ${screw.id} to ${destination.type}`);
-      }
+      DebugLogger.logScrew(`✅ Started collection for screw ${screw.id} to ${destination.type}`);
 
       // The physics constraint removal in startScrewCollection->removeConstraintOnly 
       // already handles making shapes partially dynamic when they have 1 screw left.
@@ -759,25 +719,19 @@ export class ScrewManager extends BaseSystem {
       const shapeScrews = shape ? shape.getAllScrews() : [];
       const shapeHasNoScrews = shape && shapeScrews.length === 0;
 
-      if (DEBUG_CONFIG.logPhysicsStateChanges) {
-        console.log(`🔧 AFTER screw ${screw.id} collection started: Shape ${shape?.id || 'NOT_FOUND'} screws in shape list: ${shapeScrews.length}`);
-        if (shapeScrews.length > 0) {
-          console.log(`   Remaining screws in shape list: ${shapeScrews.map(s => s.id).join(', ')}`);
-        }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 AFTER screw ${screw.id} collection started: Shape ${shape?.id || 'NOT_FOUND'} screws in shape list: ${shapeScrews.length}`);
+      if (shapeScrews.length > 0) {
+        DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `   Remaining screws in shape list: ${shapeScrews.map(s => s.id).join(', ')}`);
       }
 
       // Edge case: If the shape's screw list is empty but physics didn't catch it
       // This can happen if there's a timing issue with the constraint removal
       if (shapeHasNoScrews && shape && shape.body.isStatic) {
-        if (DEBUG_CONFIG.logPhysicsStateChanges) {
-          console.log(`🚨 Edge case: Shape ${shape.id} has no screws but is still static - forcing dynamic`);
-        }
+        DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🚨 Edge case: Shape ${shape.id} has no screws but is still static - forcing dynamic`);
         this.physicsService.makeFullyDynamic(shape);
       }
     } else {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`❌ Failed to start collection for screw ${screw.id}`);
-      }
+      DebugLogger.logScrew(`❌ Failed to start collection for screw ${screw.id}`);
     }
   }
 
@@ -794,13 +748,13 @@ export class ScrewManager extends BaseSystem {
 
   private handleTransferStarted(screw: Screw, event: ScrewTransferStartedEvent): void {
     // Start the transfer animation
-    console.log(`📦 ScrewManager handling transfer started for screw ${screw.id}:`, {
+    DebugLogger.logScrew(`📦 ScrewManager handling transfer started for screw ${screw.id}:`, {
       fromPosition: event.fromPosition,
       toPosition: event.toPosition,
       screwCurrentPos: screw.position,
       isBeingTransferred: screw.isBeingTransferred
     });
-    
+
     screw.startTransfer(
       event.fromPosition,
       event.toPosition,
@@ -808,8 +762,8 @@ export class ScrewManager extends BaseSystem {
       event.toContainerIndex,
       event.toHoleIndex
     );
-    
-    console.log(`✅ Transfer started - screw ${screw.id} state:`, {
+
+    DebugLogger.logScrew(`✅ Transfer started - screw ${screw.id} state:`, {
       isBeingTransferred: screw.isBeingTransferred,
       transferProgress: screw.transferProgress,
       position: screw.position,
@@ -861,27 +815,21 @@ export class ScrewManager extends BaseSystem {
     
     // Mark screw as placed in container (not yet collected)
     screw.placeInContainer();
-    
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`Transfer completed for screw ${screw.id}`);
-    }
+
+    DebugLogger.logScrew(`Transfer completed for screw ${screw.id}`);
   }
 
   private handleContainerRemoved(screwIds: string[]): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 ScrewManager: Marking ${screwIds.length} screws as truly collected after container removal:`, screwIds);
-      }
-      
+      DebugLogger.logScrew(`🔧 ScrewManager: Marking ${screwIds.length} screws as truly collected after container removal:`, screwIds);
+
       // Mark all screws in the removed container as truly collected
       for (const screwId of screwIds) {
         const screw = this.state.screws.get(screwId);
         if (screw) {
           screw.collect(); // Now mark as truly collected
-          
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log(`  ✅ Screw ${screwId} marked as collected`);
-          }
+
+          DebugLogger.logScrew(`  ✅ Screw ${screwId} marked as collected`);
         } else {
           console.warn(`⚠️ Screw ${screwId} not found when marking as collected`);
         }
@@ -907,15 +855,11 @@ export class ScrewManager extends BaseSystem {
 
         // If shape has no active screws but is still static, make it dynamic
         if (activeScrews.length === 0 && shape.body.isStatic) {
-          if (DEBUG_CONFIG.logPhysicsStateChanges) {
-            console.log(`🚨 STUCK SHAPE DETECTED: Shape ${shape.id} has no screws but is still static - making dynamic`);
-          }
-          
+          DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🚨 STUCK SHAPE DETECTED: Shape ${shape.id} has no screws but is still static - making dynamic`);
+
           this.physicsService.makeFullyDynamic(shape);
-          
-          if (DEBUG_CONFIG.logPhysicsStateChanges) {
-            console.log(`🔧 Fixed stuck shape ${shape.id}: isStatic=${shape.body.isStatic}, velocity=(${shape.body.velocity.x.toFixed(2)}, ${shape.body.velocity.y.toFixed(2)})`);
-          }
+
+          DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Fixed stuck shape ${shape.id}: isStatic=${shape.body.isStatic}, velocity=(${shape.body.velocity.x.toFixed(2)}, ${shape.body.velocity.y.toFixed(2)})`);
         }
       }
     });
@@ -937,9 +881,7 @@ export class ScrewManager extends BaseSystem {
              container.holes[i] !== reservedScrewId);
           
           if (shouldCleanup) {
-            if (DEBUG_CONFIG.logScrewDebug) {
-              console.log(`🧹 Cleaning stale reservation for screw ${reservedScrewId} in container ${container.id} hole ${i} (screw exists: ${!!screw}, hole occupied: ${container.holes[i] === reservedScrewId})`);
-            }
+            DebugLogger.logScrew(`🧹 Cleaning stale reservation for screw ${reservedScrewId} in container ${container.id} hole ${i} (screw exists: ${!!screw}, hole occupied: ${container.holes[i] === reservedScrewId})`);
             container.reservedHoles[i] = null;
           }
         }
@@ -951,9 +893,7 @@ export class ScrewManager extends BaseSystem {
       if (hole.reservedBy) {
         const screw = this.state.screws.get(hole.reservedBy);
         if (!screw || (!screw.isBeingCollected && !screw.isBeingTransferred && !screw.isShaking)) {
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log(`🧹 Cleaning stale reservation for screw ${hole.reservedBy} in holding hole ${hole.id}`);
-          }
+          DebugLogger.logScrew(`🧹 Cleaning stale reservation for screw ${hole.reservedBy} in holding hole ${hole.id}`);
           hole.reservedBy = undefined;
         }
       }

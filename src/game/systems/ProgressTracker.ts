@@ -18,6 +18,7 @@ import {
   RemainingScrewCountsRequestedEvent
 } from '../events/EventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 import { EventBus } from '../events/EventBus';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
@@ -48,9 +49,7 @@ export class ProgressTracker extends BaseSystem {
 
   protected onInitialize(): void {
     this.setupEventListeners();
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`[ProgressTracker] System initialized and listening for events`);
-    }
+    DebugLogger.logProgress(`[ProgressTracker] System initialized and listening for events`);
     
     // Emit system initialized event for validation
     EventEmissionUtils.emitSystemInitialized(this.eventBus, this.systemName);
@@ -89,10 +88,8 @@ export class ProgressTracker extends BaseSystem {
 
   private handleTotalScrewCountSet(event: TotalScrewCountSetEvent): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[ProgressTracker] Received total_screw_count:set event: ${event.totalScrews} screws from ${event.source}`);
-        console.log(`[ProgressTracker] Previous totalScrews: ${this.state.totalScrews}`);
-      }
+      DebugLogger.logProgress(`[ProgressTracker] Received total_screw_count:set event: ${event.totalScrews} screws from ${event.source}`);
+      DebugLogger.logProgress(`[ProgressTracker] Previous totalScrews: ${this.state.totalScrews}`);
       this.state.totalScrews = event.totalScrews;
       this.calculateAndEmitProgress();
     });
@@ -120,9 +117,7 @@ export class ProgressTracker extends BaseSystem {
       if (event.destination === 'container') {
         // Only check for overflow scenarios, but don't increment the collection count
         // The actual collection counting happens in handleContainerFilled when containers are removed
-        if (DEBUG_CONFIG.logProgressTracking) {
-          console.log(`[ProgressTracker] Screw placed in container, but not counted as collected until container is removed`);
-        }
+        DebugLogger.logProgress(`[ProgressTracker] Screw placed in container, but not counted as collected until container is removed`);
       }
     });
   }
@@ -177,9 +172,7 @@ export class ProgressTracker extends BaseSystem {
     this.executeIfActive(() => {
       // Container is filled but not yet removed - don't count screws as collected yet
       // Wait for container:removed event to actually count the screws
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[ProgressTracker] Container filled with ${event.screws.length} screws, but waiting for removal to count as collected`);
-      }
+      DebugLogger.logProgress(`[ProgressTracker] Container filled with ${event.screws.length} screws, but waiting for removal to count as collected`);
     });
   }
 
@@ -189,10 +182,8 @@ export class ProgressTracker extends BaseSystem {
       const screwsInRemovedContainer = event.screwIds.length;
       
       this.state.screwsFromRemovedContainers += screwsInRemovedContainer;
-      
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[ProgressTracker] Container removed with ${screwsInRemovedContainer} screws. Total collected: ${this.state.screwsFromRemovedContainers}`);
-      }
+
+      DebugLogger.logProgress(`[ProgressTracker] Container removed with ${screwsInRemovedContainer} screws. Total collected: ${this.state.screwsFromRemovedContainers}`);
       
       this.calculateAndEmitProgress();
     });
@@ -234,14 +225,12 @@ export class ProgressTracker extends BaseSystem {
   }
 
   private calculateAndEmitProgress(): void {
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`[ProgressTracker] calculateAndEmitProgress called with state:`, {
-        totalScrews: this.state.totalScrews,
-        screwsFromRemovedContainers: this.state.screwsFromRemovedContainers,
-        progress: this.state.progress,
-        previousProgress: this.previousProgress
-      });
-    }
+    DebugLogger.logProgress(`[ProgressTracker] calculateAndEmitProgress called with state:`, {
+      totalScrews: this.state.totalScrews,
+      screwsFromRemovedContainers: this.state.screwsFromRemovedContainers,
+      progress: this.state.progress,
+      previousProgress: this.previousProgress
+    });
     
     // Handle edge case: no screws - only consider complete if explicitly set to 0 after level initialization
     // During level transitions, totalScrews is reset to 0 temporarily, so don't auto-complete in that case
@@ -299,9 +288,7 @@ export class ProgressTracker extends BaseSystem {
         source: this.systemName
       };
 
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[ProgressTracker] Emitting progress:updated event:`, progressData);
-      }
+      DebugLogger.logProgress(`[ProgressTracker] Emitting progress:updated event:`, progressData);
       
       EventEmissionUtils.emit<ProgressUpdatedEvent>(
         this.eventBus,
@@ -322,9 +309,7 @@ export class ProgressTracker extends BaseSystem {
         );
       }
     } else {
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[ProgressTracker] Progress unchanged, not emitting event (${this.state.progress}%)`);
-      }
+      DebugLogger.logProgress(`[ProgressTracker] Progress unchanged, not emitting event (${this.state.progress}%)`);
     }
   }
 

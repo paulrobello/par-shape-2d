@@ -3,6 +3,8 @@
  * Works with both game and editor contexts
  */
 
+/* eslint-disable no-console -- diagnostic tool: console.group/table/info are the report output */
+
 import { BaseEvent, EventHistory, EventBusStats } from './BaseEventTypes';
 import { SharedEventBus } from './SharedEventBus';
 import { EventLogger } from './EventLogger';

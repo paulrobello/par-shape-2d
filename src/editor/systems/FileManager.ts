@@ -3,6 +3,7 @@ import { ShapeDefinition } from '@/types/shapes';
 import { EditorEventPriority } from '../core/EditorEventBus';
 import { EditorFileLoadRequestedEvent, EditorFileSaveRequestedEvent } from '../events/EditorEventTypes';
 import { ShapeValidator } from '@/shared/validation';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 /**
  * Manages file operations for shape definitions
@@ -43,10 +44,10 @@ export class FileManager extends BaseEditorSystem {
   }
 
   private async loadFile(file: File): Promise<void> {
-    console.log('FileManager: Loading file:', file.name, 'size:', file.size);
+    DebugLogger.logInfo('FileManager: Loading file:', file.name, 'size:', file.size);
     try {
       const text = await this.readFileAsText(file);
-      console.log('FileManager: File read successfully, parsing JSON...');
+      DebugLogger.logInfo('FileManager: File read successfully, parsing JSON...');
       // parseShapeDefinition now handles validation internally
       const shapeDefinition = this.parseShapeDefinition(text);
 
@@ -119,7 +120,7 @@ export class FileManager extends BaseEditorSystem {
 
     // Log applied defaults for user awareness
     if (validationResult.appliedDefaults && validationResult.appliedDefaults.length > 0) {
-      console.log('Applied defaults to shape:', validationResult.appliedDefaults);
+      DebugLogger.logInfo('Applied defaults to shape:', validationResult.appliedDefaults);
     }
 
     // Log warnings if any

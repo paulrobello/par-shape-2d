@@ -3,6 +3,7 @@ import { Shape } from '@/game/entities/Shape';
 import { ShapeType, Vector2 } from '@/types/game';
 import { ShapeDefinition, ShapeDimensions } from '@/types/shapes';
 import { PHYSICS_CONSTANTS, SHAPE_TINTS, UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { randomBetween } from '@/game/utils/MathUtils';
 import { ShapeRegistry } from './ShapeRegistry';
 import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/PhysicsInit';
@@ -22,9 +23,7 @@ export class ShapeFactory {
     const registry = ShapeRegistry.getInstance();
     const enabledShapes = registry.getEnabledShapes();
     
-    if (DEBUG_CONFIG.logShapeCreation) {
-      console.log(`🎲 Creating random shape from ${enabledShapes.length} enabled shapes:`, enabledShapes.map(s => s.id));
-    }
+    DebugLogger.logShapeCreation(`🎲 Creating random shape from ${enabledShapes.length} enabled shapes:`, enabledShapes.map(s => s.id));
     
     if (enabledShapes.length === 0) {
       throw new Error('No shapes enabled in configuration');
@@ -37,14 +36,10 @@ export class ShapeFactory {
       // Select a random shape definition
       const definition = enabledShapes[Math.floor(Math.random() * enabledShapes.length)];
       
-      if (DEBUG_CONFIG.logShapeCreation) {
-        console.log(`🎯 Attempt ${retry + 1}: Selected shape "${definition.id}" (${definition.category})`);
-      }
-      
+      DebugLogger.logShapeCreation(`🎯 Attempt ${retry + 1}: Selected shape "${definition.id}" (${definition.category})`);
+
       // Special logging for capsules
-      if (definition.id === 'capsule' && DEBUG_CONFIG.logCapsuleGeneration) {
-        console.log(`🔵 CAPSULE GENERATION ATTEMPT ${retry + 1}: Starting capsule creation process`);
-      }
+      DebugLogger.logConditional(definition.id === 'capsule' && DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE GENERATION ATTEMPT ${retry + 1}: Starting capsule creation process`);
       
       const shape = this.createShapeWithPlacement(
         definition,
@@ -59,16 +54,12 @@ export class ShapeFactory {
       );
       
       if (shape) {
-        if (DEBUG_CONFIG.logShapeCreation) {
-          console.log(`✅ Successfully created ${definition.id} shape`);
-        }
+        DebugLogger.logShapeCreation(`✅ Successfully created ${definition.id} shape`);
         return shape;
       }
-      
+
       failedShapes.push(definition);
-      if (DEBUG_CONFIG.logShapeCreation) {
-        console.log(`❌ Retry ${retry + 1}/${maxRetries}: Failed to place ${definition.id} shape, trying different shape/size`);
-      }
+      DebugLogger.logShapeCreation(`❌ Retry ${retry + 1}/${maxRetries}: Failed to place ${definition.id} shape, trying different shape/size`);
     }
     
     // If all retries failed, create a very small circle as absolute fallback
@@ -114,9 +105,7 @@ export class ShapeFactory {
     );
     
     if (!validPosition) {
-      if (DEBUG_CONFIG.logShapeCreation) {
-        console.log(`❌ No valid position found for ${definition.id} (testRadius: ${testRadius}, sizeReduction: ${sizeReduction.toFixed(2)}, dimensions:`, dimensions);
-      }
+      DebugLogger.logShapeCreation(`❌ No valid position found for ${definition.id} (testRadius: ${testRadius}, sizeReduction: ${sizeReduction.toFixed(2)}, dimensions:`, dimensions);
       return null;
     }
     
@@ -194,9 +183,7 @@ export class ShapeFactory {
     const dims = definition.dimensions;
     const reduction = 1 - sizeReduction;
     
-    if (DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle') {
-      console.log(`🔧 Generating dimensions for ${definition.id}, reduction: ${reduction}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Generating dimensions for ${definition.id}, reduction: ${reduction}`);
     
     switch (definition.category) {
       case 'basic':
@@ -248,9 +235,7 @@ export class ShapeFactory {
           let width = randomBetween(widthRange.min, widthRange.max) * reduction;
           let height = randomBetween(heightRange.min, heightRange.max) * reduction;
           
-          if (DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle') {
-            console.log(`🔧 Rectangle initial dimensions: width=${width.toFixed(1)}, height=${height.toFixed(1)}`);
-          }
+          DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Rectangle initial dimensions: width=${width.toFixed(1)}, height=${height.toFixed(1)}`);
           
           // Apply aspect ratio constraints if defined
           if (dims.aspectRatio) {
@@ -258,9 +243,7 @@ export class ShapeFactory {
             const targetRatio = randomBetween(aspectRatioRange.min, aspectRatioRange.max);
             const currentRatio = width / height;
             
-            if (DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle') {
-              console.log(`🔧 Rectangle aspect ratio: current=${currentRatio.toFixed(2)}, target=${targetRatio.toFixed(2)}`);
-            }
+            DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Rectangle aspect ratio: current=${currentRatio.toFixed(2)}, target=${targetRatio.toFixed(2)}`);
             
             // Try to adjust to target ratio while staying within original bounds
             if (currentRatio > targetRatio) {
@@ -291,9 +274,7 @@ export class ShapeFactory {
               }
             }
             
-            if (DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle') {
-              console.log(`🔧 Rectangle final dimensions: width=${width.toFixed(1)}, height=${height.toFixed(1)}, final ratio=${(width/height).toFixed(2)}`);
-            }
+            DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Rectangle final dimensions: width=${width.toFixed(1)}, height=${height.toFixed(1)}, final ratio=${(width/height).toFixed(2)}`);
           }
           
           return {
@@ -336,9 +317,7 @@ export class ShapeFactory {
             height: calculatedHeight,
           };
           
-          if (DEBUG_CONFIG.logCapsuleGeneration) {
-            console.log(`🔵 CAPSULE DIMENSIONS: screwCount=${screwCount}, width=${width}*${reduction}=${finalDimensions.width}, height=${dims.height}*${reduction}=${finalDimensions.height}`);
-          }
+          DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE DIMENSIONS: screwCount=${screwCount}, width=${width}*${reduction}=${finalDimensions.width}, height=${dims.height}*${reduction}=${finalDimensions.height}`);
           
           return finalDimensions;
         }
@@ -509,16 +488,14 @@ export class ShapeFactory {
     position: Vector2,
     dimensions: ShapeDimensions
   ): { body: Body; parts: Body[] } {
-    if (DEBUG_CONFIG.logCapsuleGeneration) {
-      console.log(`🔵 CAPSULE BODY CREATION: width=${dimensions.width}, height=${dimensions.height}, position=(${position.x}, ${position.y})`);
-    }
-    
+    DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE BODY CREATION: width=${dimensions.width}, height=${dimensions.height}, position=(${position.x}, ${position.y})`);
+
     const radius = dimensions.height! / 2;
     // Ensure rectWidth is never negative (capsule width must be >= height)
     const rectWidth = Math.max(0, dimensions.width! - dimensions.height!);
-    
+
     if (DEBUG_CONFIG.logCapsuleGeneration) {
-      console.log(`🔵 CAPSULE CALCULATIONS: radius=${radius}, rectWidth=${rectWidth} (width=${dimensions.width} - height=${dimensions.height})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE CALCULATIONS: radius=${radius}, rectWidth=${rectWidth} (width=${dimensions.width} - height=${dimensions.height})`);
       if (dimensions.width! < dimensions.height!) {
         console.warn(`🔴 CAPSULE WARNING: Width (${dimensions.width}) < Height (${dimensions.height}) - this creates a degenerate capsule!`);
       }
@@ -560,13 +537,11 @@ export class ShapeFactory {
     // This is the correct way to create composite bodies according to Matter.js docs
     const parts = [rectangle, leftCircle, rightCircle];
     
-    if (DEBUG_CONFIG.logCapsuleGeneration) {
-      console.log(`🔵 CAPSULE PARTS BOUNDS before composite:`);
-      parts.forEach((part, i) => {
-        const partBounds = part.bounds;
-        console.log(`  Part ${i}: (${partBounds.min.x.toFixed(1)}, ${partBounds.min.y.toFixed(1)}) to (${partBounds.max.x.toFixed(1)}, ${partBounds.max.y.toFixed(1)})`);
-      });
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE PARTS BOUNDS before composite:`);
+    parts.forEach((part, i) => {
+      const partBounds = part.bounds;
+      DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `  Part ${i}: (${partBounds.min.x.toFixed(1)}, ${partBounds.min.y.toFixed(1)}) to (${partBounds.max.x.toFixed(1)}, ${partBounds.max.y.toFixed(1)})`);
+    });
     
     const capsuleComposite = Body.create({
       parts: parts,
@@ -576,10 +551,8 @@ export class ShapeFactory {
     
     Body.setPosition(capsuleComposite, position);
     
-    if (DEBUG_CONFIG.logCapsuleGeneration) {
-      const finalBounds = capsuleComposite.bounds;
-      console.log(`🔵 CAPSULE BODY FINAL BOUNDS: (${finalBounds.min.x.toFixed(1)}, ${finalBounds.min.y.toFixed(1)}) to (${finalBounds.max.x.toFixed(1)}, ${finalBounds.max.y.toFixed(1)}) - size: ${(finalBounds.max.x - finalBounds.min.x).toFixed(1)} x ${(finalBounds.max.y - finalBounds.min.y).toFixed(1)}`);
-    }
+    const finalBounds = capsuleComposite.bounds;
+    DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE BODY FINAL BOUNDS: (${finalBounds.min.x.toFixed(1)}, ${finalBounds.min.y.toFixed(1)}) to (${finalBounds.max.x.toFixed(1)}, ${finalBounds.max.y.toFixed(1)}) - size: ${(finalBounds.max.x - finalBounds.min.x).toFixed(1)} x ${(finalBounds.max.y - finalBounds.min.y).toFixed(1)}`);
     
     return {
       body: capsuleComposite,

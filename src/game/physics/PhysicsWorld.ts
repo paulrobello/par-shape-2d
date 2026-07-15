@@ -7,7 +7,7 @@ import { BaseSystem } from '../core/BaseSystem';
 import { EventBus } from '../events/EventBus';
 import { PhysicsWorld as SharedPhysicsWorld } from '@/shared/physics/PhysicsWorld';
 import { Body, Constraint } from 'matter-js';
-import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import {
   PhysicsBodyAddedEvent,
   PhysicsBodyRemovedEvent,
@@ -121,9 +121,7 @@ export class PhysicsWorld extends BaseSystem {
     this.executeIfActive(() => {
       if (event.body) {
         this.sharedPhysicsWorld.addBodies([event.body]);
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`Physics body ${event.bodyId} added to world for shape ${event.shape?.id || 'unknown'}`);
-        }
+        DebugLogger.logPhysics(`Physics body ${event.bodyId} added to world for shape ${event.shape?.id || 'unknown'}`);
       }
     });
   }
@@ -135,9 +133,7 @@ export class PhysicsWorld extends BaseSystem {
       
       if (bodyToRemove) {
         this.sharedPhysicsWorld.removeBodies([bodyToRemove]);
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`Physics body ${event.bodyId} removed for shape ${event.shape?.id || 'unknown'}`);
-        }
+        DebugLogger.logPhysics(`Physics body ${event.bodyId} removed for shape ${event.shape?.id || 'unknown'}`);
       }
     });
   }
@@ -158,10 +154,8 @@ export class PhysicsWorld extends BaseSystem {
       
       // Remove from physics world immediately
       this.sharedPhysicsWorld.removeBodies([anchorBody]);
-      
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log(`Anchor body ${event.bodyId} immediately removed for shape ${event.shape?.id || 'unknown'}`);
-      }
+
+      DebugLogger.logPhysics(`Anchor body ${event.bodyId} immediately removed for shape ${event.shape?.id || 'unknown'}`);
     });
   }
 
@@ -173,10 +167,8 @@ export class PhysicsWorld extends BaseSystem {
           event.constraint.render.visible = false;
         }
         this.sharedPhysicsWorld.removeConstraints([event.constraint]);
-        
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`Constraint immediately removed for screw ${event.screwId}`);
-        }
+
+        DebugLogger.logPhysics(`Constraint immediately removed for screw ${event.screwId}`);
       }
       
       // Remove anchor body second
@@ -190,15 +182,11 @@ export class PhysicsWorld extends BaseSystem {
           mask: 0 
         };
         this.sharedPhysicsWorld.removeBodies([event.anchorBody]);
-        
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`Anchor body immediately removed for screw ${event.screwId}`);
-        }
+
+        DebugLogger.logPhysics(`Anchor body immediately removed for screw ${event.screwId}`);
       }
       
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log(`🔧 Screw ${event.screwId} completely removed from physics world (atomic operation)`);
-      }
+      DebugLogger.logPhysics(`🔧 Screw ${event.screwId} completely removed from physics world (atomic operation)`);
     });
   }
 
@@ -206,9 +194,7 @@ export class PhysicsWorld extends BaseSystem {
     this.executeIfActive(() => {
       if (event.constraint) {
         this.sharedPhysicsWorld.addConstraints([event.constraint]);
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`Physics constraint ${event.constraintId} added to world for screw ${event.screw.id}`);
-        }
+        DebugLogger.logPhysics(`Physics constraint ${event.constraintId} added to world for screw ${event.screw.id}`);
       } else {
         console.error(`No constraint provided in event for screw ${event.screw.id}`);
       }
@@ -224,9 +210,7 @@ export class PhysicsWorld extends BaseSystem {
       
       if (constraintToRemove) {
         this.sharedPhysicsWorld.removeConstraints([constraintToRemove]);
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`Physics constraint ${event.constraintId} removed for screw ${event.screw.id}`);
-        }
+        DebugLogger.logPhysics(`Physics constraint ${event.constraintId} removed for screw ${event.screw.id}`);
       }
     });
   }

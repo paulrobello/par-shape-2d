@@ -7,6 +7,7 @@ import { BaseSystem } from './BaseSystem';
 import { EventBus } from '../events/EventBus';
 import { GameState as IGameState, Level } from '@/types/game';
 import { DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import {
   ScrewCollectedEvent,
   BoundsChangedEvent,
@@ -89,18 +90,15 @@ export class GameStateCore extends BaseSystem {
     this.executeIfActive(() => {
       if (this.isResetting) {
         // Skip screw collection handling during reset to prevent event loops
-        if (DEBUG_CONFIG.logScrewDebug) {
-          if (DEBUG_CONFIG.logSystemLifecycle) {
-            console.log(`⚠️ Skipping screw collection for ${event.screw.id} during reset`);
-          }
-        }
+        DebugLogger.logConditional(
+          DEBUG_CONFIG.logScrewDebug && DEBUG_CONFIG.logSystemLifecycle,
+          `⚠️ Skipping screw collection for ${event.screw.id} during reset`
+        );
         return;
       }
       
       // Don't award points immediately - points are now awarded when containers are removed
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`Screw ${event.screw.id} collected to ${event.destination}, but points will be awarded when container is removed`);
-      }
+      DebugLogger.logScrew(`Screw ${event.screw.id} collected to ${event.destination}, but points will be awarded when container is removed`);
       
       this.markUnsavedChanges();
     });
@@ -110,9 +108,7 @@ export class GameStateCore extends BaseSystem {
     this.executeIfActive(() => {
       if (this.isResetting) {
         // Skip container filled handling during reset to prevent event loops
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`⚠️ Skipping container filled scoring during reset`);
-        }
+        DebugLogger.logContainer(`⚠️ Skipping container filled scoring during reset`);
         return;
       }
       
@@ -123,9 +119,7 @@ export class GameStateCore extends BaseSystem {
       
       this.addScoreForContainerRemoval(totalPoints, screwCount);
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`Container filled and removed: awarded ${totalPoints} points for ${screwCount} screws`);
-      }
+      DebugLogger.logContainer(`Container filled and removed: awarded ${totalPoints} points for ${screwCount} screws`);
       
       this.markUnsavedChanges();
     });
@@ -133,9 +127,10 @@ export class GameStateCore extends BaseSystem {
 
   private handleBoundsChanged(event: BoundsChangedEvent): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logBoundsOperations) {
-        console.log(`GameStateCore: Bounds changed to ${event.width}x${event.height}`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logBoundsOperations,
+        `GameStateCore: Bounds changed to ${event.width}x${event.height}`
+      );
       // Core state doesn't need to handle bounds directly
       // Container and HoldingHole managers handle their own positioning
     });
@@ -145,29 +140,25 @@ export class GameStateCore extends BaseSystem {
     void event;
     this.executeIfActive(() => {
       // Level completion is now handled by ProgressTracker
-      if (DEBUG_CONFIG.logLayerDebug) {
-        if (DEBUG_CONFIG.logLayerOperations) {
-          console.log('GameStateCore: Layer cleared event received');
-        }
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logLayerDebug && DEBUG_CONFIG.logLayerOperations,
+        'GameStateCore: Layer cleared event received'
+      );
     });
   }
 
   private handleAllLayersCleared(event: AllLayersClearedEvent): void {
     void event;
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logLayerDebug) {
-        if (DEBUG_CONFIG.logLayerOperations) {
-          console.log('GameStateCore: All layers cleared - layer cleanup complete');
-        }
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logLayerDebug && DEBUG_CONFIG.logLayerOperations,
+        'GameStateCore: All layers cleared - layer cleanup complete'
+      );
       // NOTE: Do NOT mark level as complete here - only ProgressTracker determines completion
       // LayerManager clearing all layers is just a visual/layer management event
       // Level completion is determined by ProgressTracker based on screw collection progress
       
-      if (DEBUG_CONFIG.logLayerDebug) {
-        console.log('GameStateCore: All layers cleared, but level completion is handled by ProgressTracker');
-      }
+      DebugLogger.logLayer('GameStateCore: All layers cleared, but level completion is handled by ProgressTracker');
       
       this.markUnsavedChanges();
     });
@@ -178,18 +169,14 @@ export class GameStateCore extends BaseSystem {
 
   private handleLevelWinConditionMet(event: LevelWinConditionMetEvent): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[GameStateCore] ProgressTracker reported level completion`);
-        console.log(`[GameStateCore] Progress details: ${event.totalScrews} screws, ${event.finalProgress}% complete`);
-      }
+      DebugLogger.logProgress(`[GameStateCore] ProgressTracker reported level completion`);
+      DebugLogger.logProgress(`[GameStateCore] Progress details: ${event.totalScrews} screws, ${event.finalProgress}% complete`);
       
       // Add level score to total score once when level is completed
       this.state.levelComplete = true;
       this.state.totalScore += this.state.levelScore;
       
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`[GameStateCore] Level completed! Added ${this.state.levelScore} to total. New total: ${this.state.totalScore}`);
-      }
+      DebugLogger.logGame(`[GameStateCore] Level completed! Added ${this.state.levelScore} to total. New total: ${this.state.totalScore}`);
       
       this.emit({
         type: 'level:transition:completed',
@@ -215,11 +202,10 @@ export class GameStateCore extends BaseSystem {
         return;
       }
 
-      if (DEBUG_CONFIG.logScrewDebug) {
-        if (DEBUG_CONFIG.logLayerOperations) {
-          console.log(`GameStateCore: Layers updated - ${event.visibleLayers.length} visible layers`);
-        }
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug && DEBUG_CONFIG.logLayerOperations,
+        `GameStateCore: Layers updated - ${event.visibleLayers.length} visible layers`
+      );
     });
   }
 
@@ -228,9 +214,10 @@ export class GameStateCore extends BaseSystem {
     this.executeIfActive(() => {
       // Increment shapes removed counter
       this.state.shapesRemovedThisLevel = (this.state.shapesRemovedThisLevel || 0) + 1;
-      if (DEBUG_CONFIG.logShapeDestruction) {
-        console.log(`Shape destroyed - shapes removed this level: ${this.state.shapesRemovedThisLevel}`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logShapeDestruction,
+        `Shape destroyed - shapes removed this level: ${this.state.shapesRemovedThisLevel}`
+      );
       
       this.markUnsavedChanges();
     });
@@ -263,11 +250,10 @@ export class GameStateCore extends BaseSystem {
         level: this.state.currentLevel
       });
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        if (DEBUG_CONFIG.logSystemLifecycle) {
-          console.log('GameStateCore: State restored from save data');
-        }
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug && DEBUG_CONFIG.logSystemLifecycle,
+        'GameStateCore: State restored from save data'
+      );
     });
   }
 
@@ -408,9 +394,7 @@ export class GameStateCore extends BaseSystem {
       level: this.state.currentLevel
     });
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`Awarded ${points} points for container removal with ${screwCount} screws. New level score: ${this.state.levelScore}`);
-    }
+    DebugLogger.logContainer(`Awarded ${points} points for container removal with ${screwCount} screws. New level score: ${this.state.levelScore}`);
   }
 
   private markUnsavedChanges(): void {
@@ -433,9 +417,10 @@ export class GameStateCore extends BaseSystem {
    */
   public reset(): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log('🔄 GameStateCore: Starting reset operation');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        '🔄 GameStateCore: Starting reset operation'
+      );
       this.isResetting = true;
       
       this.state = this.createInitialState();
@@ -449,9 +434,10 @@ export class GameStateCore extends BaseSystem {
       });
       
       this.isResetting = false;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log('✅ GameStateCore: Reset operation completed');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        '✅ GameStateCore: Reset operation completed'
+      );
     });
   }
 

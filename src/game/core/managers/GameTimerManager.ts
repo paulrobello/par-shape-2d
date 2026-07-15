@@ -4,6 +4,7 @@
  */
 
 import { IGameTimerManager, TimerState } from './GameManagerTypes';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export class GameTimerManager implements IGameTimerManager {
   private state: TimerState;
@@ -30,12 +31,12 @@ export class GameTimerManager implements IGameTimerManager {
       clearInterval(this.state.gameOverCountdown);
     }
 
-    console.log('🚨 Starting game over countdown (5 seconds)');
-    
+    DebugLogger.logGame('🚨 Starting game over countdown (5 seconds)');
+
     let countdown = 5;
     this.state.gameOverCountdown = setInterval(() => {
       countdown--;
-      console.log(`⏱️ Game over in ${countdown} seconds`);
+      DebugLogger.logGame(`⏱️ Game over in ${countdown} seconds`);
       
       if (countdown <= 0) {
         this.clearGameOverCountdown();
@@ -50,12 +51,12 @@ export class GameTimerManager implements IGameTimerManager {
       clearTimeout(this.state.levelCompleteTimer);
     }
 
-    console.log('🎯 Starting 6-second delay before showing completion screen');
-    
+    DebugLogger.logGame('🎯 Starting 6-second delay before showing completion screen');
+
     // Start 6-second delay before showing level complete screen
     this.state.levelCompleteTimer = setTimeout(() => {
       this.state.levelCompleteTimer = null;
-      console.log('✨ Showing level complete screen after 6-second delay');
+      DebugLogger.logGame('✨ Showing level complete screen after 6-second delay');
       callback();
     }, 6000);
   }
@@ -69,7 +70,7 @@ export class GameTimerManager implements IGameTimerManager {
     if (this.state.gameOverCountdown) {
       clearInterval(this.state.gameOverCountdown);
       this.state.gameOverCountdown = null;
-      console.log('🔄 Game over countdown cleared');
+      DebugLogger.logGame('🔄 Game over countdown cleared');
     }
   }
 
@@ -77,7 +78,7 @@ export class GameTimerManager implements IGameTimerManager {
     if (this.state.levelCompleteTimer) {
       clearTimeout(this.state.levelCompleteTimer);
       this.state.levelCompleteTimer = null;
-      console.log('🔄 Level complete timer cleared');
+      DebugLogger.logGame('🔄 Level complete timer cleared');
     }
   }
 

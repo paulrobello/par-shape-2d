@@ -4,6 +4,7 @@
 
 import { IGameRenderManager, RenderState, IGameStateManager, IGameUIManager, IGameDebugManager } from './GameManagerTypes';
 import { GAME_CONFIG, UI_CONSTANTS, SCREW_COLORS, DEBUG_CONFIG, LAYOUT_CONSTANTS } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { ShapeRenderer } from '@/game/rendering/ShapeRenderer';
 import { ScrewRenderer } from '@/shared/rendering/components/ScrewRenderer';
 import { createRenderContext } from '@/shared/rendering/core/RenderContext';
@@ -96,14 +97,10 @@ export class GameRenderManager implements IGameRenderManager {
     if (isMobile) {
       this.state.virtualGameWidth = canvas.width;
       this.state.virtualGameHeight = canvas.height;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`Mobile: Using canvas dimensions ${canvas.width}x${canvas.height} as virtual game dimensions`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile: Using canvas dimensions ${canvas.width}x${canvas.height} as virtual game dimensions`);
     }
 
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log(`GameRenderManager initialized: Canvas ${canvas.width}x${canvas.height}, Virtual ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `GameRenderManager initialized: Canvas ${canvas.width}x${canvas.height}, Virtual ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
 
     // Apply initial canvas scaling
     this.updateCanvasScaling();
@@ -119,9 +116,7 @@ export class GameRenderManager implements IGameRenderManager {
     if (isMobile) {
       this.state.virtualGameWidth = this.state.canvas.width;
       this.state.virtualGameHeight = this.state.canvas.height;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`Mobile resize: Updated virtual dimensions to ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile resize: Updated virtual dimensions to ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
     }
     
     this.updateCanvasScaling();
@@ -204,11 +199,11 @@ export class GameRenderManager implements IGameRenderManager {
     if (DEBUG_CONFIG.logScrewDebug && data.allScrews) {
       const transferringScrews = data.allScrews.filter(s => s.isBeingTransferred);
       if (transferringScrews.length > 0) {
-        console.log(`📊 GameRenderManager.updateRenderData: Received ${data.allScrews.length} screws, ${transferringScrews.length} transferring:`, 
-          transferringScrews.map(s => ({ 
-            id: s.id, 
-            isBeingTransferred: s.isBeingTransferred, 
-            owner: s.owner, 
+        DebugLogger.logScrew(`📊 GameRenderManager.updateRenderData: Received ${data.allScrews.length} screws, ${transferringScrews.length} transferring:`,
+          transferringScrews.map(s => ({
+            id: s.id,
+            isBeingTransferred: s.isBeingTransferred,
+            owner: s.owner,
             ownerType: s.ownerType,
             transferProgress: s.transferProgress
           }))
@@ -486,7 +481,7 @@ export class GameRenderManager implements IGameRenderManager {
         if (DEBUG_CONFIG.logLevelCompletionEffects && !this.hasBurstEffectLogged) {
           // Check if burst effect is active using public method
           if (containerManager.isBurstEffectActive()) {
-            console.log('🎆 Rendering burst effect in GameRenderManager');
+            DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Rendering burst effect in GameRenderManager');
             this.hasBurstEffectLogged = true;
           }
         }
@@ -518,8 +513,8 @@ export class GameRenderManager implements IGameRenderManager {
       ctx.globalAlpha = fadeOpacity;
       
       // Debug logging for fade-in verification
-      if (DEBUG_CONFIG.logLayerDebug && fadeOpacity < 1.0) {
-        console.log(`🎨 Rendering layer ${layer.id} (depth: ${layer.depthIndex}) with fade opacity: ${fadeOpacity.toFixed(3)}`);
+      if (fadeOpacity < 1.0) {
+        DebugLogger.logLayer(`🎨 Rendering layer ${layer.id} (depth: ${layer.depthIndex}) with fade opacity: ${fadeOpacity.toFixed(3)}`);
       }
       
       const shapes = layer.getAllShapes();
@@ -563,9 +558,9 @@ export class GameRenderManager implements IGameRenderManager {
       const allBeingCollected = this.state.allScrews.filter(s => s.isBeingCollected);
       
       if (allTransferring.length > 0 || allBeingCollected.length > 0) {
-        console.log(`🔍 Screw states in allScrews (${this.state.allScrews.length} total):`, {
-          transferring: allTransferring.map(s => ({ 
-            id: s.id, 
+        DebugLogger.logScrew(`🔍 Screw states in allScrews (${this.state.allScrews.length} total):`, {
+          transferring: allTransferring.map(s => ({
+            id: s.id,
             isBeingTransferred: s.isBeingTransferred,
             isCollected: s.isCollected,
             isInContainer: s.isInContainer,
@@ -573,8 +568,8 @@ export class GameRenderManager implements IGameRenderManager {
             owner: s.owner,
             ownerType: s.ownerType
           })),
-          beingCollected: allBeingCollected.map(s => ({ 
-            id: s.id, 
+          beingCollected: allBeingCollected.map(s => ({
+            id: s.id,
             isBeingCollected: s.isBeingCollected,
             isCollected: s.isCollected,
             isInContainer: s.isInContainer,
@@ -584,21 +579,21 @@ export class GameRenderManager implements IGameRenderManager {
           filteredTransferring: transferringScrews.length,
           filterCriteria: 'isBeingTransferred && !isCollected'
         });
-        
+
         // Debug why transferring screws might be filtered out
         if (allTransferring.length > 0 && transferringScrews.length === 0) {
-          console.log(`❌ RENDER FILTER ISSUE: ${allTransferring.length} transferring screws found but 0 passed filter!`);
+          DebugLogger.logScrew(`❌ RENDER FILTER ISSUE: ${allTransferring.length} transferring screws found but 0 passed filter!`);
           allTransferring.forEach(s => {
-            console.log(`   Screw ${s.id}: isBeingTransferred=${s.isBeingTransferred}, isCollected=${s.isCollected}, isInContainer=${s.isInContainer}`);
-            console.log(`   Filter result: ${s.isBeingTransferred && !s.isCollected}`);
+            DebugLogger.logScrew(`   Screw ${s.id}: isBeingTransferred=${s.isBeingTransferred}, isCollected=${s.isCollected}, isInContainer=${s.isInContainer}`);
+            DebugLogger.logScrew(`   Filter result: ${s.isBeingTransferred && !s.isCollected}`);
           });
         }
       }
-      
+
       if (transferringScrews.length > 0) {
-        console.log(`🎨 Rendering ${transferringScrews.length} transferring screws on top of HUD:`, 
-          transferringScrews.map(s => ({ 
-            id: s.id, 
+        DebugLogger.logScrew(`🎨 Rendering ${transferringScrews.length} transferring screws on top of HUD:`,
+          transferringScrews.map(s => ({
+            id: s.id,
             isBeingTransferred: s.isBeingTransferred,
             transferProgress: s.transferProgress,
             position: s.position,

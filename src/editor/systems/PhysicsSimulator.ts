@@ -16,6 +16,7 @@ import {
   EditorPhysicsSimulationShapeProvidedEvent
 } from '../events/EditorEventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 /**
  * Manages physics simulation in the editor
@@ -148,9 +149,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
         payload: { shapeId },
       });
       
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log('Physics simulation started for shape:', shapeId);
-      }
+      DebugLogger.logPhysics('Physics simulation started for shape:', shapeId);
       
     } catch (error) {
       await this.emit({
@@ -165,9 +164,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
 
   private pauseSimulation(): void {
     this.isPaused = !this.isPaused;
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log('Physics simulation', this.isPaused ? 'paused' : 'resumed');
-    }
+    DebugLogger.logPhysics('Physics simulation', this.isPaused ? 'paused' : 'resumed');
   }
 
   private async resetSimulation(): Promise<void> {
@@ -204,9 +201,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
     
     this.simulatedShapes.clear();
     this.originalShapePositions.clear();
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log('Physics simulation reset - shapes restored to original positions');
-    }
+    DebugLogger.logPhysics('Physics simulation reset - shapes restored to original positions');
   }
 
   private stopSimulation(): void {
@@ -221,7 +216,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
     try {
       // This would create physics bodies for the shape and screws
       // and add them to the physics world
-      console.log('Adding shape to simulation:', shapeId);
+      DebugLogger.logInfo('Adding shape to simulation:', shapeId);
       
     } catch (error) {
       await this.emit({
@@ -238,9 +233,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
     if (!this.physicsWorld) return;
 
     try {
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log('PhysicsSimulator: Adding shape to physics world', shapeData.shapeId);
-      }
+      DebugLogger.logPhysics('PhysicsSimulator: Adding shape to physics world', shapeData.shapeId);
       
       // Use PhysicsBodyFactory to create the physics body
       const bodyResult = PhysicsBodyFactory.createShapeBodyFromDefinition(
@@ -277,13 +270,11 @@ export class PhysicsSimulator extends BaseEditorSystem {
       // For composite bodies, sync the position after creation
       if (physicsBodyParts) {
         shapeEntity.updateFromBody();
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`🔧 COMPOSITE BODY DEBUG:`);
-          console.log(`  Body.isStatic: ${physicsBody.isStatic}`);
-          console.log(`  Body.mass: ${physicsBody.mass.toFixed(3)}`);
-          console.log(`  Body.inertia: ${physicsBody.inertia.toFixed(3)}`);
-          console.log(`  Body.parts.length: ${physicsBody.parts.length}`);
-        }
+        DebugLogger.logPhysics(`🔧 COMPOSITE BODY DEBUG:`);
+        DebugLogger.logPhysics(`  Body.isStatic: ${physicsBody.isStatic}`);
+        DebugLogger.logPhysics(`  Body.mass: ${physicsBody.mass.toFixed(3)}`);
+        DebugLogger.logPhysics(`  Body.inertia: ${physicsBody.inertia.toFixed(3)}`);
+        DebugLogger.logPhysics(`  Body.parts.length: ${physicsBody.parts.length}`);
       }
 
       // Create screw entities
@@ -334,9 +325,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
         screws: screwEntities,
       });
 
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log('PhysicsSimulator: Shape added to physics world with', screwEntities.length, 'screws and', constraints.length, 'constraints');
-      }
+      DebugLogger.logPhysics('PhysicsSimulator: Shape added to physics world with', screwEntities.length, 'screws and', constraints.length, 'constraints');
       
     } catch (error) {
       if (DEBUG_CONFIG.logPhysicsDebug) {

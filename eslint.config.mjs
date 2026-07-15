@@ -18,6 +18,11 @@ const eslintConfig = [
     // migrating to useSyncExternalStore would be a separate refactor.
     rules: {
       "react-hooks/set-state-in-effect": "off",
+      // ARC-010: no raw console.log/info in app code — route through DebugLogger
+      // (which gates output behind DEBUG_CONFIG). warn/error are allowlisted
+      // (legitimate runtime diagnostics). Diagnostic/sink utilities that use
+      // console as their product carry a file-level eslint-disable.
+      "no-console": ["error", { allow: ["warn", "error"] }],
     },
   },
 ];

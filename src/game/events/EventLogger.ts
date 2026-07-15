@@ -7,6 +7,7 @@ import { EventLogger as SharedEventLogger, EventLogEntry, LogLevel } from '@/sha
 import { EventBus } from './EventBus';
 import { GameEvent } from './EventTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export type { EventLogEntry };
 
@@ -53,9 +54,7 @@ export class EventLogger {
     if (DEBUG_CONFIG.logEventFlow) {
       // Enable event history tracking in the event bus
       const history = this.bus?.getEventHistory(1) ?? [];
-      if (history.length === 0) {
-        console.log('[EventLogger] Event history tracking enabled');
-      }
+      DebugLogger.logConditional(history.length === 0, '[EventLogger] Event history tracking enabled');
     }
   }
   
@@ -170,6 +169,7 @@ export class EventLogger {
    * Print summary to console
    */
   printSummary(): void {
+    // eslint-disable-next-line no-console -- explicit developer-facing debug command output
     console.log(this.getSummary());
   }
 

@@ -6,7 +6,8 @@
 import { BaseSystem } from '../core/BaseSystem';
 import { EventBus } from '../events/EventBus';
 import { Container, HoldingHole, ScrewColor } from '../../types/game';
-import { GAME_CONFIG, DEBUG_CONFIG } from '../../shared/utils/Constants';
+import { GAME_CONFIG } from '../../shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 /**
  * Manages container replacement strategy based on actual game state
@@ -80,9 +81,7 @@ export class ContainerStrategyManager extends BaseSystem {
     // Calculate remaining screws (from shapes only - not yet collected)
     const remainingScrews = this.totalScrewsInLevel - this.screwsCollected;
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`[CONTAINER_STRATEGY] Checking replacement for container ${containerIndex}. Remaining screws: ${remainingScrews}`);
-    }
+    DebugLogger.logContainer(`[CONTAINER_STRATEGY] Checking replacement for container ${containerIndex}. Remaining screws: ${remainingScrews}`);
     
     // No replacement if no screws remain
     if (remainingScrews <= 0) {
@@ -98,9 +97,7 @@ export class ContainerStrategyManager extends BaseSystem {
         return total + available;
       }, 0);
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`[CONTAINER_STRATEGY] Available space in remaining containers: ${availableSpace}`);
-    }
+    DebugLogger.logContainer(`[CONTAINER_STRATEGY] Available space in remaining containers: ${availableSpace}`);
     
     // Only replace if existing containers don't have enough space
     return availableSpace < remainingScrews;

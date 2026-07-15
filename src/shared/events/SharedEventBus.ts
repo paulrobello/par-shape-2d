@@ -12,6 +12,7 @@ import {
   EventBusStats
 } from './BaseEventTypes';
 import { EventLogger } from './EventLogger';
+import { DebugLogger } from '../utils/DebugLogger';
 
 /**
  * Configuration options for the event bus
@@ -90,9 +91,7 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
     
     subscriptionList.splice(insertIndex, 0, subscription);
     
-    if (this.enableDebugLogging) {
-      console.log(`[${this.namespace}] Subscribed to ${eventType} with priority ${subscription.priority}`);
-    }
+    DebugLogger.logConditional(this.enableDebugLogging, `[${this.namespace}] Subscribed to ${eventType} with priority ${subscription.priority}`);
     
     return subscription.id;
   }
@@ -109,9 +108,7 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
           this.subscriptions.delete(eventType);
         }
         
-        if (this.enableDebugLogging) {
-          console.log(`[${this.namespace}] Unsubscribed ${subscriptionId} from ${eventType}`);
-        }
+        DebugLogger.logConditional(this.enableDebugLogging, `[${this.namespace}] Unsubscribed ${subscriptionId} from ${eventType}`);
         
         return true;
       }
@@ -136,9 +133,7 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
       }
     }
     
-    if (this.enableDebugLogging && removedCount > 0) {
-      console.log(`[${this.namespace}] Unsubscribed ${removedCount} handlers from source ${source}`);
-    }
+    DebugLogger.logConditional(this.enableDebugLogging && removedCount > 0, `[${this.namespace}] Unsubscribed ${removedCount} handlers from source ${source}`);
     
     return removedCount;
   }
@@ -163,6 +158,7 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
       const eventSource = event.source || this.namespace || 'unknown';
       console.error(`[${this.namespace}] Event loop detected for ${event.type} from ${eventSource} (key: ${loopKey})`);
       // Add detailed trace for debugging
+      // eslint-disable-next-line no-console -- intentional stack trace for rare event-loop detection
       console.trace('Event loop stack trace');
       return;
     }
@@ -241,9 +237,7 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
     // Log event to EventLogger if available
     const logger = this.namespace ? EventLogger.getInstance(this.namespace as 'game' | 'editor') : null;
 
-    if (this.enableDebugLogging) {
-      console.log(`[${this.namespace}] Processing event ${event.type} with ${subscriptions.length} handlers`);
-    }
+    DebugLogger.logConditional(this.enableDebugLogging, `[${this.namespace}] Processing event ${event.type} with ${subscriptions.length} handlers`);
 
     // Create a copy to avoid modification during iteration
     const subscriptionsCopy = [...subscriptions];

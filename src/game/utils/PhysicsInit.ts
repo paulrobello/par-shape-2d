@@ -1,5 +1,6 @@
 import { Common } from 'matter-js';
 import * as decomp from 'poly-decomp-es';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 // Track initialization state internally
 let isInitialized = false;
@@ -13,7 +14,7 @@ export function initializePolyDecomp(): void {
     // Set the poly-decomp library for Matter.js to use
     Common.setDecomp(decomp);
     isInitialized = true;
-    console.log('✅ Poly-decomp library initialized for Matter.js Bodies.fromVertices support');
+    DebugLogger.logInfo('✅ Poly-decomp library initialized for Matter.js Bodies.fromVertices support');
   }
 }
 

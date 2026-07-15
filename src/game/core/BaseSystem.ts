@@ -6,6 +6,7 @@ import { EventBus } from '../events/EventBus';
 import { GameEvent } from '../events/EventTypes';
 import { EventHandler, EventSubscriptionOptions } from '@/shared/events';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export abstract class BaseSystem {
   protected readonly eventBus: EventBus;
@@ -31,9 +32,10 @@ export abstract class BaseSystem {
     try {
       await this.onInitialize();
       this.isInitialized = true;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`System ${this.systemName} initialized successfully`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        `System ${this.systemName} initialized successfully`
+      );
     } catch (error) {
       console.error(`Failed to initialize system ${this.systemName}:`, error);
       throw error;
@@ -53,9 +55,10 @@ export abstract class BaseSystem {
       this.onDestroy();
       this.unsubscribeAll();
       this.isDestroyed = true;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`System ${this.systemName} destroyed successfully`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        `System ${this.systemName} destroyed successfully`
+      );
     } catch (error) {
       console.error(`Error destroying system ${this.systemName}:`, error);
     }

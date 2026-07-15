@@ -8,6 +8,7 @@ import { Vector2 } from '@/types/game';
 import { Shape } from '@/game/entities/Shape';
 import { Screw } from '@/game/entities/Screw';
 import { PHYSICS_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 // Helper type to make IBodyDefinition compatible with chamferable body methods
 type BodyDefinitionOptions = Omit<IBodyDefinition, 'chamfer'> & { chamfer?: IChamferableBodyDefinition['chamfer'] };
@@ -315,11 +316,9 @@ export class PhysicsBodyFactory {
       Body.setPosition(shapeBody, bodyPosition); // This forces recalculation
       actualBodyPosition = shapeBody.position; // Use the updated position
       
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log(`🔧 Composite body position verification:`);
-        console.log(`  Original position: (${bodyPosition.x.toFixed(1)}, ${bodyPosition.y.toFixed(1)})`);
-        console.log(`  Updated position: (${actualBodyPosition.x.toFixed(1)}, ${actualBodyPosition.y.toFixed(1)})`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `🔧 Composite body position verification:`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Original position: (${bodyPosition.x.toFixed(1)}, ${bodyPosition.y.toFixed(1)})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Updated position: (${actualBodyPosition.x.toFixed(1)}, ${actualBodyPosition.y.toFixed(1)})`);
     }
     
     // Calculate offset from physics body center to screw position in world coordinates
@@ -337,20 +336,20 @@ export class PhysicsBodyFactory {
     const localOffsetY = worldOffsetX * sin + worldOffsetY * cos;
     
     if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`🔧 PhysicsBodyFactory.createScrewConstraint:`);
-      console.log(`  Body position: (${actualBodyPosition.x.toFixed(1)}, ${actualBodyPosition.y.toFixed(1)})`);
-      console.log(`  Body angle: ${(angle * 180 / Math.PI).toFixed(1)}°`);
-      console.log(`  Screw position: (${screwPosition.x.toFixed(1)}, ${screwPosition.y.toFixed(1)})`);
-      console.log(`  World offset: (${worldOffsetX.toFixed(1)}, ${worldOffsetY.toFixed(1)})`);
-      console.log(`  Local offset: (${localOffsetX.toFixed(1)}, ${localOffsetY.toFixed(1)})`);
-      console.log(`  Body isStatic: ${shapeBody.isStatic}`);
-      console.log(`  Body type: ${shapeBody.type}`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `🔧 PhysicsBodyFactory.createScrewConstraint:`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Body position: (${actualBodyPosition.x.toFixed(1)}, ${actualBodyPosition.y.toFixed(1)})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Body angle: ${(angle * 180 / Math.PI).toFixed(1)}°`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Screw position: (${screwPosition.x.toFixed(1)}, ${screwPosition.y.toFixed(1)})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  World offset: (${worldOffsetX.toFixed(1)}, ${worldOffsetY.toFixed(1)})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Local offset: (${localOffsetX.toFixed(1)}, ${localOffsetY.toFixed(1)})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Body isStatic: ${shapeBody.isStatic}`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Body type: ${shapeBody.type}`);
       if (shapeBody.parts && shapeBody.parts.length > 1) {
-        console.log(`  Composite body with ${shapeBody.parts.length} parts`);
+        DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Composite body with ${shapeBody.parts.length} parts`);
         // Log center of mass info
         const mass = shapeBody.mass;
         const inertia = shapeBody.inertia;
-        console.log(`  Body mass: ${mass.toFixed(2)}, inertia: ${inertia.toFixed(2)}`);
+        DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsDebug, `  Body mass: ${mass.toFixed(2)}, inertia: ${inertia.toFixed(2)}`);
         // Log if this might be causing positioning issues
         const distance = Math.sqrt(worldOffsetX * worldOffsetX + worldOffsetY * worldOffsetY);
         if (distance > 200) {

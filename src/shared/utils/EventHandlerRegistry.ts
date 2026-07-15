@@ -396,19 +396,21 @@ export class RegistryManager {
    */
   static logDebugInfo(): void {
     const allStats = this.getAllStats();
+    /* eslint-disable no-console -- diagnostic dump uses console.group/groupEnd for structure */
     console.group('🔍 EventHandlerRegistry Debug Info');
     
     allStats.forEach(stats => {
       console.group(`📦 ${stats.namespace}`);
-      console.log(`Total handlers: ${stats.totalHandlers}`);
-      console.log(`Active handlers: ${stats.activeHandlers}`);
-      console.log('Handlers by event:');
+      DebugLogger.logInfo(`Total handlers: ${stats.totalHandlers}`);
+      DebugLogger.logInfo(`Active handlers: ${stats.activeHandlers}`);
+      DebugLogger.logInfo('Handlers by event:');
       stats.handlersByEvent.forEach((count, eventType) => {
-        console.log(`  ${eventType}: ${count}`);
+        DebugLogger.logInfo(`  ${eventType}: ${count}`);
       });
       console.groupEnd();
     });
     
     console.groupEnd();
+    /* eslint-enable no-console */
   }
 }

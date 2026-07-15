@@ -6,6 +6,7 @@
 import { BaseSystem } from '../BaseSystem';
 import { Container, ScrewColor } from '@/types/game';
 import { GAME_CONFIG, UI_CONSTANTS, DEBUG_CONFIG, ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { ContainerPlanner, ContainerPlan } from '../../utils/ContainerPlanner';
 import {
   ContainerFilledEvent,
@@ -57,9 +58,7 @@ export class ContainerManager extends BaseSystem {
     // Create throttled update function
     this.throttledUpdateContainers = ThrottleUtils.throttle(
       (reason: string) => {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔄 ContainerManager: Proactively updating containers (${reason})...`);
-        }
+        DebugLogger.logContainer(`🔄 ContainerManager: Proactively updating containers (${reason})...`);
         this.updateContainersFromInventory();
       },
       1000, // 1 second throttle
@@ -116,9 +115,7 @@ export class ContainerManager extends BaseSystem {
    */
   private handleContainerInitialize(): void {
     this.executeIfActive(() => {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('🏭 ContainerManager: Level initialized, creating fresh containers...');
-      }
+      DebugLogger.logContainer('🏭 ContainerManager: Level initialized, creating fresh containers...');
       
       // For level initialization, clear existing containers and create fresh ones
       this.updateContainersFromInventory(true);
@@ -155,11 +152,9 @@ export class ContainerManager extends BaseSystem {
       'remaining:screws:requested',
       {
         callback: (visibleScrewsByColor: Map<string, number>, totalScrewsByColor: Map<string, number>, visibleColors: Set<string>) => {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log('🔢 Visible screw counts:', Array.from(visibleScrewsByColor.entries()));
-          console.log('🔢 Total screw counts:', Array.from(totalScrewsByColor.entries()));
-          console.log('👁️ Visible colors for container selection:', Array.from(visibleColors));
-        }
+        DebugLogger.logContainer('🔢 Visible screw counts:', Array.from(visibleScrewsByColor.entries()));
+        DebugLogger.logContainer('🔢 Total screw counts:', Array.from(totalScrewsByColor.entries()));
+        DebugLogger.logContainer('👁️ Visible colors for container selection:', Array.from(visibleColors));
         
         // Create optimal inventory combining visible color selection with total screw counts for hole sizing
         // This ensures containers are only created for visible colors but have enough holes for all screws
@@ -172,29 +167,21 @@ export class ContainerManager extends BaseSystem {
           }
         }
         
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log('🎯 Optimal inventory for container planning (visible colors + total counts):', Array.from(optimalInventory.entries()));
-        }
+        DebugLogger.logContainer('🎯 Optimal inventory for container planning (visible colors + total counts):', Array.from(optimalInventory.entries()));
         
         // Calculate optimal container plan using visible colors but total screw counts for proper hole sizing
         const newPlan = ContainerPlanner.calculateOptimalContainers(optimalInventory);
-        
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log('📋 Calculated container plan:', newPlan);
-        }
+
+        DebugLogger.logContainer('📋 Calculated container plan:', newPlan);
         
         // Only update if plan changed or if we need to clear existing
         if (clearExisting || !this.currentPlan || !ContainerPlanner.plansEqual(this.currentPlan, newPlan)) {
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log(clearExisting ? '🔄 Creating fresh containers...' : '🔄 Container plan changed, updating containers...');
-          }
+          DebugLogger.logContainer(clearExisting ? '🔄 Creating fresh containers...' : '🔄 Container plan changed, updating containers...');
           
           this.applyContainerPlan(newPlan, clearExisting);
           this.currentPlan = newPlan;
         } else {
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log('✅ Container plan unchanged, no updates needed');
-          }
+          DebugLogger.logContainer('✅ Container plan unchanged, no updates needed');
         }
       }
     });
@@ -218,9 +205,7 @@ export class ContainerManager extends BaseSystem {
         }
       });
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`✅ Created ${plan.totalContainers} fresh containers`);
-      }
+      DebugLogger.logContainer(`✅ Created ${plan.totalContainers} fresh containers`);
     } else {
       // Conservative approach: only add missing containers, never replace existing ones
       const existingColors = new Set(this.containers.map(c => c.color));
@@ -230,9 +215,7 @@ export class ContainerManager extends BaseSystem {
       const missingColors = neededColors.filter(color => !existingColors.has(color));
       
       if (missingColors.length > 0) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🏭 Adding containers for missing colors: ${missingColors.join(', ')}`);
-        }
+        DebugLogger.logContainer(`🏭 Adding containers for missing colors: ${missingColors.join(', ')}`);
         
         // Add containers for missing colors only
         missingColors.forEach(color => {
@@ -244,17 +227,13 @@ export class ContainerManager extends BaseSystem {
               const container = this.createContainerFromSpec(spec, vacantSlotIndex);
               this.containers.push(container);
               this.containerSlots[vacantSlotIndex] = container;
-              
-              if (DEBUG_CONFIG.logScrewDebug) {
-                console.log(`✅ Added container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
-              }
+
+              DebugLogger.logContainer(`✅ Added container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
             }
           }
         });
       } else {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`✅ All needed colors already have containers - no changes needed`);
-        }
+        DebugLogger.logContainer(`✅ All needed colors already have containers - no changes needed`);
         return; // No changes needed, don't emit events
       }
     }
@@ -310,9 +289,7 @@ export class ContainerManager extends BaseSystem {
       );
       
       if (container) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🏭 Container ${container.id} filled - will be removed and containers recalculated`);
-        }
+        DebugLogger.logContainer(`🏭 Container ${container.id} filled - will be removed and containers recalculated`);
         
         // Find the actual visual index of this container
         const orderedContainers = this.getContainers();
@@ -359,9 +336,7 @@ export class ContainerManager extends BaseSystem {
             }
           );
           
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log(`🗑️ Container ${container.id} physically removed after fade animation`);
-          }
+          DebugLogger.logContainer(`🗑️ Container ${container.id} physically removed after fade animation`);
           
           // Check if this was the last container and trigger burst effect
           this.checkForLastContainerRemoval();
@@ -386,15 +361,11 @@ export class ContainerManager extends BaseSystem {
               const totalVisibleScrews = Array.from(optimalInventory.values()).reduce((sum, count) => sum + count, 0);
               
               if (totalVisibleScrews > 0) {
-                if (DEBUG_CONFIG.logScrewDebug) {
-                  console.log(`🔄 Container removed, ${totalRemainingScrews} total screws remaining (${totalVisibleScrews} visible) - creating replacement containers with fade-in...`);
-                }
+                DebugLogger.logContainer(`🔄 Container removed, ${totalRemainingScrews} total screws remaining (${totalVisibleScrews} visible) - creating replacement containers with fade-in...`);
                 // Prefer the vacated slot for replacement fade-in
                 this.createReplacementContainersWithFadeIn(optimalInventory, [slotIndex]);
               } else {
-                if (DEBUG_CONFIG.logScrewDebug) {
-                  console.log(`✅ Container removed, no remaining screws - no replacement needed`);
-                }
+                DebugLogger.logContainer(`✅ Container removed, no remaining screws - no replacement needed`);
               }
             }
           });
@@ -429,9 +400,7 @@ export class ContainerManager extends BaseSystem {
           // Clear the reservation and place the screw in the actual hole
           container.reservedHoles[toHoleIndex] = null;
           container.holes[toHoleIndex] = screwId;
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
-          }
+          DebugLogger.logContainer(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
           
           // Check if container is now full
           if (container.holes.filter(h => h !== null).length === container.maxHoles) {
@@ -465,9 +434,7 @@ export class ContainerManager extends BaseSystem {
     this.executeIfActive(() => {
       const { screwId, toContainerIndex, toHoleIndex, reason } = event;
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`❌ ContainerManager: Transfer failed for screw ${screwId}: ${reason}`);
-      }
+      DebugLogger.logContainer(`❌ ContainerManager: Transfer failed for screw ${screwId}: ${reason}`);
       
       // Clear the reservation if it was made
       // Get container from visual order (getContainers returns slot-ordered containers)
@@ -477,7 +444,7 @@ export class ContainerManager extends BaseSystem {
         if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
           if (container.reservedHoles[toHoleIndex] === screwId) {
             container.reservedHoles[toHoleIndex] = null;
-            console.log(`🧹 Cleared reservation for container ${container.id} hole ${toHoleIndex}`);
+            DebugLogger.logContainer(`🧹 Cleared reservation for container ${container.id} hole ${toHoleIndex}`);
           }
         }
       }
@@ -510,9 +477,7 @@ export class ContainerManager extends BaseSystem {
     this.executeIfActive(() => {
       this.virtualGameWidth = event.width;
       this.virtualGameHeight = event.height;
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`ContainerManager: Updated virtual dimensions to ${event.width}x${event.height}`);
-      }
+      DebugLogger.logContainer(`ContainerManager: Updated virtual dimensions to ${event.width}x${event.height}`);
       this.repositionAllContainers();
       
       // Emit state update
@@ -544,10 +509,8 @@ export class ContainerManager extends BaseSystem {
   private createReplacementContainersWithFadeIn(screwInventory: Map<string, number>, preferredSlots: number[] = []): void {
     // Calculate optimal container plan
     const newPlan = ContainerPlanner.calculateOptimalContainers(screwInventory);
-    
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log('📋 Calculated replacement container plan:', newPlan);
-    }
+
+    DebugLogger.logContainer('📋 Calculated replacement container plan:', newPlan);
     
     // Find colors that need containers but don't have them
     const existingColors = new Set(this.containers.map(c => c.color));
@@ -555,9 +518,7 @@ export class ContainerManager extends BaseSystem {
     const missingColors = neededColors.filter(color => !existingColors.has(color));
     
     if (missingColors.length > 0) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🎭 Creating fade-in containers for missing colors: ${missingColors.join(', ')}`);
-      }
+      DebugLogger.logContainer(`🎭 Creating fade-in containers for missing colors: ${missingColors.join(', ')}`);
       
       // Add containers for missing colors with fade-in animation
       const usedPreferred = new Set<number>();
@@ -582,10 +543,8 @@ export class ContainerManager extends BaseSystem {
             // Add to both arrays
             this.containers.push(container);
             this.containerSlots[vacantSlotIndex] = container;
-            
-            if (DEBUG_CONFIG.logScrewDebug) {
-              console.log(`✨ Added fade-in container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
-            }
+
+            DebugLogger.logContainer(`✨ Added fade-in container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
           }
         }
       });
@@ -699,9 +658,7 @@ export class ContainerManager extends BaseSystem {
     const remainingContainers = this.containers.filter(c => !c.isMarkedForRemoval);
     
     if (remainingContainers.length === 0) {
-      if (DEBUG_CONFIG.logLevelCompletionEffects) {
-        console.log('🎆 Last container removed - triggering burst effect!');
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Last container removed - triggering burst effect!');
       
       // Create and start the burst effect at center of canvas
       const centerPosition = {
@@ -746,9 +703,7 @@ export class ContainerManager extends BaseSystem {
       const isComplete = this.burstEffect.update(deltaTime);
       
       if (isComplete) {
-        if (DEBUG_CONFIG.logLevelCompletionEffects) {
-          console.log('🎆 Burst effect completed');
-        }
+        DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Burst effect completed');
         
         // Emit burst completed event
         EventEmissionUtils.emit<LevelCompletionBurstCompletedEvent>(
@@ -780,9 +735,7 @@ export class ContainerManager extends BaseSystem {
    * Used when triggering level completion via debug key
    */
   public triggerDebugBurstEffect(): void {
-    if (DEBUG_CONFIG.logLevelCompletionEffects) {
-      console.log('🎆 Debug: Manually triggering burst effect');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Debug: Manually triggering burst effect');
     
     // Get center position for the effect (center of screen)
     const centerPosition = {

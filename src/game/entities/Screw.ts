@@ -1,6 +1,7 @@
 import { Constraint, Body } from 'matter-js';
 import { Screw as IScrew, ScrewColor, Vector2 } from '@/types/game';
 import { UI_CONSTANTS, DEBUG_CONFIG, ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { applyEasing, EasingPresets } from '@/shared/utils/EasingFunctions';
 
 /**
@@ -107,9 +108,7 @@ export class Screw implements IScrew {
    * @param newOwnerType - The type of the new owner
    */
   public transferOwnership(newOwner: string, newOwnerType: 'shape' | 'container' | 'holding_hole'): void {
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔄 Ownership Transfer: Screw ${this.id} from ${this.ownerType} ${this.owner} to ${newOwnerType} ${newOwner}`);
-    }
+    DebugLogger.logScrew(`🔄 Ownership Transfer: Screw ${this.id} from ${this.ownerType} ${this.owner} to ${newOwnerType} ${newOwner}`);
     this.owner = newOwner;
     this.ownerType = newOwnerType;
   }
@@ -277,9 +276,7 @@ export class Screw implements IScrew {
     }
 
     // Debug logging for transfer animation
-    if (DEBUG_CONFIG.logScrewDebug && Math.abs(this.transferProgress - oldProgress) > 0.01) {
-      console.log(`🎬 Transfer animation update for ${this.id}: progress ${oldProgress.toFixed(3)} → ${this.transferProgress.toFixed(3)}, rotation: ${(this.rotation * 180 / Math.PI).toFixed(1)}°`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && Math.abs(this.transferProgress - oldProgress) > 0.01, `🎬 Transfer animation update for ${this.id}: progress ${oldProgress.toFixed(3)} → ${this.transferProgress.toFixed(3)}, rotation: ${(this.rotation * 180 / Math.PI).toFixed(1)}°`);
 
     // Update position based on animation progress
     if (this.transferProgress < 1) {
@@ -298,9 +295,7 @@ export class Screw implements IScrew {
       this.position.y = startY + (targetY - startY) * easedProgress;
       
       // Debug position changes
-      if (DEBUG_CONFIG.logScrewDebug && (Math.abs(this.position.x - oldPosX) > 1 || Math.abs(this.position.y - oldPosY) > 1)) {
-        console.log(`📍 Transfer position update for ${this.id}: (${oldPosX.toFixed(1)}, ${oldPosY.toFixed(1)}) → (${this.position.x.toFixed(1)}, ${this.position.y.toFixed(1)})`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && (Math.abs(this.position.x - oldPosX) > 1 || Math.abs(this.position.y - oldPosY) > 1), `📍 Transfer position update for ${this.id}: (${oldPosX.toFixed(1)}, ${oldPosY.toFixed(1)}) → (${this.position.x.toFixed(1)}, ${this.position.y.toFixed(1)})`);
       
       return false; // Animation not complete
     } else {
@@ -405,8 +400,8 @@ export class Screw implements IScrew {
       if (moved) {
         const now = Date.now();
         if (now - this.lastPositionLogTime >= DEBUG_CONFIG.screwPositionThrottleMs) {
-          console.log(`🔄 SCREW UPDATE: ${this.id} moved from (${oldPosition.x.toFixed(1)}, ${oldPosition.y.toFixed(1)}) to (${this.position.x.toFixed(1)}, ${this.position.y.toFixed(1)})`);
-          console.log(`   Shape body: (${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)}), angle: ${(shapeBody.angle * 180 / Math.PI).toFixed(1)}°`);
+          DebugLogger.logConditional(DEBUG_CONFIG.logScrewPositionUpdates, `🔄 SCREW UPDATE: ${this.id} moved from (${oldPosition.x.toFixed(1)}, ${oldPosition.y.toFixed(1)}) to (${this.position.x.toFixed(1)}, ${this.position.y.toFixed(1)})`);
+          DebugLogger.logConditional(DEBUG_CONFIG.logScrewPositionUpdates, `   Shape body: (${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)}), angle: ${(shapeBody.angle * 180 / Math.PI).toFixed(1)}°`);
           this.lastPositionLogTime = now;
         }
       }
@@ -431,13 +426,11 @@ export class Screw implements IScrew {
       y: worldOffsetX * sin + worldOffsetY * cos
     };
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔩 Screw ${this.id} setLocalOffset:`);
-      console.log(`   Screw position: (${this.position.x.toFixed(1)}, ${this.position.y.toFixed(1)})`);
-      console.log(`   Shape body: (${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)}), angle: ${(angle * 180 / Math.PI).toFixed(1)}°`);
-      console.log(`   World offset: (${worldOffsetX.toFixed(1)}, ${worldOffsetY.toFixed(1)})`);
-      console.log(`   Local offset: (${this.localOffset.x.toFixed(1)}, ${this.localOffset.y.toFixed(1)})`);
-    }
+    DebugLogger.logScrew(`🔩 Screw ${this.id} setLocalOffset:`);
+    DebugLogger.logScrew(`   Screw position: (${this.position.x.toFixed(1)}, ${this.position.y.toFixed(1)})`);
+    DebugLogger.logScrew(`   Shape body: (${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)}), angle: ${(angle * 180 / Math.PI).toFixed(1)}°`);
+    DebugLogger.logScrew(`   World offset: (${worldOffsetX.toFixed(1)}, ${worldOffsetY.toFixed(1)})`);
+    DebugLogger.logScrew(`   Local offset: (${this.localOffset.x.toFixed(1)}, ${this.localOffset.y.toFixed(1)})`);
   }
 
   /**

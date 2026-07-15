@@ -5,7 +5,7 @@
 
 import { EventBus } from '../events/EventBus';
 import { GameEvent } from '../events/EventTypes';
-import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export class EventFlowValidator {
   private eventLog: GameEvent[] = [];
@@ -42,9 +42,7 @@ export class EventFlowValidator {
     this.subscribeToEventType('system:ready');
     this.subscribeToEventType('system:initialized');
 
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log('✅ EventFlowValidator started monitoring events');
-    }
+    DebugLogger.logEvent('✅ EventFlowValidator started monitoring events');
   }
 
   /**
@@ -75,9 +73,7 @@ export class EventFlowValidator {
       data: this.extractEventData(event)
     };
 
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log(`📡 [EventFlow] ${event.type}`, logEntry);
-    }
+    DebugLogger.logEvent(`📡 [EventFlow] ${event.type}`, logEntry);
   }
 
   /**
@@ -103,9 +99,7 @@ export class EventFlowValidator {
     if (this.subscriptionId) {
       this.eventBus.unsubscribe(this.subscriptionId);
       this.subscriptionId = null;
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('✅ EventFlowValidator stopped monitoring events');
-      }
+      DebugLogger.logEvent('✅ EventFlowValidator stopped monitoring events');
     }
   }
 
@@ -207,9 +201,7 @@ export class EventFlowValidator {
         source: 'EventFlowValidator'
       });
       
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('✅ Test event emitted successfully');
-      }
+      DebugLogger.logEvent('✅ Test event emitted successfully');
       return true;
     } catch (error) {
       console.error('❌ Failed to emit test event:', error);
@@ -222,8 +214,6 @@ export class EventFlowValidator {
    */
   clearLog(): void {
     this.eventLog = [];
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log('✅ Event log cleared');
-    }
+    DebugLogger.logEvent('✅ Event log cleared');
   }
 }

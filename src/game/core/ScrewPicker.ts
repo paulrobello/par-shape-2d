@@ -119,13 +119,11 @@ export class ScrewPicker {
     const selectedDistance = selectedAvail ? distAvail : distAny;
     const wasBlocked = selectedAvail ? wasBlockedAvail : wasBlockedAny;
 
-    if (DEBUG_CONFIG.logCollisionDetection) {
-      if (selectedScrew) {
-        const screwType = wasBlocked ? 'blocked' : 'non-blocked';
-        DebugLogger.logCollision(`Selected screw ${selectedScrew.id} at ${selectedDistance.toFixed(1)} (${screwType}) [capacityFirst=${!!selectedAvail}]`);
-      } else {
-        console.log('🎯 Found screw: none');
-      }
+    if (selectedScrew) {
+      const screwType = wasBlocked ? 'blocked' : 'non-blocked';
+      DebugLogger.logCollision(`Selected screw ${selectedScrew.id} at ${selectedDistance.toFixed(1)} (${screwType}) [capacityFirst=${!!selectedAvail}]`);
+    } else {
+      DebugLogger.logCollision('Found screw: none');
     }
 
     return selectedScrew ?? null;
