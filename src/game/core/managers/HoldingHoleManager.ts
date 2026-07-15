@@ -7,6 +7,7 @@ import { BaseSystem } from '../BaseSystem';
 import { EventBus } from '../../events/EventBus';
 import { HoldingHole, ScrewColor } from '@/types/game';
 import { GAME_CONFIG, UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { TimerRegistry } from '@/shared/utils/TimerRegistry';
 import {
   HoldingHoleFilledEvent,
   ScrewTransferStartedEvent,
@@ -21,6 +22,7 @@ export class HoldingHoleManager extends BaseSystem {
   private holdingHoles: HoldingHole[] = [];
   private virtualGameWidth = GAME_CONFIG.canvas.width;
   private virtualGameHeight = GAME_CONFIG.canvas.height;
+  private readonly timers = new TimerRegistry();
 
   constructor(eventBus: EventBus) {
     super(eventBus, 'HoldingHoleManager');
@@ -122,7 +124,7 @@ export class HoldingHoleManager extends BaseSystem {
           
           // Use setTimeout to clear the hole after animation has time to start
           // This ensures the screw remains visible during the initial animation frame
-          setTimeout(() => {
+          this.timers.setTimeout(() => {
             if (this.holdingHoles[fromHoleIndex]?.screwId === screwId) {
               const wasFullBefore = this.isHoldingAreaFull();
               
@@ -503,5 +505,11 @@ export class HoldingHoleManager extends BaseSystem {
 
   public getScrewsInHoldingHoles(): number {
     return this.holdingHoles.filter(hole => hole.screwId !== null).length;
+  }
+
+  protected onDestroy(): void {
+    // Cancel any pending delayed holding-hole clears so they cannot fire on a
+    // destroyed manager or mutate state after teardown.
+    this.timers.clearAll();
   }
 }

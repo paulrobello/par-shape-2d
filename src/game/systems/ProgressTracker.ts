@@ -21,6 +21,7 @@ import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 import { EventBus } from '../events/EventBus';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
+import { TimerRegistry } from '@/shared/utils/TimerRegistry';
 
 interface ProgressState {
   totalScrews: number;
@@ -39,6 +40,7 @@ export class ProgressTracker extends BaseSystem {
 
   private previousProgress = -1; // Track to prevent duplicate events
   private eventRegistry: EventHandlerRegistry | null = null;
+  private readonly timers = new TimerRegistry();
 
   constructor(eventBus: EventBus) {
     super(eventBus, 'ProgressTracker');
@@ -148,7 +150,7 @@ export class ProgressTracker extends BaseSystem {
       
       // Only set fallback timer if totalScrews wasn't already set
       if (currentTotalScrews === 0) {
-        setTimeout(() => {
+        this.timers.setTimeout(() => {
           if (this.state.totalScrews === 0) {
             console.warn(`[ProgressTracker] No screw count received after 3 seconds, requesting manually...`);
             EventEmissionUtils.emit<import('../events/EventTypes').ScrewCountRequestedEvent>(
@@ -386,5 +388,8 @@ export class ProgressTracker extends BaseSystem {
       this.eventRegistry = null;
     }
     this.resetProgress();
+    // Cancel any pending fallback screw-count request so it cannot fire on a
+    // destroyed tracker.
+    this.timers.clearAll();
   }
 }

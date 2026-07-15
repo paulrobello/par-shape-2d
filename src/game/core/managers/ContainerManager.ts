@@ -25,6 +25,7 @@ import { HapticUtils } from '@/shared/utils/HapticUtils';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 import { ThrottleUtils } from '@/shared/utils/ThrottleUtils';
+import { TimerRegistry } from '@/shared/utils/TimerRegistry';
 import { EventBus } from '../../events/EventBus';
 
 export class ContainerManager extends BaseSystem {
@@ -46,6 +47,9 @@ export class ContainerManager extends BaseSystem {
   
   // Event registry for bulk subscriptions
   private eventRegistry: EventHandlerRegistry | null = null;
+
+  // Tracked ad-hoc timers (e.g. scheduled container removal after fade)
+  private readonly timers = new TimerRegistry();
 
   constructor(eventBus: EventBus) {
     super(eventBus, 'ContainerManager');
@@ -330,7 +334,7 @@ export class ContainerManager extends BaseSystem {
         container.fadeStartTime = Date.now();
         
         // Schedule both container removal AND replacement after fade animation completes
-        setTimeout(() => {
+        this.timers.setTimeout(() => {
           // Find the container's slot position
           const slotIndex = this.containerSlots.indexOf(container);
           if (slotIndex !== -1) {
@@ -889,5 +893,9 @@ export class ContainerManager extends BaseSystem {
     this.containers = [];
     this.containerSlots.fill(null);
     this.currentPlan = null;
+
+    // Cancel any pending scheduled container removals so they cannot fire
+    // after teardown or mutate the cleared arrays above.
+    this.timers.clearAll();
   }
 }
