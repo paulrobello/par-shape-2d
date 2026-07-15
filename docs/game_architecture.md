@@ -1,5 +1,7 @@
 # Game Architecture Documentation
 
+> System organization, components, and logic flows for PAR Shape 2D. The event catalog and per-flow sequence diagrams live in [`game_event_flows.md`](./game_event_flows.md); this document is the architecture reference, not a changelog.
+
 ## Documentation Guidelines
 
 **Note**: This document is a companion to the `game_event_flows.md` document, which details the event-driven architecture of the game. This document focuses on the overall game architecture, system organization, and logic flows.
@@ -34,7 +36,7 @@ Players remove screws from layered shapes to collect them in color-matched conta
 The entire game operates on a comprehensive event system that ensures complete decoupling between systems:
 
 - **Centralized Event Bus**: `SharedEventBus` handles all inter-system communication
-- **Type-Safe Events**: 96 game-specific event types with full TypeScript support
+- **Type-Safe Events**: 97 game-specific event types with full TypeScript support (canonical count; the `GameEvent` union in `src/game/events/EventTypes.ts` is the source of truth)
 - **Priority-Based Processing**: Events can be prioritized for critical operations
 - **Loop Detection**: Sophisticated protection against infinite event loops
 - **Performance Monitoring**: Built-in event processing metrics and debugging
@@ -54,7 +56,7 @@ All game systems extend `BaseSystem` and operate independently (except GameRende
 Comprehensive utilities prevent code duplication and ensure consistency:
 
 #### **Event Management Utilities**
-- **EventEmissionUtils**: Type-safe event creation and emission with full support for all 96+ game event types
+- **EventEmissionUtils**: Type-safe event creation and emission with full support for all 97 game event types
   - Generic event creation with automatic timestamps
   - Specialized emitters for common patterns (errors, state updates, progress)
   - Batch event emission and delayed events
@@ -440,7 +442,7 @@ graph TB
 - Depth-based collision detection for screw accessibility
 - **ShapeFactory Integration**: Uses advanced shape generation with fallback mechanisms for reliable shape placement
 - **Screw Colors**: Screws are randomly colored using one of 9 colors: pink, red, green, blue, light blue, yellow, purple, orange, or brown
-- **Shape Types**: Supports 12 shape types: circle, capsule, arrow, chevron, star, triangle, square, rectangle, pentagon, hexagon, heptagon, octagon, horseshoe (currently disabled)
+- **Shape Types**: 8 values in the `ShapeType` union (`src/types/game.ts`): `rectangle`, `circle`, `polygon`, `capsule`, `arrow`, `chevron`, `star`, `horseshoe`. Triangle/square/pentagon/hexagon/heptagon/octagon are all `polygon` differentiated by a `sides` property (3/4/5/6/7/8). `horseshoe` is defined but currently disabled
 
 #### **PhysicsWorld** (`src/game/physics/PhysicsWorld.ts`)
 **Responsibility**: Physics engine integration and management
@@ -669,7 +671,7 @@ The level completion effects system creates a multi-layered animated celebration
 Located at `src/shared/rendering/components/LevelCompletionBurstEffect.ts`, this class is a fully self-contained animation system:
 
 ##### **Particle Systems**
-1. **Burst Particles (40 particles)**
+1. **Burst Particles (25 particles in production)**
    - Shoot outward radially from the center of the canvas
    - Use `easeOutCubic` easing for natural deceleration
    - Doubled velocity with 300px burst radius (2x speed)
@@ -677,20 +679,22 @@ Located at `src/shared/rendering/components/LevelCompletionBurstEffect.ts`, this
    - Size: 4px base with ±20% variation for natural look
    - Colors: Gold (#FFD700), Orange-red (#FF6B35), Orange (#F7931E), Yellow (#FFFF00), Deep pink (#FF1493)
    - Glow and shadow effects for premium visual quality
+   - Production count is set by `ContainerManager` (25); the effect's own `DEFAULT_CONFIG` default is 20
 
-2. **Sparkle Particles (100 particles)**
+2. **Sparkle Particles (50 particles in production)**
    - Randomly positioned within sparkle radius around burst center
    - Twinkling animation with individual phase offsets
    - Scale animation between 0.5x and 2x for dynamic sparkle effect
    - Size: 2.5px base with ±40% variation
    - Colors: White (#FFFFFF), Light blue (#E6F3FF), Cornsilk (#FFF8DC), Alice blue (#F0F8FF), Lemon chiffon (#FFFACD)
    - 6 full twinkle cycles over effect duration
+   - Production count is set by `ContainerManager` (50); the effect's own `DEFAULT_CONFIG` default is 30
 
 3. **Wave Text Animation**
    - Large "COMPLETE" text in professional green (#2ECC71)
-   - 64px bold Arial font with stroke and glow effects
+   - 48px bold Arial font with stroke and glow effects
    - Individual letter wave motion with sine wave calculation
-   - 15px wave amplitude, 2Hz frequency for smooth motion
+   - 20px wave amplitude, 2Hz frequency for smooth motion
    - Per-letter phase offsets create flowing wave across the word
    - Fade in/out transitions for professional appearance
 
@@ -756,18 +760,20 @@ The `BurstEffectConfig` interface allows full customization:
 
 ```typescript
 interface BurstEffectConfig {
-  duration?: number;              // Default: 5500ms (game uses 5.5s from ANIMATION_CONSTANTS)
-  burstParticleCount?: number;    // Default: 10, game uses 25 (2.5x)
-  sparkleParticleCount?: number;  // Default: 18, game uses 50 (2.8x)
-  burstRadius?: number;           // Default: 120px, game uses 300px (2.5x velocity)
-  sparkleRadius?: number;         // Default: 80px, game uses 240px (3x)
-  burstParticleSize?: number;     // Default: 4px
-  sparkleParticleSize?: number;   // Default: 2.5px
-  textFontSize?: number;          // Default: 64px
-  textWaveAmplitude?: number;     // Default: 15px
-  textWaveFrequency?: number;     // Default: 2Hz
+  duration?: number;              // DEFAULT_CONFIG: ANIMATION_CONSTANTS.levelCompletion.burstDuration (5500ms)
+  burstParticleCount?: number;    // DEFAULT_CONFIG: 20 (production override: 25 via ContainerManager)
+  sparkleParticleCount?: number;  // DEFAULT_CONFIG: 30 (production override: 50 via ContainerManager)
+  burstRadius?: number;           // DEFAULT_CONFIG: 120px (production override: 300px via ContainerManager)
+  sparkleRadius?: number;         // DEFAULT_CONFIG: 80px (production override: 240px via ContainerManager)
+  burstParticleSize?: number;     // DEFAULT_CONFIG: 4px
+  sparkleParticleSize?: number;   // DEFAULT_CONFIG: 2.5px
+  textFontSize?: number;          // DEFAULT_CONFIG: 48px
+  textWaveAmplitude?: number;     // DEFAULT_CONFIG: 20px
+  textWaveFrequency?: number;     // DEFAULT_CONFIG: 2Hz
 }
 ```
+
+Defaults come from `DEFAULT_CONFIG` in `src/shared/rendering/components/LevelCompletionBurstEffect.ts`. The `ContainerManager` call sites override the particle counts and radii for production (25 burst / 50 sparkle). The effect duration is always `ANIMATION_CONSTANTS.levelCompletion.burstDuration` (5500ms).
 
 #### **Debug and Development Support**
 
@@ -886,7 +892,7 @@ sequenceDiagram
             end
         else Screw is blocked
             SM->>EB: emit('screw:blocked:clicked')
-            SM->>SM: Start shake animation (400ms duration, 3px amplitude, 8 oscillations)
+            SM->>SM: Start shake animation (300ms duration, 3px amplitude, 8 oscillations)
             SM->>EB: emit('screw:shake:updated') events during animation
             Note over SM: Horizontal/vertical oscillation with render data updates
         end
@@ -1641,7 +1647,7 @@ if (DEBUG_CONFIG.enabled) {
 ### Development Workflow
 - Hot module replacement for rapid iteration
 - TypeScript ensures compile-time error catching
-- ESLint and Prettier maintain code quality
+- ESLint (flat config) maintains code quality and formatting
 - Automated build process ensures deployment readiness
 
 ## Future Enhancements

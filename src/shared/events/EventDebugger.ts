@@ -355,12 +355,15 @@ export class EventDebugger {
 
     // Add header
     const header = document.createElement('div');
-    header.innerHTML = `
-      <div style="font-weight: bold; margin-bottom: 10px; color: #ffff00;">
-        🔍 Event Debugger (${this.context.toUpperCase()})
-        <button id="close-debug-${this.context}" style="float: right; background: #ff0000; color: white; border: none; padding: 2px 6px; border-radius: 3px; cursor: pointer;">×</button>
-      </div>
-    `;
+    const headerInner = document.createElement('div');
+    headerInner.style.cssText = 'font-weight: bold; margin-bottom: 10px; color: #ffff00;';
+    headerInner.appendChild(document.createTextNode(`🔍 Event Debugger (${this.context.toUpperCase()})`));
+    const closeBtn = document.createElement('button');
+    closeBtn.id = `close-debug-${this.context}`;
+    closeBtn.textContent = '×';
+    closeBtn.style.cssText = 'float: right; background: #ff0000; color: white; border: none; padding: 2px 6px; border-radius: 3px; cursor: pointer;';
+    headerInner.appendChild(closeBtn);
+    header.appendChild(headerInner);
     this.debugPanel.appendChild(header);
 
     // Add content area
@@ -371,11 +374,8 @@ export class EventDebugger {
     // Add to DOM
     document.body.appendChild(this.debugPanel);
 
-    // Setup close button
-    const closeBtn = document.getElementById(`close-debug-${this.context}`);
-    if (closeBtn) {
-      closeBtn.addEventListener('click', () => this.disableDebugMode());
-    }
+    // Wire up the close button created above
+    closeBtn.addEventListener('click', () => this.disableDebugMode());
 
     // Start updating
     this.startPanelUpdates();
@@ -393,35 +393,46 @@ export class EventDebugger {
     const info = this.getDebugInfo();
     const stats = info.stats;
 
-    content.innerHTML = `
-      <div style="margin-bottom: 8px;">
-        <strong>Events:</strong> ${stats.totalEvents} | 
-        <strong>Handlers:</strong> ${stats.totalHandlers} | 
-        <strong>Errors:</strong> ${stats.errorCount}
-      </div>
-      
-      <div style="margin-bottom: 8px;">
-        <strong>Avg Duration:</strong> ${stats.averageDurationPerEvent.toFixed(2)}ms | 
-        <strong>Queue:</strong> ${stats.queueSize}
-      </div>
-      
-      <div style="margin-bottom: 10px; font-weight: bold; color: #ffff00;">Recent Events:</div>
-      ${info.recentEvents.slice(-5).map(event => `
-        <div style="margin-bottom: 2px; font-size: 11px;">
-          ${event.event.type} (${event.duration.toFixed(1)}ms)
-        </div>
-      `).join('')}
-      
-      <div style="margin-top: 10px; font-weight: bold; color: #ffff00;">Top Events:</div>
-      ${Array.from(info.frequencyStats.entries())
-        .sort((a, b) => b[1].count - a[1].count)
-        .slice(0, 5)
-        .map(([type, stats]) => `
-          <div style="margin-bottom: 2px; font-size: 11px;">
-            ${type}: ${stats.count}x
-          </div>
-        `).join('')}
-    `;
+    // Build content with DOM nodes + textContent (defense-in-depth: avoid innerHTML
+    // with interpolated values, even though these are internal event-system constants).
+    content.replaceChildren();
+
+    const statsLine1 = document.createElement('div');
+    statsLine1.style.cssText = 'margin-bottom: 8px;';
+    statsLine1.textContent = `Events: ${stats.totalEvents} | Handlers: ${stats.totalHandlers} | Errors: ${stats.errorCount}`;
+    content.appendChild(statsLine1);
+
+    const statsLine2 = document.createElement('div');
+    statsLine2.style.cssText = 'margin-bottom: 8px;';
+    statsLine2.textContent = `Avg Duration: ${stats.averageDurationPerEvent.toFixed(2)}ms | Queue: ${stats.queueSize}`;
+    content.appendChild(statsLine2);
+
+    const recentHeader = document.createElement('div');
+    recentHeader.style.cssText = 'margin-bottom: 10px; font-weight: bold; color: #ffff00;';
+    recentHeader.textContent = 'Recent Events:';
+    content.appendChild(recentHeader);
+
+    for (const evt of info.recentEvents.slice(-5)) {
+      const row = document.createElement('div');
+      row.style.cssText = 'margin-bottom: 2px; font-size: 11px;';
+      row.textContent = `${evt.event.type} (${evt.duration.toFixed(1)}ms)`;
+      content.appendChild(row);
+    }
+
+    const topHeader = document.createElement('div');
+    topHeader.style.cssText = 'margin-top: 10px; font-weight: bold; color: #ffff00;';
+    topHeader.textContent = 'Top Events:';
+    content.appendChild(topHeader);
+
+    const topEvents = Array.from(info.frequencyStats.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 5);
+    for (const [type, freqStats] of topEvents) {
+      const row = document.createElement('div');
+      row.style.cssText = 'margin-bottom: 2px; font-size: 11px;';
+      row.textContent = `${type}: ${freqStats.count}x`;
+      content.appendChild(row);
+    }
   }
 
   /**

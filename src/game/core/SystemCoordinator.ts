@@ -15,6 +15,19 @@ import { ShapeRegistry } from '../systems/ShapeRegistry';
 import { eventBus } from '../events/EventBus';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 
+/**
+ * Closed set of system names registered with the SystemCoordinator. Tightens
+ * getSystem() so callers can't request unknown systems by arbitrary string.
+ * (ARC-016)
+ */
+export type SystemName =
+  | 'PhysicsWorld'
+  | 'GameState'
+  | 'ScrewManager'
+  | 'ProgressTracker'
+  | 'LayerManager'
+  | 'GameManager';
+
 export class SystemCoordinator {
   private systems: Map<string, BaseSystem> = new Map();
   private isInitialized = false;
@@ -195,7 +208,7 @@ export class SystemCoordinator {
   /**
    * Get a specific system instance
    */
-  public getSystem<T extends BaseSystem>(systemName: string): T | null {
+  public getSystem<T extends BaseSystem>(systemName: SystemName): T | null {
     return (this.systems.get(systemName) as T) || null;
   }
 
@@ -241,9 +254,9 @@ export class SystemCoordinator {
   /**
    * Handle canvas resize
    */
-  public updateCanvasSize(width: number, height: number): void {
+  public updateCanvasSize(): void {
     if (this.gameManager) {
-      this.gameManager.updateCanvasSize(width, height);
+      this.gameManager.updateCanvasSize();
     }
   }
 

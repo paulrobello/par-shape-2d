@@ -1,3 +1,4 @@
+import { Body } from 'matter-js';
 import { Layer as ILayer, Rectangle } from '@/types/game';
 import { Shape } from '@/game/entities/Shape';
 import {GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG} from '@/shared/utils/Constants';
@@ -269,7 +270,6 @@ export class Layer implements ILayer {
       }
 
       // Update physics body position
-      const { Body } = require('matter-js'); // eslint-disable-line @typescript-eslint/no-require-imports
       Body.setPosition(shape.body, newPosition);
       shape.updateFromBody();
     });

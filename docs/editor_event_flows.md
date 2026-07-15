@@ -1,5 +1,7 @@
 # Editor Event Flows Documentation
 
+> The canonical editor event catalog (44 events) with per-flow sequence diagrams for the shape editor mode.
+
 ## Documentation Guidelines
 
 **Note**: This document does not maintain statistics on emission/subscription counts. These change frequently and are not essential for understanding the event architecture.
@@ -207,7 +209,7 @@ sequenceDiagram
     participant User
     participant UI as Drawing Tools
     participant DTM as DrawingToolManager
-    parameter GM as GridManager
+    participant GM as GridManager
     participant EB as EditorEventBus
 
     User->>UI: Toggle grid
@@ -279,27 +281,27 @@ sequenceDiagram
 ### Established Patterns
 
 1. **Consistent Structure**: All editor events use `editor:domain:action` format
-   -  `editor:shape:created`, `editor:file:load:completed`
-   -  `editor:physics:start:requested`, `editor:grid:toggled`
+   - ✅ `editor:shape:created`, `editor:file:load:completed`
+   - ✅ `editor:physics:start:requested`, `editor:grid:toggled`
 
 2. **Payload-Based Design**: All events include structured payload objects
-   -  Consistent payload structure across all events
-   -  Type-safe payload definitions
+   - ✅ Consistent payload structure across all events
+   - ✅ Type-safe payload definitions
 
 3. **Action Naming**: Clear, descriptive action names
-   -  `requested` for user-initiated actions
-   -  `completed` for successful operations  
-   -  `failed` for error conditions
+   - ✅ `requested` for user-initiated actions
+   - ✅ `completed` for successful operations  
+   - ✅ `failed` for error conditions
 
 4. **Domain Separation**: Clear separation by functional domain
-   -  `file:`, `shape:`, `physics:`, `property:`, `grid:`, `tool:`
+   - ✅ `file:`, `shape:`, `physics:`, `property:`, `grid:`, `tool:`
 
 ### Event Naming Strengths
 
- **Highly Consistent**: All events follow the same naming pattern
- **Self-Documenting**: Event names clearly indicate purpose and domain
- **Type-Safe**: Strong TypeScript integration with payload types
- **Hierarchical**: Logical grouping by domain and action
+✅ **Highly Consistent**: All events follow the same naming pattern
+✅ **Self-Documenting**: Event names clearly indicate purpose and domain
+✅ **Type-Safe**: Strong TypeScript integration with payload types
+✅ **Hierarchical**: Logical grouping by domain and action
 
 ## Performance Considerations
 

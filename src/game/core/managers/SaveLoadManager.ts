@@ -6,6 +6,7 @@
 import { BaseSystem } from '../BaseSystem';
 import { GameState as IGameState, Level, Container, HoldingHole, FullGameSave } from '@/types/game';
 import { GAME_CONFIG, DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
+import { JsonUtils } from '@/shared/validation/JsonUtils';
 import {
   SaveRequestedEvent,
   RestoreRequestedEvent
@@ -170,7 +171,12 @@ export class SaveLoadManager extends BaseSystem {
       const savedData = localStorage.getItem('par-shape-2d-save');
       if (!savedData) return false;
 
-      const data = JSON.parse(savedData);
+      const parseResult = JsonUtils.safeParse(savedData);
+      if (!parseResult.success || parseResult.data === undefined) {
+        console.error('SaveLoadManager: Failed to parse save data:', parseResult.error);
+        return false;
+      }
+      const data = parseResult.data as FullGameSave;
 
       // Validate save data structure
       if (!this.validateSaveData(data)) {
@@ -290,9 +296,14 @@ export class SaveLoadManager extends BaseSystem {
     if (!savedData) return false;
 
     try {
-      const data = JSON.parse(savedData);
-      const state = data.gameState || data.state;
-      return state && state.gameStarted && !state.gameOver && !state.levelComplete;
+      const parseResult = JsonUtils.safeParse<Record<string, unknown>>(savedData);
+      if (!parseResult.success || !parseResult.data) {
+        return false;
+      }
+      const state = (parseResult.data.gameState ?? parseResult.data.state) as
+        | { gameStarted?: unknown; gameOver?: unknown; levelComplete?: unknown }
+        | undefined;
+      return Boolean(state?.gameStarted && !state?.gameOver && !state?.levelComplete);
     } catch (error) {
       console.error('SaveLoadManager: Failed to check saved game:', error);
       return false;
@@ -326,7 +337,12 @@ export class SaveLoadManager extends BaseSystem {
   public importSaveData(saveData: string): boolean {
     try {
       // Validate the imported data
-      const data = JSON.parse(saveData);
+      const parseResult = JsonUtils.safeParse(saveData);
+      if (!parseResult.success || parseResult.data === undefined) {
+        console.error('SaveLoadManager: Failed to parse imported save data:', parseResult.error);
+        return false;
+      }
+      const data = parseResult.data;
       if (!this.validateSaveData(data)) {
         return false;
       }

@@ -39,7 +39,7 @@ export interface BurstEffectConfig {
  * Default configuration values
  */
 const DEFAULT_CONFIG: Required<BurstEffectConfig> = {
-  duration: ANIMATION_CONSTANTS.levelCompletion.burstDuration, // 2.5 seconds (under 3 second requirement)
+  duration: ANIMATION_CONSTANTS.levelCompletion.burstDuration, // 5500ms (defined in ANIMATION_CONSTANTS.levelCompletion.burstDuration)
   burstParticleCount: 20, // Increased from 10 for good visual impact but optimized for performance
   sparkleParticleCount: 30, // Increased from 18 but reduced from doubled values for better performance
   burstRadius: 120,

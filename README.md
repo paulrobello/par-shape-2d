@@ -1,14 +1,22 @@
 # PAR Shape 2D
 
+[![CI](https://github.com/paulrobello/par-shape-2d/actions/workflows/ci.yml/badge.svg)](https://github.com/paulrobello/par-shape-2d/actions/workflows/ci.yml)
+[![Deploy to GitHub Pages](https://github.com/paulrobello/par-shape-2d/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/paulrobello/par-shape-2d/actions/workflows/deploy-pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](./CHANGELOG.md)
+
 ## About
-This is a 2D physics game where you must remove screws from shapes in order clear them from the screen.
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+PAR Shape 2D is a 2D physics puzzle game where you remove screws from stacked shapes to fill colored containers. Built with [Next.js](https://nextjs.org), TypeScript, and [Matter.js](https://brm.io/matter-js/), with a companion shape editor mode.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Prerequisites
 
+- **Node.js 22** (the version pinned in the deploy workflow; use `nvm`/`fnm` if your system default differs)
+- **npm** (bundled with Node)
 
 ## Gameplay
+
+> This section is for players. If you are looking for the developer quickstart, see [Development](#development).
 
 ### Getting Started
 
@@ -71,7 +79,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 * When all screws are removed from a shape, it is allowed to fall from the screen and is removed from the layer once off-screen.
 * All shapes in a layer should have the same tint to indicate they are part of the same layer.
 * Shapes should have a solid border with a translucent inner area to allow the player to see the shapes behind them.
-* Shapes can be any of the following: circle, capsule, arrow, chevron, star, triangle, square, rectangle, pentagon, hexagon, heptagon, octagon, horseshoe (currently disabled).
+* Shapes use the 8-value `ShapeType` union (`src/types/game.ts`): `rectangle`, `circle`, `polygon`, `capsule`, `arrow`, `chevron`, `star`, `horseshoe`. Triangle, square, pentagon, hexagon, heptagon, and octagon are all `polygon` differentiated by a `sides` property (3, 4, 5, 6, 7, 8 respectively). `horseshoe` is defined but currently disabled.
 * Shapes when placed in the layer should not overlap.
 * A screw can not be removed if it is blocked by a shape in a layer that is visually in front of its layer, using precise geometric collision detection.
 * Screws from any visible layer can be removed as long as they are not blocked.
@@ -119,66 +127,16 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Mobile Support
 
-* **Full Viewport Canvas**: Dynamic canvas sizing that fills entire mobile viewport without gaps
-  - **CSS Viewport Units**: Canvas uses `100vw × 100vh` for complete screen coverage
-  - **Dynamic Virtual Dimensions**: Virtual coordinate system adapts to actual mobile screen size
-  - **1:1 Rendering**: Optimized 1:1 pixel mapping on mobile for best performance
-  - **No Empty Space**: Eliminates gaps at top/bottom of mobile screens
-* **Start Screen Interaction**: Touch-friendly start screen with tap-to-start functionality and responsive font sizing
-* **Touch Controls**: Optimized touch events with intelligent multi-touch screw selection
-* **Smart Screw Selection**: All screws respond within full touch radius; slight preference for non-blocked screws when very close
-* **Container Priority Selection**: When multiple screws are in touch area, prioritizes screws matching available container colors
-* **Adaptive Touch Radius**: Consistent interaction radius (30px for mobile, 15px for desktop) for all screws
-* **Dynamic HUD Layout**: HUD automatically calculates height based on content for optimal mobile compatibility
-  - Progress bar, text, containers, and holding holes all contained within HUD area
-  - Shape area starts immediately after HUD with proper margin
-  - Maximizes available gameplay space on mobile devices
-  - **Mobile-Optimized Background**: HUD and shape areas fill entire canvas height
-* **Haptic Feedback**: Comprehensive vibration feedback system via HapticUtils:
-  - **Success**: 50ms vibration for screw removal
-  - **Blocked**: 50ms vibration for blocked screw attempts  
-  - **Container Filled**: [100, 50, 100] celebration pattern
-  - **Level Complete**: [100, 50, 100, 50, 150] extended celebration
-  - **Game Over**: [200, 100, 200] distinct pattern
-* **Mobile Menu System**: Canvas-rendered menu accessible via HUD menu button
-  - Tap anywhere on the paused overlay to resume gameplay
-  - Clear visual instructions for mobile users
-* **Responsive Design**: Scales perfectly across all screen sizes and orientations
-* **One-Handed Play**: Optimized for single-handed mobile gameplay
-* **Robust Device Detection**: Uses both screen width and user agent detection for reliable mobile identification
+The game is mobile-first: full-viewport canvas (`100vw × 100vh`), adaptive touch with smart/container-priority screw selection, a dynamic HUD that computes its own height, and haptic feedback via `HapticUtils`. Device detection combines screen width and user agent.
+
+See [Mobile Support](./docs/game_architecture.md) in the architecture docs for the full feature list and rendering-order notes.
 
 ## Technical Architecture
 
-This project features a **clean event-driven architecture** with comprehensive shared utilities:
+PAR Shape 2D is an event-driven system: a type-safe event bus (97 game events, 44 editor events), `BaseSystem` subclasses that communicate only through events, Matter.js physics with `poly-decomp-es`, and a shared utilities framework (`HapticUtils`, `DebugLogger`, `ANIMATION_CONSTANTS`, `UI_CONSTANTS`). It runs in two modes — physics-puzzle gameplay and a shape editor with live simulation.
 
-### Core Systems
-- **Event-Driven Design**: 120+ game events, 40+ editor events with complete type safety
-- **Modular Architecture**: Clean separation between GameManager modules for maintainability
-- **Physics Integration**: Matter.js with proper pause/resume, boundaries, and precise geometric collision detection
-- **Shared Framework**: Comprehensive shared utilities framework including:
-  - **HapticUtils**: Centralized haptic feedback for mobile devices
-  - **DebugLogger**: Structured debug logging with conditional output
-  - **ANIMATION_CONSTANTS**: Centralized animation timing configuration
-  - **UI_CONSTANTS**: Consistent input radius and interface values
+For the full system breakdown, components, and data flow, see [`docs/game_architecture.md`](./docs/game_architecture.md). Event catalogs live in [`docs/game_event_flows.md`](./docs/game_event_flows.md) (game) and [`docs/editor_event_flows.md`](./docs/editor_event_flows.md) (editor).
 
-### Key Features
-- **Mobile-First**: Complete touch support with intelligent multi-selection
-- **Professional UI**: Modern button styling, shadows, highlights, and responsive design
-- **Animation System**: 24+ easing functions with smooth transitions throughout
-- **Rendering Engine**: Multi-layer canvas system with rounded polygons and visual effects
-- **Physics Pause**: Proper game pause when menu is shown - physics simulation actually stops
-
-### Dual Modes
-- **Game Mode**: Full physics puzzle gameplay with progressive difficulty and React overlay start screen
-- **Shape Editor**: Comprehensive creation tools with real-time physics simulation
-
-### User Experience
-- **Professional Onboarding**: React overlay start screen with clear game instructions and objectives
-- **User-Initiated Gameplay**: Click-to-start functionality replaces auto-start for better user control
-- **Cross-Platform Design**: Start screen optimized for both desktop click and mobile tap interactions
-- **Mobile Optimized**: Responsive typography and proper z-index layering for full mobile compatibility
-
-The architecture ensures scalability, maintainability, and professional polish throughout.
 
 ## Debug Mode
 
@@ -207,12 +165,44 @@ Debug mode provides developers with testing tools and visual feedback:
 
 ```bash
 npm install          # Install dependencies
-npm run build        # Build for production
-npm run lint         # Check code quality
-npm run dev          # Start development server
+npm run lint         # ESLint (flat config)
+npm run typecheck    # tsc --noEmit
+npm run build        # Production build (verifies changes)
+npm run dev          # Start dev server (interactive only — hangs headless shells)
 ```
 
-## More Information 
+The verification gate before opening a pull request:
 
-* Read all files in the `docs` folder including looking at any images
-* Check `CLAUDE.md` for development guidelines and patterns
+```bash
+npm run lint && npm run typecheck && npm run build
+```
+
+> **Note:** `npm run dev` and `npm start` open long-running servers and will hang headless/CI shells. Validate changes with `lint`, `typecheck`, and `build`. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the full workflow.
+
+## Deployment
+
+The site is deployed as a static export to GitHub Pages at **[screws.pardev.net](https://screws.pardev.net)**.
+
+- **Static export**: `next.config.ts` sets `output: 'export'`; the build emits static assets to `out/`.
+- **Custom domain**: `public/CNAME` contains `screws.pardev.net`.
+- **Deploy workflow**: `.github/workflows/deploy-pages.yml` runs on pushes to `main`. It installs with `npm ci` on Node 22, runs `npm run build`, uploads `./out` as the Pages artifact, and deploys via the official `actions/deploy-pages` action.
+- **basePath**: the build currently serves from the repository root (no `basePath` prefix). If the Pages configuration changes, update `next.config.ts` accordingly.
+
+Environment variables: the project reads no required runtime environment variables for the build or deploy.
+
+## Repository Notes
+
+- `docs/MatterJs_docs/` is vendored upstream Matter.js reference material, not maintained project documentation. Treat it as read-only.
+- `prompts/`, `claude_scratch/`, and `todos.md` are scratch/admin workspace and are not part of the application or its documentation.
+
+## More Information
+
+- [`CLAUDE.md`](./CLAUDE.md) — canonical project overview and doc index
+- [`AGENTS.md`](./AGENTS.md) — agent-facing build, style, and workflow reference
+- [`docs/`](./docs) — architecture and event-flow documentation (start with `docs/game_architecture.md`)
+- [`CHANGELOG.md`](./CHANGELOG.md) — notable changes per release
+- [`CONTRIBUTING.md`](./CONTRIBUTING.md) — contribution workflow
+
+## License
+
+[MIT](./LICENSE) © Paul Robello

@@ -32,6 +32,9 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
   private eventQueue: TEvent[] = [];
   private processingQueue = false;
   private loopDetection = new Map<string, number>();
+  // Depth of synchronous emit calls; loop counters reset when this returns to 0
+  // (end of an emit cascade), replacing the fragile setTimeout(0) reset. (ARC-004)
+  private emitDepth = 0;
   
   // Configuration
   private maxHistorySize: number;
@@ -144,16 +147,56 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
    * Emit an event synchronously
    */
   emit(event: TEvent): void {
-    // Add timestamp and source if not present
+    // Add timestamp if not present
     if (!event.timestamp) {
       event.timestamp = Date.now();
     }
 
-    // Enhanced loop detection with contextual keys
+    // Loop detection: a contextual key (type + source + entity id) lets the
+    // same event type fire for different entities while catching real cascades.
+    // Key extraction lives in getLoopKey() so subclasses can extend it without
+    // editing emit(). (ARC-004)
+    const loopKey = this.getLoopKey(event);
+    const loopCount = this.loopDetection.get(loopKey) || 0;
+
+    if (loopCount >= this.maxLoopCount) {
+      const eventSource = event.source || this.namespace || 'unknown';
+      console.error(`[${this.namespace}] Event loop detected for ${event.type} from ${eventSource} (key: ${loopKey})`);
+      // Add detailed trace for debugging
+      console.trace('Event loop stack trace');
+      return;
+    }
+
+    this.loopDetection.set(loopKey, loopCount + 1);
+    this.emitDepth++;
+
+    try {
+      this.processEvent(event);
+    } finally {
+      this.emitDepth--;
+      // When the outermost synchronous emit unwinds, the cascade is over:
+      // reset all loop counters. This replaces the fragile setTimeout(0)
+      // per-key reset. Behavior for current events is preserved — counters
+      // accumulate across a synchronous cascade and clear once it completes.
+      if (this.emitDepth === 0) {
+        this.loopDetection.clear();
+      }
+    }
+  }
+
+  /**
+   * Build the loop-detection key for an event.
+   *
+   * Default strategy extracts a contextual id (type + source + entity id) by
+   * checking common game-entity payload fields. Override in a subclass (or
+   * extend this method) to support new entity types without editing emit().
+   * (ARC-004)
+   */
+  protected getLoopKey(event: TEvent): string {
     const eventSource = event.source || this.namespace || 'unknown';
-    const eventWithIds = event as TEvent & { 
-      bodyId?: string; 
-      screwId?: string; 
+    const eventWithIds = event as TEvent & {
+      bodyId?: string;
+      screwId?: string;
       shapeId?: string;
       constraintId?: string;
       collisionId?: string;
@@ -161,48 +204,17 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
       shape?: { id: string };
       layer?: { id: string };
     };
-    
-    /**
-     * Enhanced loop detection prevents infinite event cascades by tracking:
-     * - Event type + source + unique entity ID
-     * 
-     * This contextual approach allows the same event type to fire for different entities
-     * without triggering false loop detection, while catching actual loops where the
-     * same entity repeatedly triggers the same event.
-     * 
-     * Example: 'physics:body:added' can fire for multiple shapes, but if shape-123
-     * triggers it 50+ times, that's a loop.
-     */
-    // Extract unique identifier from various event properties
+
     const eventId = eventWithIds.collisionId ||
-                   eventWithIds.bodyId || 
-                   eventWithIds.screwId || 
-                   eventWithIds.shapeId || 
+                   eventWithIds.bodyId ||
+                   eventWithIds.screwId ||
+                   eventWithIds.shapeId ||
                    eventWithIds.constraintId ||
                    eventWithIds.screw?.id ||
                    eventWithIds.shape?.id ||
                    eventWithIds.layer?.id ||
                    'generic';
-    const loopKey = `${event.type}_${eventSource}_${eventId}`;
-    const loopCount = this.loopDetection.get(loopKey) || 0;
-    
-    if (loopCount >= this.maxLoopCount) {
-      console.error(`[${this.namespace}] Event loop detected for ${event.type} from ${eventSource} (ID: ${eventId})`);
-      // Add detailed trace for debugging
-      console.trace('Event loop stack trace');
-      return;
-    }
-    
-    this.loopDetection.set(loopKey, loopCount + 1);
-
-    try {
-      this.processEvent(event);
-    } finally {
-      // Reset loop detection after a short delay
-      setTimeout(() => {
-        this.loopDetection.set(loopKey, 0);
-      }, 0);
-    }
+    return `${event.type}_${eventSource}_${eventId}`;
   }
 
   /**
@@ -408,7 +420,7 @@ export class SharedEventBus<TEvent extends BaseEvent = BaseEvent> {
     return new Promise((resolve, reject) => {
       const cleanup = {
         subscriptionId: '',
-        timeoutId: null as NodeJS.Timeout | null
+        timeoutId: null as ReturnType<typeof setTimeout> | null
       };
 
       const cleanupFn = () => {

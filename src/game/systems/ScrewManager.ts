@@ -141,6 +141,13 @@ export class ScrewManager extends BaseSystem {
     );
   }
 
+  /**
+   * Lifecycle hook invoked when the system becomes active.
+   *
+   * Registers all screw-related event subscriptions, seeds the virtual bounds
+   * from `GAME_CONFIG.canvas`, and emits `system:initialized` so the
+   * `EventFlowValidator` can confirm startup ordering.
+   */
   protected async onInitialize(): Promise<void> {
     this.setupEventHandlers();
 
@@ -359,6 +366,13 @@ export class ScrewManager extends BaseSystem {
     return this.collisionService.isScrewBlockedForGameplay(screwId);
   }
 
+  /**
+   * Recomputes which screws are currently removable based on layer visibility
+   * and occlusion, delegating to `ScrewCollisionService`.
+   *
+   * Intended to be called whenever visible layers change so blocked/unblocked
+   * state stays in sync with what the player can actually click.
+   */
   public updateScrewRemovability(): void {
     this.executeIfActive(() => {
       // Throttled debug logging for removability updates
@@ -378,6 +392,16 @@ export class ScrewManager extends BaseSystem {
   }
 
   // Physics delegation
+
+  /**
+   * Detaches a screw from its shape: removes the physics constraint, refreshes
+   * the parent shape's constraint list, and removes the screw id from the
+   * shape's screw list. Does not trigger collection animation or destination
+   * reservation (use `startScrewCollection` for that).
+   *
+   * @param screwId - The id of the screw to detach.
+   * @returns `true` if the constraint was removed; `false` if the screw or constraint was missing.
+   */
   public removeScrewFromShape(screwId: string): boolean {
     return this.executeIfActive(() => {
       const screw = this.state.screws.get(screwId);
@@ -401,6 +425,11 @@ export class ScrewManager extends BaseSystem {
     }) || false;
   }
 
+  /**
+   * Syncs screw positions from the physics world back onto the screw entities,
+   * delegating to `ScrewPhysicsService`. Called each frame the physics step
+   * has moved screws.
+   */
   public updateScrewPositions(): void {
     this.executeIfActive(() => {
       this.physicsService.updateScrewPositions();
@@ -489,20 +518,35 @@ export class ScrewManager extends BaseSystem {
   }
 
   // Public accessors
+
+  /**
+   * @returns A new array containing every screw currently tracked by this manager.
+   */
   public getAllScrews(): Screw[] {
     return Array.from(this.state.screws.values());
   }
 
+  /**
+   * @returns The subset of screws currently in a collection/transfer animation.
+   */
   public getAnimatingScrews(): Screw[] {
     return this.animationService.getAnimatingScrews();
   }
 
+  /**
+   * @param shapeId - The shape whose screws to return.
+   * @returns A new array of screws whose `shapeId` matches.
+   */
   public getScrewsForShape(shapeId: string): Screw[] {
     return Array.from(this.state.screws.values()).filter(
       screw => screw.shapeId === shapeId
     );
   }
 
+  /**
+   * @param screwId - The screw id to look up.
+   * @returns The screw, or `null` if it is not tracked.
+   */
   public getScrew(screwId: string): Screw | null {
     return this.state.screws.get(screwId) || null;
   }
@@ -517,6 +561,15 @@ export class ScrewManager extends BaseSystem {
     return this.isScrewBlockedForGameplay(screwId);
   }
 
+  /**
+   * Computes, per container color, how many screws still need a container slot.
+   *
+   * Counts removable uncollected screws plus screws sitting in holding holes,
+   * excluding screws already in a same-color container. Seeds the result with
+   * the known container colors so colors with zero remaining still appear.
+   *
+   * @returns A `Map` keyed by screw color name with the remaining counts.
+   */
   public getRemainingScrewCountsByColor(): Map<string, number> {
     const counts = new Map<string, number>();
     
@@ -568,10 +621,21 @@ export class ScrewManager extends BaseSystem {
     return counts;
   }
 
+  /**
+   * Immediately re-validates and releases any orphaned container/holding-hole
+   * reservations left behind by interrupted animations or errors. Safe to call
+   * at any time; also invoked periodically from the update loop.
+   */
   public cleanupStaleReservations(): void {
     this.validateAndCleanupReservations();
   }
 
+  /**
+   * Tears down all screw state: removes every physics constraint, clears the
+   * screw and constraint maps, empties the tracked shapes array in place
+   * (preserving the reference held by services), and resets the screw counter.
+   * Used by `onDestroy` and on full level teardown.
+   */
   public clearAllScrews(): void {
     this.executeIfActive(() => {
       // Remove all constraints
@@ -897,6 +961,13 @@ export class ScrewManager extends BaseSystem {
   }
 
 
+  /**
+   * Lifecycle hook invoked on system shutdown.
+   *
+   * Removes every screw and physics constraint before delegating to
+   * `BaseSystem.onDestroy()`. Prevents leaked Matter.js bodies and stale
+   * screw state across hot-reloads or full teardowns.
+   */
   protected onDestroy(): void {
     this.clearAllScrews();
     super.onDestroy();

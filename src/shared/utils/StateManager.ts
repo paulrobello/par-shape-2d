@@ -299,23 +299,28 @@ export class StateManager<T> {
    * Reset to initial state
    */
   reset(): void {
+    // Capture oldState BEFORE reassigning so change records carry real diffs
+    // (oldState vs. reset state) rather than equal-by-clone values. (ARC-019)
+    const oldState = this.state;
     this.state = this.deepClone(this.initialState);
     if (this.config.enableHistory) {
       this.history = [];
       this.historyIndex = -1;
       this.pushHistory();
     }
-    
-    // Notify all subscribers of reset
+
+    // Notify subscribers of only the properties that actually changed
     const changes: StateChange<T>[] = [];
     for (const key in (this.state as any)) {
       const property = key as keyof T;
-      changes.push({
-        property,
-        oldValue: (this.state as any)[property],
-        newValue: (this.initialState as any)[property],
-        timestamp: Date.now()
-      });
+      if (!this.deepEquals((oldState as any)[property], (this.state as any)[property])) {
+        changes.push({
+          property,
+          oldValue: (oldState as any)[property],
+          newValue: (this.state as any)[property],
+          timestamp: Date.now()
+        });
+      }
     }
     this.notifySubscribers(changes);
   }
@@ -458,35 +463,28 @@ export class StateManager<T> {
   derive<U>(
     selector: (state: T) => U,
     config?: StateManagerConfig<U>
-  ): StateManager<U> {
+  ): { manager: StateManager<U>; dispose: () => void } {
     const derivedState = selector(this.state);
     const derived = new StateManager(derivedState, config);
 
-    // Subscribe to parent changes
-    this.subscribeAll(() => {
+    // Subscribe to parent changes; capture the unsubscribe so the caller can
+    // detach the derived manager and release the parent subscription. (ARC-020)
+    const unsubscribe = this.subscribeAll(() => {
       const newDerivedState = selector(this.state);
       derived.update(newDerivedState);
     });
 
-    return derived;
+    return { manager: derived, dispose: unsubscribe };
   }
 
   // Private methods
 
   private deepClone<V>(value: V): V {
     if (value === null || typeof value !== 'object') return value;
-    if (value instanceof Date) return new Date(value.getTime()) as V;
-    if (value instanceof Array) return value.map(item => this.deepClone(item)) as V;
-    if (value instanceof Map) return new Map(value) as V;
-    if (value instanceof Set) return new Set(value) as V;
-    
-    const cloned = {} as V;
-    for (const key in value) {
-      if (Object.prototype.hasOwnProperty.call(value, key)) {
-        cloned[key] = this.deepClone(value[key]);
-      }
-    }
-    return cloned;
+    // structuredClone handles Date, Map, Set, Array, typed arrays, and circular
+    // references that the previous hand-rolled clone missed. Available in
+    // Node 17+ and all modern browsers. (ARC-008)
+    return structuredClone(value);
   }
 
   private deepEquals(a: unknown, b: unknown): boolean {

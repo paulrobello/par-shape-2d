@@ -30,6 +30,13 @@ export class GameStateCore extends BaseSystem {
     this.level = this.createInitialLevel();
   }
 
+  /**
+   * Lifecycle hook invoked when the system becomes active.
+   *
+   * Wires up the game-state event subscriptions (scoring, layer/level
+   * coordination, shape tracking, and save/restore handoff). Emits no
+   * `system:initialized` event of its own beyond what `BaseSystem` provides.
+   */
   protected async onInitialize(): Promise<void> {
     this.setupEventHandlers();
   }
@@ -264,6 +271,13 @@ export class GameStateCore extends BaseSystem {
   }
 
   // Public API methods (called by other systems)
+
+  /**
+   * Marks the game as started on the current level.
+   *
+   * Resets the `gameOver`/`levelComplete` flags and emits `game:started`
+   * followed by `level:started` for the current level. Marks unsaved changes.
+   */
   public startGame(): void {
     this.executeIfActive(() => {
       this.state.gameStarted = true;
@@ -285,6 +299,13 @@ export class GameStateCore extends BaseSystem {
     });
   }
 
+  /**
+   * Terminates the current run with a game-over state.
+   *
+   * Uses `totalScore` as the final score (level score was already folded into
+   * the total during level completion). Emits `game:over` with reason
+   * `holding_holes_full` and the final score. Marks unsaved changes.
+   */
   public endGame(): void {
     this.executeIfActive(() => {
       // Use totalScore directly - levelScore was already added in level completion flow
@@ -305,6 +326,16 @@ export class GameStateCore extends BaseSystem {
     });
   }
 
+  /**
+   * Advances to the next level.
+   *
+   * Increments `currentLevel`, resets the per-level score, the level-complete
+   * flag, and the shapes-removed counter, and rebuilds the `Level` structure
+   * with a fresh layer count derived from `getTotalLayersForLevel`. The level
+   * score is NOT re-added to the total here (that happens in the level-win
+   * handler) to avoid double counting. Emits `level:started` and
+   * `level:score:updated`. Marks unsaved changes.
+   */
   public nextLevel(): void {
     this.executeIfActive(() => {
       // NOTE: Level score is already added to total score in the level completion flow
@@ -392,6 +423,13 @@ export class GameStateCore extends BaseSystem {
     }
   }
 
+  /**
+   * Resets all game state to the initial level-1 values.
+   *
+   * Sets `isResetting` for the duration of the reset so event handlers can
+   * skip scoring/processing that would otherwise race with the teardown.
+   * Clears unsaved-changes state and emits `save:state:changed`.
+   */
   public reset(): void {
     this.executeIfActive(() => {
       if (DEBUG_CONFIG.logSystemLifecycle) {
@@ -417,18 +455,41 @@ export class GameStateCore extends BaseSystem {
   }
 
   // Getter methods for other systems
+
+  /**
+   * Returns a shallow copy of the current game state.
+   *
+   * The copy prevents callers from mutating internal state directly. Nested
+   * fields are shared by reference, so treat the result as read-only.
+   *
+   * @returns A snapshot of the current `GameState`.
+   */
   public getState(): IGameState {
     return { ...this.state };
   }
 
+  /**
+   * Returns a copy of the current level, including a fresh array of its layers.
+   *
+   * @returns A snapshot of the current `Level`.
+   */
   public getLevel(): Level {
     return { ...this.level, layers: [...this.level.layers] };
   }
 
+  /**
+   * Whether there are state changes that have not been persisted.
+   *
+   * @returns `true` if unsaved changes have been recorded since the last save/clear.
+   */
   public hasUnsavedData(): boolean {
     return this.hasUnsavedChanges;
   }
 
+  /**
+   * Clears the unsaved-changes flag and emits `save:state:changed` with
+   * `hasUnsavedChanges: false`. Called after a successful save.
+   */
   public clearUnsavedChanges(): void {
     this.hasUnsavedChanges = false;
     this.emit({

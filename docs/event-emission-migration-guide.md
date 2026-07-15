@@ -5,7 +5,7 @@ This guide explains how to migrate from manual event emission patterns to the en
 ## Overview
 
 The enhanced EventEmissionUtils provides:
-- ✅ Full type safety for all 96+ game events
+- ✅ Full type safety for all 97 game events (see `GameEvent` in `src/game/events/EventTypes.ts`)
 - ✅ Reduced boilerplate code by 40-60%
 - ✅ Consistent event patterns across the codebase
 - ✅ Better debugging and maintenance
@@ -52,13 +52,15 @@ this.eventBus.emit({
 **After:**
 ```typescript
 // In PhysicsWorld.ts
-EventEmissionUtils.emitError(this.eventBus, 'physics', 
-  new Error('Constraint creation failed'), {
-    bodyId: body.id,
-    constraintId: constraint.id
-  }
+EventEmissionUtils.emitPhysicsError(
+  this.eventBus,
+  new Error('Constraint creation failed'),
+  body.id,
+  constraint.id
 );
 ```
+
+Use the domain-specific helpers rather than a generic emitter: `emitPhysicsError`, `emitSystemError`, or `emitSaveError` (defined on `src/shared/utils/EventEmissionUtils.ts`). Each sets the correct event `type` (`physics:error`, `system:error`, `save:error`) and the required payload shape.
 
 ### System Initialization
 
@@ -293,10 +295,12 @@ EventEmissionUtils.emit(this.eventBus, 'screw:clicked', {
 try {
   // Some operation
 } catch (error) {
-  EventEmissionUtils.emitError(this.eventBus, 'system', error as Error, {
-    system: 'MySystem',
-    severity: 'high'
-  });
+  EventEmissionUtils.emitSystemError(
+    this.eventBus,
+    'MySystem',
+    error as Error,
+    'high'
+  );
 }
 ```
 

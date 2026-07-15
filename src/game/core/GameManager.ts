@@ -157,9 +157,7 @@ export class GameManager extends BaseSystem {
     });
   }
 
-  public updateCanvasSize(width: number, height: number): void {
-    void width;
-    void height;
+  public updateCanvasSize(): void {
     this.executeIfActive(() => {
       this.renderManager.updateCanvasSize();
       this.emitBoundsChanged();
@@ -356,7 +354,7 @@ export class GameManager extends BaseSystem {
     const maxDistance = inputType === 'touch' ? UI_CONSTANTS.input.touchRadius : UI_CONSTANTS.input.mouseRadius;
     const renderState = this.renderManager.getRenderState();
     const screwManager = this.state.systemCoordinator?.getScrewManager();
-    const availableByColor = (this.state.systemCoordinator?.getSystem<import('./GameState').GameState>('GameState')?.getAvailableHolesByColor()) ?? new Map<string, number>();
+    const availableByColor = (this.state.systemCoordinator?.getGameState()?.getAvailableHolesByColor()) ?? new Map<string, number>();
     
     if (DEBUG_CONFIG.logCollisionDetection) {
       DebugLogger.logCollision(`findScrewAtPoint: Searching ${renderState.allScrews.length} screws for point (${point.x.toFixed(1)}, ${point.y.toFixed(1)}), maxDistance: ${maxDistance}`);
@@ -507,7 +505,7 @@ export class GameManager extends BaseSystem {
 
   public startGame(): void {
     this.executeIfActive(() => {
-      const gameState = this.state.systemCoordinator?.getSystem<import('./GameState').GameState>('GameState');
+      const gameState = this.state.systemCoordinator?.getGameState();
       gameState?.startGame();
     });
   }
@@ -593,7 +591,7 @@ export class GameManager extends BaseSystem {
 
     // Get the GameState system and trigger the burst effect manually
     if (this.state.systemCoordinator) {
-      const gameState = this.state.systemCoordinator.getSystem<import('./GameState').GameState>('GameState');
+      const gameState = this.state.systemCoordinator.getGameState();
       if (gameState) {
         const containerManager = gameState.getContainerManager();
         if (containerManager) {

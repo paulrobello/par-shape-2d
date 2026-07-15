@@ -110,7 +110,6 @@ export class ShapeFactory {
       testRadius,
       existingShapes,
       layerBounds,
-      definition.category === 'composite',
       dimensions
     );
     
@@ -647,27 +646,15 @@ export class ShapeFactory {
     testRadius: number,
     existingShapes: Shape[],
     layerBounds: { x: number; y: number; width: number; height: number },
-    isComposite: boolean = false,
     dimensions?: ShapeDimensions
   ): Vector2 | null {
     // Implementation remains the same as before
     const minSeparation = 30;
-    // Add extra margin for composite shapes (like capsules) that extend beyond their center
-    const baseMargin = isComposite ? 60 : 20;
 
     // Calculate half-dimensions for proper clamping
     // For non-circular shapes, use actual dimensions; otherwise fall back to testRadius
     const halfWidth = dimensions?.width ? dimensions.width / 2 : testRadius;
     const halfHeight = dimensions?.height ? dimensions.height / 2 : testRadius;
-
-    // Use the larger of testRadius or actual half-dimensions for margin
-    const marginX = Math.max(baseMargin, halfWidth + 10);
-    const marginY = Math.max(baseMargin, halfHeight + 10);
-
-    const playAreaX = layerBounds.x + marginX;
-    const playAreaY = layerBounds.y + marginY;
-    const playAreaWidth = layerBounds.width - (marginX * 2);
-    const playAreaHeight = layerBounds.height - (marginY * 2);
 
     const clampPosition = (pos: Vector2): Vector2 => {
       // Use actual half-dimensions for clamping to ensure shape stays within bounds

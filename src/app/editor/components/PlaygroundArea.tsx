@@ -12,7 +12,7 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
   editorManager, 
   canvasRef 
 }) => {
-  const handleCanvasClick = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleCanvasClick = useCallback((event: MouseEvent) => {
     if (!editorManager || !canvasRef.current) return;
 
     const canvas = canvasRef.current;
@@ -25,7 +25,7 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
     editorManager.handleCanvasClick(x, y);
   }, [editorManager, canvasRef]);
 
-  const handleCanvasMouseMove = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleCanvasMouseMove = useCallback((event: MouseEvent) => {
     if (!editorManager || !canvasRef.current) return;
 
     const canvas = canvasRef.current;
@@ -38,7 +38,7 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
     editorManager.handleCanvasMouseMove(x, y);
   }, [editorManager, canvasRef]);
 
-  const handleCanvasMouseUp = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleCanvasMouseUp = useCallback((event: MouseEvent) => {
     if (!editorManager || !canvasRef.current) return;
 
     const canvas = canvasRef.current;
@@ -57,7 +57,7 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
     editorManager.handleCanvasKeyDown(event.key);
   }, [editorManager]);
 
-  const handleCanvasWheel = useCallback((event: React.WheelEvent<HTMLCanvasElement>) => {
+  const handleCanvasWheel = useCallback((event: WheelEvent) => {
     if (!editorManager) return;
     
     // Prevent default scroll behavior
@@ -72,35 +72,29 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
     if (!canvasRef.current) return;
 
     const canvas = canvasRef.current;
-    
-    // Add event listeners
-    const clickHandler = (e: Event) => handleCanvasClick(e as unknown as React.MouseEvent<HTMLCanvasElement>);
-    const mouseMoveHandler = (e: Event) => handleCanvasMouseMove(e as unknown as React.MouseEvent<HTMLCanvasElement>);
-    const mouseUpHandler = (e: Event) => handleCanvasMouseUp(e as unknown as React.MouseEvent<HTMLCanvasElement>);
-    const wheelHandler = (e: WheelEvent) => {
-      e.preventDefault(); // Prevent page scroll
-      handleCanvasWheel(e as unknown as React.WheelEvent<HTMLCanvasElement>);
-    };
-    
-    canvas.addEventListener('click', clickHandler);
-    canvas.addEventListener('mousemove', mouseMoveHandler);
-    canvas.addEventListener('mouseup', mouseUpHandler);
-    canvas.addEventListener('wheel', wheelHandler, { passive: false }); // passive: false allows preventDefault
-    
+
+    // Native DOM listeners. The handlers are typed as native events (the canvas
+    // is managed via a ref rather than React props), so no SyntheticEvent
+    // coercion is needed and currentTarget/clientX/clientY/deltaY are real.
+    canvas.addEventListener('click', handleCanvasClick);
+    canvas.addEventListener('mousemove', handleCanvasMouseMove);
+    canvas.addEventListener('mouseup', handleCanvasMouseUp);
+    canvas.addEventListener('wheel', handleCanvasWheel, { passive: false }); // passive: false allows preventDefault
+
     // Add keyboard listener to window (canvas can't capture key events)
     window.addEventListener('keydown', handleKeyDown);
-    
+
     // Set cursor style based on current tool
     if (editorManager) {
       const activeTool = editorManager.getDrawingToolManager().getActiveTool();
       canvas.style.cursor = activeTool?.getConfig().cursor || 'default';
     }
-    
+
     return () => {
-      canvas.removeEventListener('click', clickHandler);
-      canvas.removeEventListener('mousemove', mouseMoveHandler);
-      canvas.removeEventListener('mouseup', mouseUpHandler);
-      canvas.removeEventListener('wheel', wheelHandler);
+      canvas.removeEventListener('click', handleCanvasClick);
+      canvas.removeEventListener('mousemove', handleCanvasMouseMove);
+      canvas.removeEventListener('mouseup', handleCanvasMouseUp);
+      canvas.removeEventListener('wheel', handleCanvasWheel);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [handleCanvasClick, handleCanvasMouseMove, handleCanvasMouseUp, handleKeyDown, handleCanvasWheel, canvasRef, editorManager]);

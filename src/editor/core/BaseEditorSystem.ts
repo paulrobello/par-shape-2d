@@ -61,10 +61,10 @@ export abstract class BaseEditorSystem {
   }
 
   /**
-   * Emit an event
+   * Emit an event, stamped with this system's name as its source.
    */
-  protected emit<T extends EditorEvent>(event: T): Promise<void> {
-    return this.eventBus.emit(event, this.systemName);
+  protected emit<T extends EditorEvent>(event: T): void {
+    this.eventBus.emitWithSource(event, this.systemName);
   }
 
   /**

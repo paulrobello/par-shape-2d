@@ -201,7 +201,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         eventFlowValidator.testEventEmission();
 
         await coordinator.initialize(canvas);
-        coordinator.updateCanvasSize(width, height);
+        coordinator.updateCanvasSize();
         setIsInitialized(true);
         if (DEBUG_CONFIG.logSystemLifecycle) {
           console.log('Event-driven systems initialized successfully');
@@ -394,7 +394,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           }
         }
         
-        coordinatorRef.current.updateCanvasSize(width, height);
+        coordinatorRef.current.updateCanvasSize();
       }
     };
 
