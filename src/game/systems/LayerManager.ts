@@ -265,7 +265,7 @@ export class LayerManager extends BaseSystem {
    * @param isRestored When true the layer is treated as fully restored (always visible, never fades).
    * @returns The new layer, or a placeholder `'error'` layer if the system is inactive.
    */
-  public createLayer(fadeIn: boolean = false, isRestored: boolean = false): Layer {
+  private createLayer(fadeIn: boolean = false, isRestored: boolean = false): Layer {
     if (this.getIsDestroyed()) return new Layer({ id: 'error', index: 0, depthIndex: 0, physicsLayerGroup: 0, colorIndex: 0 });
     const id = `layer-${++this.state.layerCounter}`;
     const index = this.state.layers.length;
@@ -342,7 +342,7 @@ export class LayerManager extends BaseSystem {
    * disposed. Records the expected shape count for screw-readiness tracking
    * and marks the layer as generated. No-op if the layer is already generated.
    */
-  public generateShapesForLayer(layer: Layer): void {
+  private generateShapesForLayer(layer: Layer): void {
     if (this.getIsDestroyed()) return;
     if (layer.isGenerated) return;
 
@@ -454,44 +454,62 @@ export class LayerManager extends BaseSystem {
   }
 
   /**
+   * Emit `physics:body:removed` for a shape's body and each composite part.
+   * Shared primitive used by {@link emitShapeRemovalEvents} (teardown) and
+   * {@link disableLayerPhysics} (hidden-layer physics disable).
+   */
+  private emitPhysicsBodyRemoved(shape: Shape): void {
+    this.emit({
+      type: 'physics:body:removed',
+      timestamp: Date.now(),
+      bodyId: shape.body.id.toString(),
+      shape
+    });
+
+    // For composite shapes, also remove parts
+    if (shape.isComposite && shape.parts) {
+      shape.parts.forEach(part => {
+        this.emit({
+          type: 'physics:body:removed',
+          timestamp: Date.now(),
+          bodyId: part.id.toString(),
+          shape
+        });
+      });
+    }
+  }
+
+  /**
+   * Emit the teardown event sequence for a shape leaving the world:
+   * `physics:body:removed` for its body (and each composite part), then
+   * `shape:destroyed`. Shared by {@link removeShape} and
+   * {@link onLayerCleared}. NOTE: {@link clearAllLayers} intentionally
+   * emits only the parent-body removal (no per-part events) on its
+   * bulk-teardown path — see the NOTE there.
+   */
+  private emitShapeRemovalEvents(shape: Shape, layer: Layer): void {
+    this.emitPhysicsBodyRemoved(shape);
+    this.emit({
+      type: 'shape:destroyed',
+      timestamp: Date.now(),
+      shape,
+      layer
+    });
+  }
+
+  /**
    * Remove a shape (by id) from whichever layer owns it. Emits
    * `physics:body:removed` (and per-part events for composite shapes) plus a
    * `shape:destroyed` event before detaching it from the layer.
    * @returns true if the shape was found and removed.
    */
-  public removeShape(shapeId: string): boolean {
+  private removeShape(shapeId: string): boolean {
     if (this.getIsDestroyed()) return false;
     for (const layer of this.state.layers) {
       const shape = layer.getShape(shapeId);
       if (shape) {
-        // Emit physics body removed event
-        this.emit({
-          type: 'physics:body:removed',
-          timestamp: Date.now(),
-          bodyId: shape.body.id.toString(),
-          shape
-        });
-        
-        // For composite shapes, also remove parts
-        if (shape.isComposite && shape.parts) {
-          shape.parts.forEach(part => {
-            this.emit({
-              type: 'physics:body:removed',
-              timestamp: Date.now(),
-              bodyId: part.id.toString(),
-              shape
-            });
-          });
-        }
-        
-        // Emit shape destroyed event
-        this.emit({
-          type: 'shape:destroyed',
-          timestamp: Date.now(),
-          shape,
-          layer
-        });
-        
+        this.emitShapeRemovalEvents(shape, layer);
+
         // Remove from layer
         layer.removeShape(shapeId);
 
@@ -513,32 +531,7 @@ export class LayerManager extends BaseSystem {
     if (index !== -1) {
       // Remove all shapes and emit events
       layer.getAllShapes().forEach(shape => {
-        this.emit({
-          type: 'physics:body:removed',
-          timestamp: Date.now(),
-          bodyId: shape.body.id.toString(),
-          shape
-        });
-        
-        // For composite shapes, also remove parts
-        if (shape.isComposite && shape.parts) {
-          shape.parts.forEach(part => {
-            this.emit({
-              type: 'physics:body:removed',
-              timestamp: Date.now(),
-              bodyId: part.id.toString(),
-              shape
-            });
-          });
-        }
-        
-        // Emit shape destroyed event
-        this.emit({
-          type: 'shape:destroyed',
-          timestamp: Date.now(),
-          shape,
-          layer
-        });
+        this.emitShapeRemovalEvents(shape, layer);
       });
       
       // Dispose layer
@@ -700,7 +693,7 @@ export class LayerManager extends BaseSystem {
    * physics on layers beyond `maxVisible` so they can be revealed later by
    * {@link showNextHiddenLayer}. Also resets generation/readiness counters.
    */
-  public initializeLevel(levelNumber: number): void {
+  private initializeLevel(levelNumber: number): void {
     if (this.getIsDestroyed()) return;
     beginLevelRng(levelNumber);
     try {
@@ -815,11 +808,15 @@ export class LayerManager extends BaseSystem {
    * for each shape, disposes all layers, and resets every generation, color,
    * physics-group, and screw-readiness counter back to its initial state.
    */
-  public clearAllLayers(): void {
+  private clearAllLayers(): void {
     if (this.getIsDestroyed()) return;
     DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🗑️ Clearing all layers - currently have ${this.state.layers.length} layers`);
     
-    // Emit physics body removed events for all shapes
+    // Emit removal events for all shapes. NOTE: this bulk-teardown path emits
+    // only the parent-body physics:body:removed (no per-part composite events),
+    // unlike removeShape / onLayerCleared (which use emitShapeRemovalEvents).
+    // Preserved as-is here so teardown behavior is byte-identical to before the
+    // dedup; revisit only if part-body leakage surfaces on level transition.
     this.state.layers.forEach(layer => {
       layer.getAllShapes().forEach(shape => {
         this.emit({
@@ -859,7 +856,7 @@ export class LayerManager extends BaseSystem {
    * and emits `layer:visibility:changed` (per changed layer) plus a final
    * `layers:updated` event.
    */
-  public updateLayerVisibility(): void {
+  private updateLayerVisibility(): void {
     const maxVisible = GAME_CONFIG.layer.maxVisible;
     const visibilityChanged: { layer: Layer; visible: boolean }[] = [];
 
@@ -959,25 +956,7 @@ export class LayerManager extends BaseSystem {
    */
   private disableLayerPhysics(layer: Layer): void {
     layer.getAllShapes().forEach(shape => {
-      // Emit physics body removed event
-      this.emit({
-        type: 'physics:body:removed',
-        timestamp: Date.now(),
-        bodyId: shape.body.id.toString(),
-        shape
-      });
-      
-      // For composite shapes, also remove parts from physics
-      if (shape.isComposite && shape.parts) {
-        shape.parts.forEach(part => {
-          this.emit({
-            type: 'physics:body:removed',
-            timestamp: Date.now(),
-            bodyId: part.id.toString(),
-            shape
-          });
-        });
-      }
+      this.emitPhysicsBodyRemoved(shape);
     });
   }
 }
