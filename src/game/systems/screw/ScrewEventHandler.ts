@@ -166,23 +166,12 @@ export class ScrewEventHandler implements IScrewEventHandler {
 
   public handlePhysicsBodyAdded(event: PhysicsBodyAddedEvent): void {
     // Debug logging to trace event filtering
-    if (DEBUG_CONFIG.logScrewDebug) {
-      DebugLogger.logPhysics(`ScrewEventHandler.handlePhysicsBodyAdded:`, {
-        hasShape: !!event.shape,
-        eventSource: event.source,
-        thisSource: this.source,
-        sourceNotEqual: event.source !== this.source,
-        sourceNotStartsWith: !event.source?.startsWith(this.source + '-'),
-        willProcess: !!(event.shape && event.source !== this.source && !event.source?.startsWith(this.source + '-')),
-        shapeId: event.shape?.id,
-        shapeScrewCount: event.shape?.screws?.length || 0
-      });
-    }
+    this.logPhysicsBodyAddedTrace(event);
 
     // Ignore events from our own source to prevent loops
-    if (event.shape && event.source !== this.source && !event.source?.startsWith(this.source + '-')) {
-      const shape = event.shape;
-      
+    if (this.shouldProcessBody(event)) {
+      const shape = event.shape!;
+
       if (shape.screws && shape.screws.length > 0) {
         // Shape already has screws from saved state, don't generate new ones
         if (DEBUG_CONFIG.logScrewDebug) {
@@ -190,7 +179,7 @@ export class ScrewEventHandler implements IScrewEventHandler {
         }
         return;
       }
-      
+
       if (shape.isComposite && shape.body) {
         // For composite bodies, ensure position is synced before generating screws
         shape.updateFromBody();
@@ -198,16 +187,37 @@ export class ScrewEventHandler implements IScrewEventHandler {
           DebugLogger.logPhysics(`Composite body added - syncing position before screw generation`);
         }
       }
-      
+
       if (DEBUG_CONFIG.logScrewDebug) {
         DebugLogger.logPhysics(`Calling onPhysicsBodyAdded callback for shape ${shape.id}`);
       }
-      
+
       this.callbacks.onPhysicsBodyAdded?.(shape);
     } else {
       if (DEBUG_CONFIG.logScrewDebug) {
         DebugLogger.logPhysics(`Event filtered out - not calling onPhysicsBodyAdded callback`);
       }
+    }
+  }
+
+  /** True for physics-body events from a source other than this handler (loop prevention). */
+  private shouldProcessBody(event: PhysicsBodyAddedEvent): boolean {
+    return !!(event.shape && event.source !== this.source && !event.source?.startsWith(this.source + '-'));
+  }
+
+  /** Trace logging for handlePhysicsBodyAdded event filtering (gated by logScrewDebug). */
+  private logPhysicsBodyAddedTrace(event: PhysicsBodyAddedEvent): void {
+    if (DEBUG_CONFIG.logScrewDebug) {
+      DebugLogger.logPhysics(`ScrewEventHandler.handlePhysicsBodyAdded:`, {
+        hasShape: !!event.shape,
+        eventSource: event.source,
+        thisSource: this.source,
+        sourceNotEqual: event.source !== this.source,
+        sourceNotStartsWith: !event.source?.startsWith(this.source + '-'),
+        willProcess: this.shouldProcessBody(event),
+        shapeId: event.shape?.id,
+        shapeScrewCount: event.shape?.screws?.length || 0
+      });
     }
   }
 
