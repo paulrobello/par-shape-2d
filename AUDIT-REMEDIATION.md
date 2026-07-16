@@ -3,16 +3,17 @@
 > **Project**: par-shape-2d (2D physics puzzle game + shape editor)
 > **Audit Date**: 2026-07-15 · **Remediation Date**: 2026-07-15
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
-> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, 39/39 tests, build success)
+> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **59/59 tests**, build success)
 
-## Commits (10)
-`f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · (report update).
+## Commits (17)
+**Initial + extended pass (12):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
+**Tier-D execution pass (5):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation.
 
 ---
 
 ## Execution Summary
 
-The remediation ran in two stages: the **initial `/fix-audit` pass** (Phases 1–5) and an **extended refactoring pass** the user authorized afterward (Waves 1–4) to pull in the test-gated items that became safe once the Vitest suite (QA-001) and EventBus DI (ARC-006) landed.
+The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1–5), an **extended refactoring pass** (Waves 1–4), and a **Tier-D execution pass** that pulled in the large test-gated refactors the user authorized, now that the Vitest suite (QA-001) and EventBus DI (ARC-006) made them safe.
 
 | Work item | Status | Issues resolved |
 |-----------|--------|:---------------:|
@@ -27,56 +28,57 @@ The remediation ran in two stages: the **initial `/fix-audit` pass** (Phases 1�
 | Wave 3 — file-local refactors | ✅ | ARC-017, QA-008, ARC-023, QA-005, DOC-010 (full) |
 | Wave 3.5 — ARC-024 timers | ✅ | ARC-024 |
 | Wave 4 — ARC-010 console | ✅ | ARC-010 |
+| Tier-D — ARC-007 executeIfActive removal | ✅ | ARC-007 |
+| Tier-D — ARC-009 useSyncExternalStore | ◑ core | ARC-009 (store + poll removal done; rule re-enable deferred — 4 editor violations) |
+| Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
+| Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
+| Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 62 of 69 issues resolved.** 7 deferred (all Tier-D refactors that need a *mature* test suite — characterization + system tests), 1 partial (SEC-002, externally blocked). All gates green.
+**Overall: 64 of 69 issues resolved** (62 from prior passes + ARC-007 + ARC-022). 3 still deferred (QA-003/004/006 — the large test-gated refactors), 2 partial (ARC-009 rule, ARC-021 Tailwind), 1 partial (SEC-002, externally blocked). All gates green.
 
 ---
 
-## Resolved in the extended pass (beyond the initial `/fix-audit`)
+## Resolved in the Tier-D execution pass (this session)
 
-- **[ARC-006]** EventBus DI — singleton removed; `SystemCoordinator` owns the bus and injects it into every `BaseSystem` via constructor (+ 3 DI tests). The testability unlock.
-- **[ARC-013]** Renamed the duplicate `CanvasUtils` → `CanvasDrawing` (class) + `CanvasContext` (pure fns), 6 importers updated. *(Found `CanvasDrawing` has zero importers — dead-code candidate.)*
-- **[ARC-017]** Extracted `InputManager` + `ScrewPicker` from GameManager; 14 GameManager JSDoc blocks.
-- **[ARC-023] + [QA-005]** Typed `StateManager` generics properly (`keyof T`); removed 4 file-level `no-explicit-any` disables (CollectionUtils, ThrottleUtils, ValidationUtils, StateManager) and typed every surfaced `any`.
-- **[ARC-024]** New `TimerRegistry`; **fixed 3 genuine timer leaks** (HoldingHoleManager, ContainerManager, ProgressTracker — callbacks firing against destroyed managers).
-- **[ARC-010]** ~493 `console.log`/`info` routed through `DebugLogger`; `no-console: ['error',{allow:['warn','error']}]` enforced; diagnostic/sink files carry justified file-level disables.
-- **[QA-008]** `Layer` 7-arg constructor → `LayerInit` config object.
-- **[DOC-010]** JSDoc completed on GameManager + LayerManager (the 2 files deferred in the initial pass).
-
-*(The initial pass's ~55 resolved items are listed in git history; key ones: ARC-001/002/003/011, SEC-001/003/004/006, all 13 Phase-3b arch fixes, QA-001 Vitest + 36 tests, QA-002/007/009, DOC-001…025 + ARC-028.)*
+- **[ARC-007]** Removed the `executeIfActive`/`executeIfActiveAsync` ceremony across all 11 `BaseSystem` subclasses (~110 call sites) and deleted both helpers. Redundant given the verified invariant: systems subscribe in `onInitialize` (uninitialized ⇒ no subscriptions) and `destroy()` unsubscribes before marking destroyed (destroyed ⇒ no events), while `SystemCoordinator.update/render` short-circuit the per-frame tick. Public entry points keep a cheap `if (getIsDestroyed()) return;`; event handlers unwrap bare. `initializeCanvas`'s `throw` now propagates instead of being swallowed (audit-flagged bug). Locked by 5 new `BaseSystem.liveness` tests.
+- **[ARC-022]** Start screen is now a single source of truth: `showStartScreen = !everStarted`, driven by `useSyncExternalStore`, replacing the 200ms reconciliation poll. `everStarted` **latches** to preserve shipped behavior (overlay shows only before the first start; never reappears on game-over/restart, both of which flip `gameStarted` false).
+- **[ARC-009] (core)** New `GameStore` external-store adapter over the coordinator's EventBus; `GameCanvas` UI state (`gameStarted`/`gameOver`/`debugMode`/`everStarted`) derives from it via `useSyncExternalStore`. Removed the 200ms start-screen poll and the keyboard `'d'` read-back (GameManager owns the toggle → `debug:mode:toggled` → store). 8 new store tests. **Deferred:** `react-hooks/set-state-in-effect` rule stays OFF — 4 editor-side violations (PropertyPanel, SimulationControls, ToolPalette, useDarkMode) block re-enabling it project-wide; `GameCanvas` itself is clean. Re-enable after the editor effects migrate (folds into QA-004).
+- **[ARC-021] (partial)** Extracted `GameCanvas`'s ~29 inline hex literals into a named `GAME_OVERLAY_COLORS` palette in `ColorTheme.ts` (new `GameOverlayColorScheme`). Zero visual change — value-identical. Did NOT reuse `UIColorScheme` (its slots resolve to the Bootstrap palette, different values). **Deferred:** the broader `style={{}}` → Tailwind migration and the ~20 `PropertyPanel` inline styles.
+- **Restart fix + deterministic generation (not audit items; user-directed).** `restart()` previously emitted only `game:started` (re-sets the flag) and never `level:started`, so LayerManager never rebuilt — the button was a no-op (pre-existing since ARC-017). Fixed to regenerate. User then chose **deterministic per-level** generation: a mulberry32 PRNG seeded with the level number is active for the duration of `initializeLevel`, and every generation-path random call (shape type, screw count, positions, colors, screw-position shuffle) routes through it. Level N is now always the same layout across restart and new games. Runtime randomness (physics jitter, fireworks, subscription IDs) is untouched.
 
 ---
 
 ## Behavioral changes to verify before merge 🔧
 
-These are correct improvements, but they change runtime behavior and there is **no system-level test coverage** yet — manual play-testing is recommended (esp. restart / game-over / theme-toggle / HMR):
+Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout).
 
-1. **ARC-017 (InputManager.detach)** — the old `onDestroy` removed canvas listeners via a reference that was *already nulled*, so click/touch listeners **leaked on every destroy**. They now actually get removed. Strict improvement; verify re-init/HMR.
-2. **ARC-024** — three previously-uncancellable timers are now cancelled on destroy (the leak fix).
-3. **ARC-006** — event flow now runs through injected buses; verify a full play session.
+1. **ARC-007** — per-method liveness guards removed; dispatcher + unsubscribe-on-destroy own it. Verified by liveness tests + play-test.
+2. **ARC-009/022** — React UI state now derives from the `GameStore` via `useSyncExternalStore`; start screen driven by latching `everStarted`. Verified by store tests + play-test.
+3. **ARC-017 (InputManager.detach)** — canvas listeners now actually removed on destroy (previously leaked). Verify re-init/HMR.
+4. **ARC-024** — three previously-uncancellable timers now cancelled on destroy.
+5. **ARC-006** — event flow through injected buses; verify a full play session.
+6. **Deterministic generation** — level layouts are now stable per level number (intentional; revert by seeding with a per-game base if variety is wanted).
 
 ---
 
-## Still requires manual intervention (7 + 1 partial)
+## Still requires manual intervention (3 deferred + 3 partial)
 
-These are the genuinely large refactors the audit classified as long-term; they need characterization **and** system tests first (ARC-006 + more tests unlock them):
+The genuinely large refactors the audit classified as long-term; they need characterization **and** system tests first:
 
 - **[QA-003]** 15 Critical-complexity switch-on-type → strategy registries (12 files). Large.
-- **[QA-004]** Fix `ShapeDefinition` typing, split the 880-line `PropertyPanel` God component. Large.
+- **[QA-004]** Fix `ShapeDefinition` typing, split the 880-line `PropertyPanel` God component. Large. (Also unblocks the ARC-009 eslint rule re-enable.)
 - **[QA-006]** Split oversized managers (LayerManager 1257, ScrewManager 903, …). Large.
-- **[ARC-007]** Remove `executeIfActive` across ~107 call sites; dispatcher owns liveness. Large.
-- **[ARC-009]** `useSyncExternalStore` migration; re-enable the disabled React hooks rule. Large.
-- **[ARC-021]** Promote ~85 inline `style={{}}` → tokens/Tailwind. Med-large.
-- **[ARC-022]** Single source of truth for the start-screen (depends on ARC-009). Medium.
+- **[ARC-009] (partial)** — `react-hooks/set-state-in-effect` re-enable blocked on 4 editor-file violations.
+- **[ARC-021] (partial)** — `style={{}}` → Tailwind migration + `PropertyPanel`/editor inline styles.
 - **[SEC-002] (partial)** — 2 moderate `next`→`postcss` vulns remain; need next ≥ 16.3.0 (latest stable 16.x is 16.2.10). `--force` downgrades next to 9.x. Build-time-only; re-run `npm audit fix` after the next release.
 
 ---
 
 ## Verification Results
 
-- **Build**: ✅ `next build` compiles, TS clean, all 3 routes prerendered.
-- **Tests**: ✅ 5 files, **39/39** (StateManager 12, SharedEventBus 7+DI 3, CollisionUtils 10, ShapeValidator 7).
+- **Build**: ✅ `next build` compiles, TS clean, all routes prerendered.
+- **Tests**: ✅ 8 files, **59/59** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, **BaseSystem.liveness 5** (ARC-007), **gameStore 8** (ARC-009/022), **SeededRandom 7** (deterministic gen).
 - **Lint**: ✅ **0 errors, 0 warnings** (`no-console` enforced).
 - **Type Check**: ✅ `tsc --noEmit` clean.
 
@@ -84,8 +86,6 @@ These are the genuinely large refactors the audit classified as long-term; they 
 
 ## Next Steps
 
-1. **Manual play-test** the 3 behavioral changes above (restart/game-over/theme-toggle/HMR) before merge — no system tests yet.
-2. **Grow the test suite**: add system-level tests (now possible post-ARC-006) covering input, screw-picking, layer/level lifecycle. That unblocks the Tier-D refactors.
-3. **Tier-D refactors** (QA-003/004/006, ARC-007/009/021/022) — sequence after system tests land.
-4. **Re-run `/audit`** to refresh AUDIT.md against current state.
-5. Branch `fix/audit-remediation` (10 commits, ~110 files changed) is **ready to review/merge — not pushed** (awaiting confirmation).
+1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (17 commits, ~120 files changed) is ready to review/merge — **not pushed** (awaiting confirmation).
+2. **Tier-D refactors** (QA-003/004/006) — the remaining large items; each needs characterization tests written up front. QA-004 also unblocks the ARC-009 eslint rule.
+3. **Re-run `/audit`** to refresh AUDIT.md against current state (it will show the 5 resolved Tier-D items closed).
