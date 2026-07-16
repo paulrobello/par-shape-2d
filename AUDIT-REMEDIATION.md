@@ -3,13 +3,14 @@
 > **Project**: par-shape-2d (2D physics puzzle game + shape editor)
 > **Audit Date**: 2026-07-15 · **Remediation Date**: 2026-07-15
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
-> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **114/114 tests**, build success)
+> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **167/167 tests**, build success)
 
-## Commits (26)
+## Commits (30 refactor + this doc)
 **Initial + extended pass (11):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
 **Tier-D execution pass (8):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation · `485cbb5` report update · `fccf47c` QA-006 (LayerScrewReadinessTracker extraction) · `20b25a0` QA-003 (ButtonStyles strategy registry).
 **QA-003 hotspot pass (3):** `4c7c68a` generateDimensions (cc 36→≤20, category registry) · `65b1b01` getPerimeterPoints (cc 30→≤20, pure fns) · `b711f19` isCircleIntersectingShape (cc 29→16, debug-gate hoist + Set).
-**Report updates (4):** `a940658` · `9e84845` · `7fb2984` · this commit (inter-pass status snapshots).
+**QA-003 hotspot pass 2 (4):** `65aa430` createShape (cc 28→≤20, body-builder registry) · `19298dd` validateStrategySpecificFields (cc 23→≤20, strategy validator registry) · `44ffac5` validateProperty (cc 24→≤20, rule-validator pipeline) · `5e0b9af` validateShapeDefinition (cc 22→≤20, section-merge helper).
+**Report updates (5):** `a940658` · `9e84845` · `7fb2984` · `8dfa78e` · this commit (inter-pass status snapshots).
 
 ---
 
@@ -35,11 +36,11 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 | Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
 | Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
 | Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; other managers/responsibilities remain) |
-| Tier-D — QA-003 strategy registries | ◑ partial | QA-003 (4 of 15 hotspots done — ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape; all ≤ cc 20; 11 remain) |
+| Tier-D — QA-003 strategy registries | ◑ partial | QA-003 (8 of 15 hotspots done — ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape, createShape, validateStrategySpecificFields, validateProperty, validateShapeDefinition; all ≤ cc 20; 7 remain) |
 | Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 64 of 69 issues fully resolved**. In progress/partial: QA-006 (1 collaborator extracted), QA-003 (4 of 15 hotspots done, all ≤ cc 20), ARC-009 (core done, rule deferred), ARC-021 (palette done, Tailwind remains). Still fully deferred: QA-004 (`PropertyPanel` split). SEC-002 partial (externally blocked). All gates green; 114 tests.
+**Overall: 64 of 69 issues fully resolved**. In progress/partial: QA-006 (1 collaborator extracted), QA-003 (8 of 15 hotspots done, all ≤ cc 20), ARC-009 (core done, rule deferred), ARC-021 (palette done, Tailwind remains). Still fully deferred: QA-004 (`PropertyPanel` split). SEC-002 partial (externally blocked). All gates green; 167 tests.
 
 ---
 
@@ -65,6 +66,17 @@ Closed the three highest-complexity QA-003 hotspots (the top 3 by cc), each beha
 
 ---
 
+## Resolved in the QA-003 hotspot pass 2
+
+Closed four more complexity hotspots, each behavior-preserving and pinned by a fresh characterization suite. All four are pure-logic extractions (no rendering/physics), so they need no play-test — the build + tests cover them.
+
+- **[ShapeEditorManager.createShape] (cc 28 → ≤20)** Extracted the 5-branch `physics.type` body-building dispatch into pure per-type functions in new `src/editor/utils/EditorShapeBodyBuilder.ts` (circle / polygon / fromVertices path / composite capsule / rectangle); `createShape` now calls `buildEditorShapeBody`. Logic ported verbatim (same `Bodies`/`Body`/`Vertices` calls, defaults, `shapeType` strings, the `@ts-expect-error` fromPath directive, and the poly-decomp init). 13 characterization tests pin each branch + dispatch fallbacks.
+- **[ShapeValidator.validateStrategySpecificFields] (cc 23 → ≤20)** Moved the `switch(strategy)` into a strategy-keyed registry of pure validators in new `src/shared/validation/StrategyFieldValidators.ts` (corners / perimeter / grid / capsule / custom); `ShapeValidator` imports and dispatches through it. Verbatim port (same TypeUtils checks, error strings, index reporting, unknown-strategy no-op). 19 tests.
+- **[PropertyManager.validateProperty] (cc 24 → ≤20)** Extracted the six sequential checks (required / type / number-range / enum / pattern / custom) into pure functions in new `src/editor/utils/PropertyRuleValidators.ts`, chained with `??` to preserve first-failure semantics; `PropertyValidationRule` moved with them. Verbatim (identical checks, order, error strings). 21 tests.
+- **[ShapeValidator.validateShapeDefinition] (cc 22 → ≤20)** Collapsed the six repeated validate-section blocks (dimensions / physics / rendering / screwPlacement / visual / behavior) into one private `mergeValidatedSection` helper (push errors when invalid, apply defaults otherwise; sections without `isValid` only ever apply defaults). Behavior-preserving; pinned by the existing ShapeValidator characterization suite (default application + error collection), all green.
+
+---
+
 ## Behavioral changes to verify before merge 🔧
 
 Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow.
@@ -78,6 +90,7 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 7. **QA-003 — generateDimensions** — shape sizing now routes through the `DimensionGenerator` category registry (injected RNG). Behavior-preserving, pinned by 16 characterization tests. Verify: shapes spawn at expected sizes across rectangle/circle/polygon/capsule.
 8. **QA-003 — getPerimeterPoints** — screw-perimeter math moved to pure functions in `PerimeterPoints.ts`; two private helpers left `Shape`. Behavior-preserving, 12 tests. Verify: screws place on shape edges as before (watch capsules + path shapes: arrow/chevron/star/horseshoe).
 9. **QA-003 — isCircleIntersectingShape** — collision dispatcher refactored (debug-gate hoist + concave-type `Set`); **no result-path change**. Verify: screw blocking / overlap detection unchanged.
+10. **QA-003 hotspot pass 2** (createShape, validateStrategySpecificFields, validateProperty, validateShapeDefinition) — all four are **pure-logic** extractions (verbatim port into pure functions / a DRY helper), pinned by 53 new characterization tests plus the existing suite. No rendering/physics/event behavior changed; verified by the gate (167/167), no play-test required. The one thing worth an eyeball at merge: the editor shape preview still renders circle/polygon/path/capsule/rectangle bodies at the right size — but the `Bodies`/`Body`/`Vertices` construction calls in `createShape` are byte-identical to before (moved, not changed).
 
 ---
 
@@ -85,7 +98,7 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 
 The genuinely large refactors the audit classified as long-term; they need characterization **and** system tests first:
 
-- **[QA-003] (4/15 done)** ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape all ≤ cc 20. 11 hotspots remain — top: `ShapeEditorManager.createShape` (cc 28), `ScrewEventHandler.handleRemainingScrewCountsRequested` (27), `ScrewManager.handleScrewClicked` (27), `PropertyManager.validateProperty` (24), `ShapeRenderer.getShapePath` (23), `ShapeValidator.validateStrategySpecificFields` (23).
+- **[QA-003] (8/15 done)** ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape, createShape, validateStrategySpecificFields, validateProperty, validateShapeDefinition all ≤ cc 20. 7 hotspots remain — the hard set: `ScrewEventHandler.handleRemainingScrewCountsRequested` (27, imperative counting over game state — extract pure counting fns, characterize the callback output with synthetic `EventHandlerState`; preserve the gated debug logging), `ScrewManager.handleScrewClicked` (27, behavior-sensitive gameplay pipeline — emit/haptic/physics, high regression risk), `ShapeRenderer.getShapePath` (23, **`Path2D` is NOT available in the `node` vitest env** — needs a jsdom/happy-dom file-scoped env or extract only the testable pure helper (`relativeVertices`) + verify geometry via play-test), `ScrewPhysicsService.updateScrewPositions` (22, physics/stateful). `ScrewPhysicsService.removeConstraintOnly` (20) is at/under threshold. ~2 more not in the top-offender list.
 - **[QA-004]** Fix `ShapeDefinition` typing, split the 880-line `PropertyPanel` God component. Large. (Also unblocks the ARC-009 eslint rule re-enable.)
 - **[QA-006] (1 collaborator done)** `LayerScrewReadinessTracker` extracted from LayerManager. Remaining: LayerManager's other responsibilities + ScrewManager (903), ContainerManager (893), GeometryRenderer (894).
 - **[ARC-009] (partial)** — `react-hooks/set-state-in-effect` re-enable blocked on 4 editor-file violations.
@@ -97,7 +110,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 ## Verification Results
 
 - **Build**: ✅ `next build` compiles, TS clean, all routes prerendered.
-- **Tests**: ✅ 12 files, **114/114** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), ButtonStyles 14 (QA-003), **DimensionGenerator 16** (QA-003), **PerimeterPoints 12** (QA-003).
+- **Tests**: ✅ 15 files, **167/167** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), **EditorShapeBodyBuilder 13** (QA-003), **StrategyFieldValidators 19** (QA-003), **PropertyRuleValidators 21** (QA-003).
 - **Lint**: ✅ **0 errors, 0 warnings** (`no-console` enforced).
 - **Type Check**: ✅ `tsc --noEmit` clean.
 
@@ -106,5 +119,5 @@ The genuinely large refactors the audit classified as long-term; they need chara
 ## Next Steps
 
 1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (26 commits, 122 files changed) is ready to review/merge — **not pushed** (awaiting confirmation). This session's 3 QA-003 refactors are behavior-preserving and characterization-test-pinned; add them to the merge-time play-test alongside the prior behavioral changes.
-2. **Resume Tier-D** (fresh session, per user): QA-003 (11 hotspots left — the top-3 cc offenders are now done; next: `ShapeEditorManager.createShape` cc 28, `ScrewEventHandler.handleRemainingScrewCountsRequested` 27, `ScrewManager.handleScrewClicked` 27), QA-006 (remaining manager splits), QA-004 (`PropertyPanel`). Pattern that worked: characterization test up front → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes. QA-004 also unblocks the ARC-009 eslint rule.
+2. **Resume Tier-D** (fresh session, per user): QA-003 (7 hotspots left — the easy switch-on-type set is done; the remainder is the hard set). Next, in rough risk order: `ScrewEventHandler.handleRemainingScrewCountsRequested` (cc 27 — extract the three counting phases into pure functions over a narrow structural input, characterize the `callback(visibleScrewsByColor, screwsByColor, visibleColors)` output with synthetic `EventHandlerState`; preserve the gated debug logging), `ScrewManager.handleScrewClicked` (27 — guard pipeline, behavior-sensitive), `ScrewPhysicsService.updateScrewPositions` (22 — inspect first; physics/stateful), `ShapeRenderer.getShapePath` (23 — clean switch-on-type BUT `Path2D` is unavailable in the `node` vitest env, so either add a jsdom/happy-dom file-scoped env or extract only the testable `relativeVertices` helper + verify geometry via play-test). Then QA-006 (remaining manager splits), QA-004 (`PropertyPanel` — also unblocks the ARC-009 eslint rule). Pattern that worked: characterization test up front → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
