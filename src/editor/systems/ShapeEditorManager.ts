@@ -1,6 +1,5 @@
 import { BaseEditorSystem } from '../core/BaseEditorSystem';
 import { ShapeDefinition } from '@/types/shapes';
-import { Bodies, Body, Vertices, Bounds } from 'matter-js';
 import { Shape } from '@/game/entities/Shape';
 import { Screw } from '@/game/entities/Screw';
 import { ShapeRenderer } from '@/game/rendering/ShapeRenderer';
@@ -24,6 +23,7 @@ import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/Phys
 import {
   ScrewPlacementStrategyFactory
 } from '@/shared/strategies';
+import { buildEditorShapeBody } from '../utils/EditorShapeBodyBuilder';
 
 interface EditorShape {
   shape: Shape;
@@ -259,87 +259,13 @@ export class ShapeEditorManager extends BaseEditorSystem {
       const centerX = this.canvasWidth / 2;
       const centerY = this.canvasHeight / 2;
       
-      // Create appropriate physics body based on shape type
-      let body: Body;
-      let shapeType: string;
-      let shapeDimensions: { width?: number; height?: number; radius?: number; sides?: number; vertices?: Vector2[] } = {};
-      
-      if (definition.physics.type === 'circle') {
-        // Circle shape
-        const radius = dimensions.radius || 50;
-        body = Bodies.circle(centerX, centerY, radius);
-        shapeType = 'circle';
-        shapeDimensions = { radius };
-      } else if (definition.physics.type === 'polygon' && dimensions.radius && dimensions.sides) {
-        // Polygon shape
-        const radius = dimensions.radius;
-        const sides = dimensions.sides;
-        body = Bodies.polygon(centerX, centerY, sides, radius);
-        shapeType = 'polygon';
-        shapeDimensions = { radius, sides };
-      } else if (definition.physics.type === 'fromVertices' && dimensions.path) {
-        // Path shape - use fromVertices to create physics body
-        // @ts-expect-error the @types lib is not up to date
-        const pathVertices = Vertices.fromPath(dimensions.path);
-        
-        // Scale the vertices if scale is specified
-        if (dimensions.scale && dimensions.scale !== 1 && dimensions.scale > 0) {
-          const initialBounds = Bounds.create(pathVertices);
-          const center = {
-            x: (initialBounds.min.x + initialBounds.max.x) / 2,
-            y: (initialBounds.min.y + initialBounds.max.y) / 2
-          };
-          Vertices.scale(pathVertices, dimensions.scale, dimensions.scale, center);
-        }
-        
-        // Center the vertices at origin for relative positioning
-        const bounds = Bounds.create(pathVertices);
-        const centerVertexX = (bounds.min.x + bounds.max.x) / 2;
-        const centerVertexY = (bounds.min.y + bounds.max.y) / 2;
-        Vertices.translate(pathVertices, { x: -centerVertexX, y: -centerVertexY }, 1);
-        
-        // Store original vertices for rendering (in local coordinates)
-        const originalVertices: Vector2[] = pathVertices.map(v => ({
-          x: v.x,
-          y: v.y
-        }));
-        
-        // Ensure poly-decomp is initialized before creating physics body
-        if (!isPolyDecompInitialized()) {
-          initializePolyDecomp();
-        }
-        
-        // Create physics body
-        body = Bodies.fromVertices(centerX, centerY, [pathVertices], {}, true);
-        shapeType = 'star'; // Use 'star' as fallback type for path shapes
-        shapeDimensions = { vertices: originalVertices };
-      } else if (definition.physics.type === 'composite' && definition.id.includes('capsule')) {
-        // Capsule shape - create composite body like ShapeFactory
-        const finalWidth = dimensions.width || 120;
-        const finalHeight = dimensions.height || 40;
-        const radius = finalHeight / 2;
-        const rectWidth = finalWidth - finalHeight;
-        
-        // Create the parts
-        const rectangle = Bodies.rectangle(centerX, centerY, rectWidth, finalHeight);
-        const leftCircle = Bodies.circle(centerX - rectWidth / 2, centerY, radius);
-        const rightCircle = Bodies.circle(centerX + rectWidth / 2, centerY, radius);
-        
-        // Create composite body
-        body = Body.create({ parts: [rectangle, leftCircle, rightCircle] });
-        Body.setPosition(body, { x: centerX, y: centerY });
-        
-        shapeType = 'capsule';
-        shapeDimensions = { width: finalWidth, height: finalHeight };
-      } else {
-        // Rectangle/other shapes
-        const finalWidth = dimensions.width || 100;
-        const finalHeight = dimensions.height || 100;
-        body = Bodies.rectangle(centerX, centerY, finalWidth, finalHeight);
-        shapeType = 'rectangle';
-        shapeDimensions = { width: finalWidth, height: finalHeight };
-      }
-      
+      // Build the physics body + dimension snapshot via the shared editor builder (QA-003).
+      const { body, shapeType, shapeDimensions } = buildEditorShapeBody(
+        definition,
+        dimensions,
+        { x: centerX, y: centerY },
+      );
+
       // Create the shape entity with basic properties
       const shape = new Shape(
         shapeId,
