@@ -194,7 +194,7 @@ Behavior-preserving: same effect config, same center, same event payloads and em
 
 ## Behavioral changes to verify before merge 🔧
 
-Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow.
+Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow. Level-completion burst confirmed working (2026-07-16): completing a level fires the burst + sparkle "COMPLETE" at screen center + level-complete haptic + `container:all_removed`, and the debug burst fires the same visual without the all-removed downstream logic — closes the QA-006 ContainerManager pass merge-time eyeball (item 17 ✅).
 
 1. **ARC-007** — per-method liveness guards removed; dispatcher + unsubscribe-on-destroy own it. Verified by liveness tests + play-test.
 2. **ARC-009/022** — React UI state now derives from the `GameStore` via `useSyncExternalStore`; start screen driven by latching `everStarted`. Verified by store tests + play-test.
