@@ -42,7 +42,7 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 
 ---
 
-## Resolved in the Tier-D execution pass (this session)
+## Resolved in the Tier-D execution pass
 
 - **[ARC-007]** Removed the `executeIfActive`/`executeIfActiveAsync` ceremony across all 11 `BaseSystem` subclasses (~110 call sites) and deleted both helpers. Redundant given the verified invariant: systems subscribe in `onInitialize` (uninitialized ⇒ no subscriptions) and `destroy()` unsubscribes before marking destroyed (destroyed ⇒ no events), while `SystemCoordinator.update/render` short-circuit the per-frame tick. Public entry points keep a cheap `if (getIsDestroyed()) return;`; event handlers unwrap bare. `initializeCanvas`'s `throw` now propagates instead of being swallowed (audit-flagged bug). Locked by 5 new `BaseSystem.liveness` tests.
 - **[ARC-022]** Start screen is now a single source of truth: `showStartScreen = !everStarted`, driven by `useSyncExternalStore`, replacing the 200ms reconciliation poll. `everStarted` **latches** to preserve shipped behavior (overlay shows only before the first start; never reappears on game-over/restart, both of which flip `gameStarted` false).
@@ -50,11 +50,11 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 - **[ARC-021] (partial)** Extracted `GameCanvas`'s ~29 inline hex literals into a named `GAME_OVERLAY_COLORS` palette in `ColorTheme.ts` (new `GameOverlayColorScheme`). Zero visual change — value-identical. Did NOT reuse `UIColorScheme` (its slots resolve to the Bootstrap palette, different values). **Deferred:** the broader `style={{}}` → Tailwind migration and the ~20 `PropertyPanel` inline styles.
 - **Restart fix + deterministic generation (not audit items; user-directed).** `restart()` previously emitted only `game:started` (re-sets the flag) and never `level:started`, so LayerManager never rebuilt — the button was a no-op (pre-existing since ARC-017). Fixed to regenerate. User then chose **deterministic per-level** generation: a mulberry32 PRNG seeded with the level number is active for the duration of `initializeLevel`, and every generation-path random call (shape type, screw count, positions, colors, screw-position shuffle) routes through it. Level N is now always the same layout across restart and new games. Runtime randomness (physics jitter, fireworks, subscription IDs) is untouched.
 - **[QA-006] (partial)** Extracted the screw-readiness tracking responsibility out of `LayerManager` into a new `LayerScrewReadinessTracker` (the audit's suggested collaborator) — owns the 6 bookkeeping fields, independently unit-tested (13 tests). Behavior-preserving (every emission/log/equality verified identical). **Remaining:** LayerManager still mixes layer lifecycle, shape generation, visibility; plus ScrewManager (903), ContainerManager (893), GeometryRenderer (894) splits.
-- **[QA-003] (partial)** `ButtonStyles.getButtonClasses` (cc 34) → ~8 via a `BUTTON_VARIANT_CLASSES` / `BUTTON_SIZE_CLASSES` registry (Tailwind-safe: full literal class strings, since JIT only detects literal classes). 14-case characterization test. **Remaining:** 14 hotspots — top `ShapeFactory.generateDimensions` (cc 36), `CollisionUtils.isCircleIntersectingShape` (35), and finishing the `PerimeterStrategy` migration for `Shape.getPerimeterPoints` (30).
+- **[QA-003] (partial)** `ButtonStyles.getButtonClasses` (cc 34) → ~8 via a `BUTTON_VARIANT_CLASSES` / `BUTTON_SIZE_CLASSES` registry (Tailwind-safe: full literal class strings, since JIT only detects literal classes). 14-case characterization test. (The next three hotspots — `generateDimensions`, `getPerimeterPoints`, `isCircleIntersectingShape` — were closed in the QA-003 hotspot pass below; 11 remain.)
 
 ---
 
-## Resolved in the QA-003 hotspot pass (this session)
+## Resolved in the QA-003 hotspot pass
 
 Closed the three highest-complexity QA-003 hotspots (the top 3 by cc), each behavior-preserving and pinned by characterization tests:
 
@@ -74,6 +74,9 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 4. **ARC-024** — three previously-uncancellable timers now cancelled on destroy.
 5. **ARC-006** — event flow through injected buses; verify a full play session.
 6. **Deterministic generation** — level layouts are now stable per level number (intentional; revert by seeding with a per-game base if variety is wanted).
+7. **QA-003 — generateDimensions** — shape sizing now routes through the `DimensionGenerator` category registry (injected RNG). Behavior-preserving, pinned by 16 characterization tests. Verify: shapes spawn at expected sizes across rectangle/circle/polygon/capsule.
+8. **QA-003 — getPerimeterPoints** — screw-perimeter math moved to pure functions in `PerimeterPoints.ts`; two private helpers left `Shape`. Behavior-preserving, 12 tests. Verify: screws place on shape edges as before (watch capsules + path shapes: arrow/chevron/star/horseshoe).
+9. **QA-003 — isCircleIntersectingShape** — collision dispatcher refactored (debug-gate hoist + concave-type `Set`); **no result-path change**. Verify: screw blocking / overlap detection unchanged.
 
 ---
 
