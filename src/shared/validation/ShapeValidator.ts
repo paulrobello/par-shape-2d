@@ -6,6 +6,7 @@
 import { ShapeDefinition } from '@/types/shapes';
 import { TypeUtils, ValidationResult } from './TypeUtils';
 import { JsonUtils } from './JsonUtils';
+import { validateStrategySpecificFields } from './StrategyFieldValidators';
 
 export interface ShapeValidationOptions {
   requireEnabled?: boolean;
@@ -369,7 +370,7 @@ export class ShapeValidator {
 
     // Strategy-specific validation
     if (TypeUtils.isString(screw.strategy)) {
-      const strategyErrors = this.validateStrategySpecificFields(screw.strategy, screw);
+      const strategyErrors = validateStrategySpecificFields(screw.strategy, screw);
       errors.push(...strategyErrors);
     }
 
@@ -379,71 +380,6 @@ export class ShapeValidator {
       validatedData: screw,
       appliedDefaults: appliedDefaults.length > 0 ? appliedDefaults : undefined,
     };
-  }
-
-  /**
-   * Validate strategy-specific fields
-   */
-  private static validateStrategySpecificFields(
-    strategy: string,
-    screw: Record<string, unknown>
-  ): string[] {
-    const errors: string[] = [];
-
-    switch (strategy) {
-      case 'corners':
-        if (screw.cornerMargin !== undefined && !TypeUtils.isNonNegativeNumber(screw.cornerMargin)) {
-          errors.push('screwPlacement.cornerMargin must be a non-negative number');
-        }
-        break;
-
-      case 'perimeter':
-        if (screw.perimeterPoints !== undefined && !TypeUtils.isPositiveNumber(screw.perimeterPoints)) {
-          errors.push('screwPlacement.perimeterPoints must be a positive number');
-        }
-        if (screw.perimeterMargin !== undefined && !TypeUtils.isNonNegativeNumber(screw.perimeterMargin)) {
-          errors.push('screwPlacement.perimeterMargin must be a non-negative number');
-        }
-        break;
-
-      case 'grid':
-        if (screw.gridSpacing !== undefined && !TypeUtils.isPositiveNumber(screw.gridSpacing)) {
-          errors.push('screwPlacement.gridSpacing must be a positive number');
-        }
-        break;
-
-      case 'capsule':
-        if (screw.capsuleEndMargin !== undefined && !TypeUtils.isNonNegativeNumber(screw.capsuleEndMargin)) {
-          errors.push('screwPlacement.capsuleEndMargin must be a non-negative number');
-        }
-        break;
-
-      case 'custom':
-        if (screw.customPositions !== undefined) {
-          if (!TypeUtils.isArray(screw.customPositions)) {
-            errors.push('screwPlacement.customPositions must be an array');
-          } else {
-            const positions = screw.customPositions as unknown[];
-            for (let i = 0; i < positions.length; i++) {
-              const pos = positions[i];
-              if (!TypeUtils.isObject(pos)) {
-                errors.push(`screwPlacement.customPositions[${i}] must be an object`);
-                continue;
-              }
-              const posObj = pos as Record<string, unknown>;
-              if (!TypeUtils.isObject(posObj.position)) {
-                errors.push(`screwPlacement.customPositions[${i}].position must be an object with x and y`);
-              }
-              if (posObj.priority !== undefined && !TypeUtils.isNumber(posObj.priority)) {
-                errors.push(`screwPlacement.customPositions[${i}].priority must be a number`);
-              }
-            }
-          }
-        }
-        break;
-    }
-
-    return errors;
   }
 
   /**
