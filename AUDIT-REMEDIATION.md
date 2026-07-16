@@ -3,9 +3,9 @@
 > **Project**: par-shape-2d (2D physics puzzle game + shape editor)
 > **Audit Date**: 2026-07-15 · **Remediation Date**: 2026-07-15
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
-> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **266/266 tests**, build success)
+> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **278/278 tests**, build success)
 
-## Commits (36 refactor + this doc)
+## Commits (37 refactor + this doc)
 **Initial + extended pass (11):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
 **Tier-D execution pass (8):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation · `485cbb5` report update · `fccf47c` QA-006 (LayerScrewReadinessTracker extraction) · `20b25a0` QA-003 (ButtonStyles strategy registry).
 **QA-003 hotspot pass (3):** `4c7c68a` generateDimensions (cc 36→≤20, category registry) · `65b1b01` getPerimeterPoints (cc 30→≤20, pure fns) · `b711f19` isCircleIntersectingShape (cc 29→16, debug-gate hoist + Set).
@@ -14,6 +14,7 @@
 **QA-004 PropertyPanel split (5):** `3f07c12` planPropertyChange (handler cc 37→≤2, pure planner + 13 tests) · `915e7da` dimension/screw field descriptors (body cc 37→≤20, +17 tests) · `cc974c5` FormField coercion + shared input style (cc 21→≤20, +8 tests) · `4270f81` extract `FormField` into its own component · `822f103` typed descriptors for all sections, drop the `as unknown as Record<…>` casts. **Resolves QA-004. A full-codebase `complexity` sweep now returns 0 functions over cc 20 everywhere — including `PropertyPanel.tsx`.**
 **ARC-009 rule re-enable (1):** `6696de0` migrate 4 editor components (PropertyPanel, SimulationControls, ToolPalette, useDarkMode) to `useSyncExternalStore`, re-enable `react-hooks/set-state-in-effect` at error. **Resolves ARC-009.**
 **QA-006 container-slot pass (2):** `f3d49d2` STEP 0 — remove dead `getContainerBySlotIndex` · `49c4bce` extract `ContainerSlotRegistry` (dual container storage + fixed-slot bookkeeping) out of `ContainerManager`.
+**QA-006 GeometryRenderer pass (1):** `11a26f2` extract pure `describeRoundedPolygonPath` descriptor, dedupe the two `createRoundedPolygon*` methods into thin replay loops (GeometryRenderer 893 → 680).
 **Report updates (5):** `a940658` · `9e84845` · `7fb2984` · `8dfa78e` · this commit (inter-pass status snapshots).
 
 ---
@@ -39,13 +40,13 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 | Tier-D — ARC-009 useSyncExternalStore | ✅ | ARC-009 (store + poll removal + 4 editor components migrated + rule re-enabled at error) |
 | Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
 | Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
-| Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; ContainerSlotRegistry extracted from ContainerManager; ScrewManager / GeometryRenderer / LayerManager-residuals / ContainerManager-residuals remain) |
+| Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; ContainerSlotRegistry extracted from ContainerManager; describeRoundedPolygonPath extracted from GeometryRenderer (893→680); ScrewManager / LayerManager-residuals / ContainerManager-residuals remain) |
 | Tier-D — QA-003 strategy registries | ✅ | QA-003 (all functions ≤ cc 20; full-codebase `complexity` sweep returns 0 violations) |
 | QA-004 — PropertyPanel God component split | ✅ | QA-004 (880→227-line orchestrator + `FormField` extracted; pure descriptors + planner; 0 `as unknown` casts) |
 | Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 66 of 69 issues fully resolved**. In progress/partial: QA-006 (2 collaborators extracted), ARC-021 (palette done, Tailwind remains). ARC-009 is now **fully resolved** — all four editor components migrated to `useSyncExternalStore` and `react-hooks/set-state-in-effect` re-enabled at error (lint 0/0). QA-003 is complete (0 cc>20 anywhere). QA-004 is resolved — `PropertyPanel` is now a 227-line orchestrator with `FormField` extracted and all field logic in pure, tested descriptors. SEC-002 partial (externally blocked). All gates green; 246 tests.
+**Overall: 66 of 69 issues fully resolved**. In progress/partial: QA-006 (3 collaborators extracted), ARC-021 (palette done, Tailwind remains). ARC-009 is now **fully resolved** — all four editor components migrated to `useSyncExternalStore` and `react-hooks/set-state-in-effect` re-enabled at error (lint 0/0). QA-003 is complete (0 cc>20 anywhere). QA-004 is resolved — `PropertyPanel` is now a 227-line orchestrator with `FormField` extracted and all field logic in pure, tested descriptors. SEC-002 partial (externally blocked). All gates green; 278 tests.
 
 ---
 
@@ -143,6 +144,17 @@ Behavior-preserving: same dual-array semantics, same emit order, same slot-assig
 
 ---
 
+## Resolved in the QA-006 GeometryRenderer pass
+
+Advanced QA-006 by a **third** collaborator extraction, this time a pure-logic dedupe rather than a bookkeeping class. `GeometryRenderer` (893 lines) held the rounded-polygon corner-rounding algorithm **twice** — `createRoundedPolygonPath2D` (public, emits to a `Path2D`) and `createRoundedPolygonPath` (private, emits to a `CanvasRenderingContext2D`) — near-verbatim ~130-line copies of the same edge-vector / safe-radius / quadratic-curve math, differing only in their sink. That algorithm is now a single pure descriptor; both methods are thin replay loops.
+
+- **[describeRoundedPolygonPath]** New `src/shared/rendering/RoundedPolygonPathDescriptor.ts` — a pure `describeRoundedPolygonPath(points, cornerRadius, closed) → RoundedPolyOp[]` that returns the ordered path operations (`moveTo` / `lineTo` / `quadraticCurveTo` / `closePath`) as plain data. No `Path2D`, no canvas, no side effects. Owns the authoritative `Math.max(3, cornerRadius)` floor, the `safeRadius = min(radius, len1/2, len2/2)` per-edge clamp, and the closed / open / degenerate-edge branching — all ported verbatim. 12 characterization tests.
+- **[GeometryRenderer consumers]** Both `createRoundedPolygon*` methods now `switch` over the descriptor's ops and replay them into their sink. The public `createRoundedPolygonPath2D` (4 external callers across `Shape` / `ShapeRenderer`) keeps its signature and its `DEBUG_CONFIG.logPolygonRounding` debug log (still gated after the `< 2` short-input early return, so it never fires for empty input — byte-identical to before). The private `createRoundedPolygonPath` keeps its load-bearing `ctx.beginPath()` that `renderPolygon` relies on before its `fill()` / `stroke()`. `GeometryRenderer` 893 → 680 lines (−213), and the duplicated algorithm is gone.
+
+Behavior-preserving and value-identical: the same coordinates are emitted in the same order. This mirrors the existing `ShapePathDescriptor` precedent (`describeShapePath` → `Path2D` replay) and is the same reason `CollisionUtils.test.ts` already mocks `Shape` to keep the canvas-backed `GeometryRenderer` out of the node vitest environment — extracting the pure geometry is the direction the suite was already straining toward. Pure-logic extraction (no rendering/physics), so the build + tests cover it; the only merge-time eyeball is visual (item 15).
+
+---
+
 ## Behavioral changes to verify before merge 🔧
 
 Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow.
@@ -163,6 +175,8 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 
 14. **QA-006 — ContainerSlotRegistry** (behavior-preserving; 20 characterization tests pin the registry in isolation). The container storage + fixed-slot layout was extracted out of `ContainerManager` into a collaborator; the integration deserves a merge-time eyeball folded into the existing QA-006 play-test: across a full level, confirm containers still **place** at level start (up to 4 fixed slots), **fill** as screws transfer in, **fade out + remove** when full, **fade in replacements** in the vacated/preferred slot, **reposition** on resize/bounds-change, and the **level-completion burst** still fires when the last container is removed.
 
+15. **QA-006 — describeRoundedPolygonPath** (behavior-preserving; 12 characterization tests pin the descriptor; pure-logic extraction verified by the gate). The rounded-polygon corner math was deduplicated out of `GeometryRenderer` into a pure descriptor that both the `Path2D` and ctx sinks replay. The one merge-time eyeball is visual: polygon-family shapes (triangle / pentagon / hexagon / heptagon / octagon), custom ≥3-vertex shapes, rectangles with `cornerRadius`, and capsules should render with the same rounded corners / outlines as before — the `Path2D` and ctx construction calls are byte-identical (moved, not changed), so any visible difference would be a regression.
+
 ---
 
 ## Still requires manual intervention (0 deferred + 3 partial)
@@ -171,7 +185,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 - **[QA-003] ✅ done.** Every function in `src/` is ≤ cc 20 (full-codebase `complexity` sweep returns 0 — including `PropertyPanel.tsx` after QA-004).
 - **[QA-004] ✅ resolved** — see "Resolved in the QA-004 pass" above. (`PropertyPanel` 880→227 lines, `FormField` extracted, all sections via typed descriptors, 0 `as unknown` casts.)
-- **[QA-006] (2 collaborators done)** `LayerScrewReadinessTracker` extracted from LayerManager; `ContainerSlotRegistry` extracted from ContainerManager (838 → 799 lines). Remaining: LayerManager's other responsibilities + ScrewManager (901), GeometryRenderer (893), and ContainerManager's residuals (transfer handling, fade animation, burst FX).
+- **[QA-006] (3 collaborators done)** `LayerScrewReadinessTracker` extracted from LayerManager; `ContainerSlotRegistry` extracted from ContainerManager (838 → 799); `describeRoundedPolygonPath` extracted from GeometryRenderer (893 → 680, deduped the two `createRoundedPolygon*` copies). Remaining: LayerManager's other responsibilities + ScrewManager (901), and ContainerManager's residuals (transfer handling, fade animation, burst FX).
 - **[ARC-021] (partial)** — `style={{}}` → Tailwind migration + `PropertyPanel`/editor inline styles.
 - **[SEC-002] (partial)** — 2 moderate `next`→`postcss` vulns remain; need next ≥ 16.3.0 (latest stable 16.x is 16.2.10). `--force` downgrades next to 9.x. Build-time-only; re-run `npm audit fix` after the next release.
 
@@ -180,7 +194,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 ## Verification Results
 
 - **Build**: ✅ `next build` compiles, TS clean, all routes prerendered.
-- **Tests**: ✅ 21 files, **266/266** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), **ContainerSlotRegistry 20** (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), EditorShapeBodyBuilder 13 (QA-003), StrategyFieldValidators 19 (QA-003), PropertyRuleValidators 21 (QA-003), RemainingScrewCounter 13 (QA-003), ShapePathDescriptor 23 (QA-003 pass 3), **propertyChangePlanner 13** (QA-004), **propertyFieldDescriptors 22** (QA-004), **formFieldUtils 8** (QA-004).
+- **Tests**: ✅ 22 files, **278/278** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), **ContainerSlotRegistry 20** (QA-006), **RoundedPolygonPathDescriptor 12** (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), EditorShapeBodyBuilder 13 (QA-003), StrategyFieldValidators 19 (QA-003), PropertyRuleValidators 21 (QA-003), RemainingScrewCounter 13 (QA-003), ShapePathDescriptor 23 (QA-003 pass 3), **propertyChangePlanner 13** (QA-004), **propertyFieldDescriptors 22** (QA-004), **formFieldUtils 8** (QA-004).
 - **Lint**: ✅ **0 errors, 0 warnings** (`no-console` enforced).
 - **Type Check**: ✅ `tsc --noEmit` clean.
 
@@ -188,6 +202,6 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 ## Next Steps
 
-1. **Merge-readiness**: the behavioral changes above are play-tested except this session's QA-004 editor changes and the ARC-009 editor-component migration — add them to the merge-time play-test per items 12–13. Branch `fix/audit-remediation` (51 commits) is ready to review/merge — **not pushed** (awaiting confirmation). All QA-004 refactors are behavior-preserving and characterization-test-pinned (43 new tests); the ARC-009 migration is behavior-preserving (same store values drive the same UI; only the React binding mechanism changed).
-2. **QA-003, QA-004, and ARC-009 are complete** — 0 cc>20 functions anywhere in `src/`, and `react-hooks/set-state-in-effect` is enforced at error. Remaining Tier-D work, in rough value order: **QA-006** (the remaining manager splits — ScrewManager 901, GeometryRenderer 893, plus LayerManager's residual responsibilities and ContainerManager's transfer/animation/burst residuals; 2 collaborators already extracted: LayerScrewReadinessTracker, ContainerSlotRegistry); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel`/editor inline styles). Pattern that worked across QA-003 / QA-004 / ARC-009 / QA-006: characterize first → behavior-preserving extract/registry (or `useSyncExternalStore` for external-store bindings) → verify gate → commit → play-test core-logic changes.
+1. **Merge-readiness**: the behavioral changes above are play-tested except this session's QA-004 editor changes and the ARC-009 editor-component migration — add them to the merge-time play-test per items 12–13. Branch `fix/audit-remediation` (53 commits) is ready to review/merge — **not pushed** (awaiting confirmation). All QA-004 refactors are behavior-preserving and characterization-test-pinned (43 new tests); the ARC-009 migration is behavior-preserving (same store values drive the same UI; only the React binding mechanism changed).
+2. **QA-003, QA-004, and ARC-009 are complete** — 0 cc>20 functions anywhere in `src/`, and `react-hooks/set-state-in-effect` is enforced at error. Remaining Tier-D work, in rough value order: **QA-006** (the remaining manager splits — ScrewManager 901, plus LayerManager's residual responsibilities and ContainerManager's transfer/animation/burst residuals; 3 collaborators already extracted: LayerScrewReadinessTracker, ContainerSlotRegistry, describeRoundedPolygonPath; GeometryRenderer 893 → 680 done); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel`/editor inline styles). Pattern that worked across QA-003 / QA-004 / ARC-009 / QA-006: characterize first → behavior-preserving extract/registry (or `useSyncExternalStore` for external-store bindings) → verify gate → commit → play-test core-logic changes.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
