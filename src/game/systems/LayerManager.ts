@@ -20,6 +20,7 @@ import {
   isShapeStrictlyWithinBounds,
   shouldReapOffScreenShape,
 } from '@/game/utils/LayerShapeGeometry';
+import { decideLayerVisibility } from '@/game/utils/LayerVisibilityPolicy';
 import {
   BoundsChangedEvent,
   LevelStartedEvent,
@@ -849,75 +850,64 @@ export class LayerManager extends BaseSystem {
   }
 
   /**
-   * Update layer visibility based on current state
+   * Recompute every layer's visibility.
+   *
+   * The per-layer decision — index-cap vs. fade-preservation, and whether a
+   * toggle is safe — lives in the pure {@link decideLayerVisibility} policy
+   * (src/game/utils/LayerVisibilityPolicy.ts). This method applies each
+   * decision to the layer, replicates the original per-reason debug logging,
+   * and emits `layer:visibility:changed` (per changed layer) plus a final
+   * `layers:updated` event.
    */
   public updateLayerVisibility(): void {
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `👁️ Updating layer visibility`);
-
-    // Use normal visibility logic for all layers
-    this.updateLayerVisibilityOriginal();
-  }
-
-  /**
-   * Layer visibility logic
-   */
-  private updateLayerVisibilityOriginal(): void {
     const maxVisible = GAME_CONFIG.layer.maxVisible;
     const visibilityChanged: { layer: Layer; visible: boolean }[] = [];
-    
+
     // Count currently visible layers to understand the state
     const currentlyVisibleCount = this.state.layers.filter(l => l.isVisible).length;
 
+    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `👁️ Updating layer visibility`);
     DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] updateLayerVisibility: ${this.state.layers.length} total layers, ${currentlyVisibleCount} currently visible, maxVisible=${maxVisible}`);
-    
+
     // Process each layer's visibility
     this.state.layers.forEach((layer, index) => {
-      const wasVisible = layer.isVisible;
-      
-      // Determine if this layer should be visible based on index
-      const shouldBeVisibleByIndex = index < maxVisible;
-      
-      // Enhanced fade-in detection - check if layer was recently made visible with fade-in
-      const isFadingIn = layer.fadeOpacity < 1 && layer.fadeStartTime > 0;
-      const recentlyMadeVisible = layer.isVisible && layer.fadeStartTime > 0 && (Date.now() - layer.fadeStartTime) < 2000; // 2 second window
-      
-      // Preserve layers that should stay visible
-      const shouldPreserveVisibility = layer.isVisible && (isFadingIn || recentlyMadeVisible);
+      const decision = decideLayerVisibility({
+        isVisible: layer.isVisible,
+        fadeOpacity: layer.fadeOpacity,
+        fadeStartTime: layer.fadeStartTime,
+        index,
+        maxVisible,
+        now: Date.now(),
+      });
 
-      DebugLogger.logLayer(`[LayerManager] Layer ${layer.id} (index=${index}): wasVisible=${wasVisible}, shouldBeVisibleByIndex=${shouldBeVisibleByIndex}, isFadingIn=${isFadingIn}, recentlyMadeVisible=${recentlyMadeVisible}, fadeOpacity=${layer.fadeOpacity}, fadeStartTime=${layer.fadeStartTime}`);
-      
-      // Determine final visibility state
-      // CRITICAL: If a layer was explicitly made visible (e.g., by showNextHiddenLayer), preserve that state
-      // regardless of index-based rules to prevent interference with fade-in animations
-      let shouldBeVisible: boolean;
-      if (shouldPreserveVisibility) {
-        shouldBeVisible = true; // Always preserve explicitly revealed layers
+      DebugLogger.logLayer(`[LayerManager] Layer ${layer.id} (index=${index}): wasVisible=${layer.isVisible}, shouldBeVisibleByIndex=${decision.shouldBeVisibleByIndex}, isFadingIn=${decision.isFadingIn}, recentlyMadeVisible=${decision.recentlyMadeVisible}, fadeOpacity=${layer.fadeOpacity}, fadeStartTime=${layer.fadeStartTime}`);
+
+      if (decision.preserve) {
         DebugLogger.logLayer(`[LayerManager] Preserving visibility for layer ${layer.id} (fade-in or recently revealed)`);
-      } else {
-        shouldBeVisible = shouldBeVisibleByIndex; // Use index-based rules for other layers
       }
-      
-      // Only change visibility if absolutely necessary and safe to do so
-      if (layer.isVisible !== shouldBeVisible) {
-        if (shouldBeVisible) {
+
+      const wasVisible = layer.isVisible;
+      switch (decision.action) {
+        case 'made-visible':
           layer.isVisible = true;
           DebugLogger.logLayer(`[LayerManager] Made layer ${layer.id} visible (index-based rule)`);
-        } else {
-          // Only hide layers if they're not in a fade-in state
-          if (!isFadingIn && !recentlyMadeVisible) {
-            layer.isVisible = false;
-            DebugLogger.logLayer(`[LayerManager] Made layer ${layer.id} hidden`);
-          } else {
-            DebugLogger.logLayer(`[LayerManager] Skipping hide for layer ${layer.id} - layer is fading in or recently revealed`);
-          }
-        }
+          break;
+        case 'made-hidden':
+          layer.isVisible = false;
+          DebugLogger.logLayer(`[LayerManager] Made layer ${layer.id} hidden`);
+          break;
+        case 'skip-hide-fading':
+          DebugLogger.logLayer(`[LayerManager] Skipping hide for layer ${layer.id} - layer is fading in or recently revealed`);
+          break;
+        case 'none':
+          break;
       }
-      
+
       if (wasVisible !== layer.isVisible) {
         visibilityChanged.push({ layer, visible: layer.isVisible });
       }
     });
-    
+
     // Emit visibility change events
     visibilityChanged.forEach(({ layer, visible }) => {
       this.emit({
@@ -927,7 +917,7 @@ export class LayerManager extends BaseSystem {
         visible
       });
     });
-    
+
     // Emit layers updated event
     this.emit({
       type: 'layers:updated',
