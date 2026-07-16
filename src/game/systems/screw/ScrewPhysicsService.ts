@@ -145,16 +145,28 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
       return false; // Early return if shape not found
     }
     
+    this.applyPostRemovalDynamics(shape, screw, screwId);
+
+    return true;
+  }
+
+  /**
+   * After a screw's constraint is removed, transition the shape's physics state
+   * based on how many screws still constrain it: 0 -> fully dynamic, 1 ->
+   * partially dynamic (re-anchored to the remaining screw), else stays static.
+   * Verbatim move out of removeConstraintOnly (QA-003).
+   */
+  private applyPostRemovalDynamics(shape: Shape, screw: Screw, screwId: string): void {
     const allShapeScrews = this.getScrewsForShape(screw.shapeId);
     // Count screws that are still constraining the shape
     // Exclude collected, being collected, and in-container screws
-    const shapeScrews = allShapeScrews.filter(s => 
+    const shapeScrews = allShapeScrews.filter(s =>
       !s.isCollected && !s.isBeingCollected && !s.isInContainer && s.id !== screwId
     );
-    
+
     DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug, `Shape ${shape.id}: Total screws=${allShapeScrews.length}, Constraining screws=${shapeScrews.length} after removing ${screwId}`);
     DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `  Screws: ${allShapeScrews.map(s => `${s.id}(collected:${s.isCollected},collecting:${s.isBeingCollected},inContainer:${s.isInContainer})`).join(', ')}`);
-    
+
     if (shapeScrews.length === 0) {
       // No screws left - make shape fully dynamic
       DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} has no screws left - making fully dynamic`);
@@ -172,8 +184,6 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
       DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} still has ${shapeScrews.length} screws - remaining static`);
       DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `   Remaining screws: ${shapeScrews.map(s => s.id).join(', ')}`);
     }
-
-    return true;
   }
 
   /**
