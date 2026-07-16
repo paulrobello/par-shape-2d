@@ -743,14 +743,6 @@ export class ContainerManager extends BaseSystem {
   }
 
   /**
-   * Public method to trigger container initialization
-   * Called by external systems when level is ready
-   */
-  public initializeContainersForLevel(): void {
-    this.updateContainersFromInventory();
-  }
-
-  /**
    * Gets the count of available container holes by color.
    * Used for smart container replacement logic.
    */
