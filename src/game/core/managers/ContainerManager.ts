@@ -28,13 +28,11 @@ import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 import { ThrottleUtils } from '@/shared/utils/ThrottleUtils';
 import { TimerRegistry } from '@/shared/utils/TimerRegistry';
 import { EventBus } from '../../events/EventBus';
+import { ContainerSlotRegistry } from './ContainerSlotRegistry';
 
 export class ContainerManager extends BaseSystem {
-  private containers: Container[] = [];
-  
-  // Fixed slot positions for containers to prevent shifting
-  private static readonly MAX_CONTAINER_SLOTS = 4;
-  private containerSlots: (Container | null)[] = new Array(ContainerManager.MAX_CONTAINER_SLOTS).fill(null);
+  // Container storage + fixed-slot layout (insertion list ↔ slot array kept in sync).
+  private readonly slots = new ContainerSlotRegistry();
   
   private virtualGameWidth = GAME_CONFIG.canvas.width;
   private virtualGameHeight = GAME_CONFIG.canvas.height;
@@ -192,39 +190,36 @@ export class ContainerManager extends BaseSystem {
   private applyContainerPlan(plan: ContainerPlan, clearExisting = false): void {
     if (clearExisting) {
       // Clear all existing containers and create fresh ones (for level initialization)
-      this.containers = [];
-      this.containerSlots.fill(null);
-      
+      this.slots.clear();
+
       plan.containers.forEach((containerSpec, index) => {
-        if (index < ContainerManager.MAX_CONTAINER_SLOTS) {
+        if (index < ContainerSlotRegistry.MAX_SLOTS) {
           const container = this.createContainerFromSpec(containerSpec, index);
-          this.containers.push(container);
-          this.containerSlots[index] = container;
+          this.slots.place(container, index);
         }
       });
-      
+
       DebugLogger.logContainer(`✅ Created ${plan.totalContainers} fresh containers`);
     } else {
       // Conservative approach: only add missing containers, never replace existing ones
-      const existingColors = new Set(this.containers.map(c => c.color));
+      const existingColors = new Set(this.slots.all().map(c => c.color));
       const neededColors = plan.containers.map(spec => spec.color);
-      
+
       // Find colors that need containers but don't have them
       const missingColors = neededColors.filter(color => !existingColors.has(color));
-      
+
       if (missingColors.length > 0) {
         DebugLogger.logContainer(`🏭 Adding containers for missing colors: ${missingColors.join(', ')}`);
-        
+
         // Add containers for missing colors only
         missingColors.forEach(color => {
           const spec = plan.containers.find(s => s.color === color);
           if (spec) {
             // Find first vacant slot
-            const vacantSlotIndex = this.containerSlots.findIndex(slot => slot === null);
+            const vacantSlotIndex = this.slots.findVacantSlot();
             if (vacantSlotIndex !== -1) {
               const container = this.createContainerFromSpec(spec, vacantSlotIndex);
-              this.containers.push(container);
-              this.containerSlots[vacantSlotIndex] = container;
+              this.slots.place(container, vacantSlotIndex);
 
               DebugLogger.logContainer(`✅ Added container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
             }
@@ -279,7 +274,7 @@ export class ContainerManager extends BaseSystem {
   private handleContainerFilled(event: ContainerFilledEvent): void {
     // Find the container by matching color and full status
     // This is more reliable than using index which can be inconsistent
-    const container = this.containers.find(c =>
+    const container = this.slots.all().find(c =>
       c.color === event.color &&
       c.isFull &&
       !c.isMarkedForRemoval
@@ -309,18 +304,8 @@ export class ContainerManager extends BaseSystem {
 
       // Schedule both container removal AND replacement after fade animation completes
       this.timers.setTimeout(() => {
-        // Find the container's slot position
-        const slotIndex = this.containerSlots.indexOf(container);
-        if (slotIndex !== -1) {
-          // Clear the slot but preserve the position
-          this.containerSlots[slotIndex] = null;
-        }
-
-        // Remove from containers array
-        const arrayIndex = this.containers.indexOf(container);
-        if (arrayIndex !== -1) {
-          this.containers.splice(arrayIndex, 1);
-        }
+        // Free the container's slot and drop it from the insertion list.
+        const slotIndex = this.slots.remove(container);
 
         // Emit removal event
         EventEmissionUtils.emit<ContainerRemovedEvent>(
@@ -487,36 +472,23 @@ export class ContainerManager extends BaseSystem {
     DebugLogger.logContainer('📋 Calculated replacement container plan:', newPlan);
     
     // Find colors that need containers but don't have them
-    const existingColors = new Set(this.containers.map(c => c.color));
+    const existingColors = new Set(this.slots.all().map(c => c.color));
     const neededColors = newPlan.containers.map(spec => spec.color);
     const missingColors = neededColors.filter(color => !existingColors.has(color));
-    
+
     if (missingColors.length > 0) {
       DebugLogger.logContainer(`🎭 Creating fade-in containers for missing colors: ${missingColors.join(', ')}`);
-      
+
       // Add containers for missing colors with fade-in animation
       const usedPreferred = new Set<number>();
       missingColors.forEach(color => {
         const spec = newPlan.containers.find(s => s.color === color);
         if (spec) {
           // Pick preferred vacant slot first if available; otherwise first vacant
-          let vacantSlotIndex = -1;
-          for (const idx of preferredSlots) {
-            if (!usedPreferred.has(idx) && idx >= 0 && idx < this.containerSlots.length && this.containerSlots[idx] === null) {
-              vacantSlotIndex = idx;
-              usedPreferred.add(idx);
-              break;
-            }
-          }
-          if (vacantSlotIndex === -1) {
-            vacantSlotIndex = this.containerSlots.findIndex(slot => slot === null);
-          }
+          const vacantSlotIndex = this.slots.findPreferredVacantSlot(preferredSlots, usedPreferred);
           if (vacantSlotIndex !== -1) {
             const container = this.createContainerFromSpecWithFadeIn(spec, vacantSlotIndex);
-            
-            // Add to both arrays
-            this.containers.push(container);
-            this.containerSlots[vacantSlotIndex] = container;
+            this.slots.place(container, vacantSlotIndex);
 
             DebugLogger.logContainer(`✨ Added fade-in container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
           }
@@ -574,16 +546,16 @@ export class ContainerManager extends BaseSystem {
     const startY = UI_CONSTANTS.containers.startY;
     
     // Calculate positions for all slots (not just filled ones)
-    const totalSlotsWidth = (ContainerManager.MAX_CONTAINER_SLOTS * containerWidth) + 
-                           ((ContainerManager.MAX_CONTAINER_SLOTS - 1) * spacing);
+    const totalSlotsWidth = (ContainerSlotRegistry.MAX_SLOTS * containerWidth) +
+                           ((ContainerSlotRegistry.MAX_SLOTS - 1) * spacing);
     const startX = (this.virtualGameWidth - totalSlotsWidth) / 2;
 
     // Position each container in its slot
-    this.containerSlots.forEach((container, slotIndex) => {
+    this.slots.forEachSlot((container, slotIndex) => {
       if (container) {
         const containerLeftX = startX + (slotIndex * (containerWidth + spacing));
         const containerCenterX = containerLeftX + (containerWidth / 2);
-        
+
         container.position.x = containerCenterX;
         container.position.y = startY + (containerHeight / 2);
       }
@@ -596,7 +568,7 @@ export class ContainerManager extends BaseSystem {
   public updateContainerAnimations(): void {
     const currentTime = Date.now();
     
-    this.containers.forEach(container => {
+    this.slots.all().forEach(container => {
       if (container.isFadingOut || container.isFadingIn) {
         const elapsed = currentTime - container.fadeStartTime;
         const progress = Math.min(elapsed / container.fadeDuration, 1);
@@ -629,7 +601,7 @@ export class ContainerManager extends BaseSystem {
    */
   private checkForLastContainerRemoval(): void {
     // Check if there are any remaining containers
-    const remainingContainers = this.containers.filter(c => !c.isMarkedForRemoval);
+    const remainingContainers = this.slots.all().filter(c => !c.isMarkedForRemoval);
     
     if (remainingContainers.length === 0) {
       DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Last container removed - triggering burst effect!');
@@ -754,7 +726,7 @@ export class ContainerManager extends BaseSystem {
    * Find an available container for a specific color
    */
   public findAvailableContainer(color: ScrewColor): Container | null {
-    return this.containers.find(container => {
+    return this.slots.all().find(container => {
       if (container.color !== color || container.isFull || container.isMarkedForRemoval) return false;
       
       // Check if there are available holes (not filled and not reserved)
@@ -766,8 +738,8 @@ export class ContainerManager extends BaseSystem {
    * Get all containers (for rendering)
    */
   public getContainers(): Container[] {
-    // Return only non-null containers from slots, maintaining their visual order
-    return this.containerSlots.filter((container): container is Container => container !== null);
+    // Slot-ordered, non-null containers (visual render order).
+    return this.slots.inSlotOrder();
   }
 
   /**
@@ -786,7 +758,7 @@ export class ContainerManager extends BaseSystem {
     const availableByColor = new Map<string, number>();
     
     // Count available holes in each container
-    for (const container of this.containers) {
+    for (const container of this.slots.all()) {
       // Count empty holes (not filled and not reserved)
       let availableCount = 0;
       for (let i = 0; i < container.maxHoles; i++) {
@@ -817,8 +789,7 @@ export class ContainerManager extends BaseSystem {
     this.burstEffect = null;
     
     // Clear containers
-    this.containers = [];
-    this.containerSlots.fill(null);
+    this.slots.clear();
     this.currentPlan = null;
 
     // Cancel any pending scheduled container removals so they cannot fire
