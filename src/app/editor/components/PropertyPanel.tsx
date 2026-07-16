@@ -7,9 +7,14 @@ import { EditorTheme } from '@/editor/utils/theme';
 import { GridControls } from '@/editor/components/GridControls';
 import { planPropertyChange } from '@/app/editor/utils/propertyChangePlanner';
 import {
+  describeBasicFields,
   describeDimensionFields,
+  describePhysicsFields,
+  describeRenderingFields,
   describeScrewPlacementFields,
-  getNestedValue,
+  describeVisualFields,
+  describeBehaviorFields,
+  type PropertyFieldDescriptor,
 } from '@/app/editor/utils/propertyFieldDescriptors';
 import { FormField } from './FormField';
 
@@ -26,7 +31,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
     if (!editorManager) return;
 
     const editorState = editorManager.getEditorState();
-    
+
     const unsubscribe = editorState.onStateChange((state) => {
       setCurrentShape(state.currentShape);
     });
@@ -77,6 +82,25 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
     setCollapsed(prev => ({ ...prev, [section]: !prev[section] }));
   }, []);
 
+  const renderFields = (descriptors: PropertyFieldDescriptor[]) =>
+    descriptors.map((field) => (
+      <FormField
+        key={field.path}
+        label={field.label}
+        path={field.path}
+        value={field.value}
+        type={field.type}
+        options={field.options}
+        min={field.min}
+        max={field.max}
+        step={field.step}
+        disabled={field.disabled}
+        onChange={handlePropertyChange}
+        error={undefined}
+        theme={theme}
+      />
+    ));
+
   const renderSection = (title: string, sectionKey: string, children: React.ReactNode) => (
     <div style={{ marginBottom: '16px' }}>
       <div
@@ -118,15 +142,15 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
   }
 
   return (
-    <div style={{ 
-      padding: '16px', 
-      height: '100%', 
+    <div style={{
+      padding: '16px',
+      height: '100%',
       overflowY: 'auto',
       fontSize: '12px'
     }}>
-      <div style={{ 
-        display: 'flex', 
-        justifyContent: 'space-between', 
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: '16px'
       }}>
@@ -163,140 +187,13 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
         </div>
       </div>
 
-      {/* Basic Properties */}
-      {renderSection('Basic', 'basic', (
-        <>
-          <FormField
-            label="ID"
-            path="id"
-            value={currentShape.id}
-            type="text"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme}
-          />
-          <FormField
-            label="Name"
-            path="name"
-            value={currentShape.name}
-            type="text"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['name']}
-          />
-          <FormField
-            label="Category"
-            path="category"
-            value={currentShape.category}
-            type="select"
-            options={['basic', 'polygon', 'path', 'composite']}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['category']}
-          />
-          <FormField
-            label="Enabled"
-            path="enabled"
-            value={currentShape.enabled}
-            type="boolean"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['enabled']}
-          />
-        </>
-      ))}
-
-      {/* Dimensions */}
-      {renderSection('Dimensions', 'dimensions', (
-        describeDimensionFields(currentShape.dimensions).map((field) => (
-          <FormField
-            key={field.path}
-            label={field.label}
-            path={field.path}
-            value={field.value}
-            type={field.type}
-            options={field.options}
-            min={field.min}
-            max={field.max}
-            step={field.step}
-            disabled={field.disabled}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme}
-          />
-        ))
-      ))}
-
-      {/* Physics */}
-      {renderSection('Physics', 'physics', (
-        <>
-          <FormField
-            label="Type"
-            path="physics.type"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'physics.type')}
-            type="select"
-            options={['rectangle', 'circle', 'polygon', 'fromVertices', 'composite']}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['physics.type']}
-          />
-          <FormField
-            label="Decomposition"
-            path="physics.decomposition"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'physics.decomposition')}
-            type="boolean"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['physics.decomposition']}
-          />
-        </>
-      ))}
-
-      {/* Rendering */}
-      {renderSection('Rendering', 'rendering', (
-        <>
-          <FormField
-            label="Type"
-            path="rendering.type"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'rendering.type')}
-            type="select"
-            options={['primitive', 'path', 'composite']}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['rendering.type']}
-          />
-          <FormField
-            label="Preserve Original Vertices"
-            path="rendering.preserveOriginalVertices"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'rendering.preserveOriginalVertices')}
-            type="boolean"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['rendering.preserveOriginalVertices']}
-          />
-        </>
-      ))}
-
-      {/* Screw Placement */}
+      {renderSection('Basic', 'basic', renderFields(describeBasicFields(currentShape)))}
+      {renderSection('Dimensions', 'dimensions', renderFields(describeDimensionFields(currentShape.dimensions)))}
+      {renderSection('Physics', 'physics', renderFields(describePhysicsFields(currentShape.physics)))}
+      {renderSection('Rendering', 'rendering', renderFields(describeRenderingFields(currentShape.rendering)))}
       {renderSection('Screw Placement', 'screwPlacement', (
         <>
-          {describeScrewPlacementFields(currentShape.screwPlacement).map((field) => (
-            <FormField
-              key={field.path}
-              label={field.label}
-              path={field.path}
-              value={field.value}
-              type={field.type}
-              options={field.options}
-              min={field.min}
-              max={field.max}
-              step={field.step}
-              disabled={field.disabled}
-              onChange={handlePropertyChange}
-              error={undefined}
-              theme={theme}
-            />
-          ))}
+          {renderFields(describeScrewPlacementFields(currentShape.screwPlacement))}
 
           {/* Custom Strategy Note */}
           {currentShape.screwPlacement?.strategy === 'custom' && (
@@ -313,57 +210,8 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
           )}
         </>
       ))}
-
-      {/* Visual */}
-      {renderSection('Visual', 'visual', (
-        <>
-          <FormField
-            label="Supports Holes"
-            path="visual.supportsHoles"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'visual.supportsHoles')}
-            type="boolean"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['visual.supportsHoles']}
-          />
-        </>
-      ))}
-
-      {/* Behavior */}
-      {renderSection('Behavior', 'behavior', (
-        <>
-          <FormField
-            label="Allow Single Screw"
-            path="behavior.allowSingleScrew"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'behavior.allowSingleScrew')}
-            type="boolean"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['behavior.allowSingleScrew']}
-          />
-          <FormField
-            label="Single Screw Dynamic"
-            path="behavior.singleScrewDynamic"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'behavior.singleScrewDynamic')}
-            type="boolean"
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['behavior.singleScrewDynamic']}
-          />
-          <FormField
-            label="Rotational Inertia Multiplier"
-            path="behavior.rotationalInertiaMultiplier"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'behavior.rotationalInertiaMultiplier')}
-            type="number"
-            min={1}
-            max={10}
-            step={0.1}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['behavior.rotationalInertiaMultiplier']}
-          />
-        </>
-      ))}
+      {renderSection('Visual', 'visual', renderFields(describeVisualFields(currentShape.visual)))}
+      {renderSection('Behavior', 'behavior', renderFields(describeBehaviorFields(currentShape.behavior)))}
 
       {/* Grid Settings */}
       {editorManager && (

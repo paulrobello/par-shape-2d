@@ -177,3 +177,55 @@ export function describeScrewPlacementFields(screwPlacement: ScrewPlacement | un
 
   return fields;
 }
+
+const CATEGORY_OPTIONS = ['basic', 'polygon', 'path', 'composite'];
+const PHYSICS_TYPE_OPTIONS = ['rectangle', 'circle', 'polygon', 'fromVertices', 'composite'];
+const RENDERING_TYPE_OPTIONS = ['primitive', 'path', 'composite'];
+
+/** Describes the Basic section fields (id, name, category, enabled). */
+export function describeBasicFields(shape: ShapeDefinition): PropertyFieldDescriptor[] {
+  return [
+    { label: 'ID', path: 'id', value: shape.id, type: 'text' },
+    { label: 'Name', path: 'name', value: shape.name, type: 'text' },
+    { label: 'Category', path: 'category', value: shape.category, type: 'select', options: CATEGORY_OPTIONS },
+    { label: 'Enabled', path: 'enabled', value: shape.enabled, type: 'boolean' },
+  ];
+}
+
+/** Describes the Physics section fields. */
+export function describePhysicsFields(physics: ShapeDefinition['physics']): PropertyFieldDescriptor[] {
+  return [
+    { label: 'Type', path: 'physics.type', value: physics.type, type: 'select', options: PHYSICS_TYPE_OPTIONS },
+    { label: 'Decomposition', path: 'physics.decomposition', value: physics.decomposition, type: 'boolean' },
+  ];
+}
+
+/** Describes the Rendering section fields. */
+export function describeRenderingFields(rendering: ShapeDefinition['rendering']): PropertyFieldDescriptor[] {
+  return [
+    { label: 'Type', path: 'rendering.type', value: rendering.type, type: 'select', options: RENDERING_TYPE_OPTIONS },
+    { label: 'Preserve Original Vertices', path: 'rendering.preserveOriginalVertices', value: rendering.preserveOriginalVertices, type: 'boolean' },
+  ];
+}
+
+/** Describes the Visual section fields. */
+export function describeVisualFields(visual: ShapeDefinition['visual']): PropertyFieldDescriptor[] {
+  return [{ label: 'Supports Holes', path: 'visual.supportsHoles', value: visual.supportsHoles, type: 'boolean' }];
+}
+
+/** Describes the Behavior section fields. */
+export function describeBehaviorFields(behavior: ShapeDefinition['behavior']): PropertyFieldDescriptor[] {
+  return [
+    { label: 'Allow Single Screw', path: 'behavior.allowSingleScrew', value: behavior.allowSingleScrew, type: 'boolean' },
+    { label: 'Single Screw Dynamic', path: 'behavior.singleScrewDynamic', value: behavior.singleScrewDynamic, type: 'boolean' },
+    {
+      label: 'Rotational Inertia Multiplier',
+      path: 'behavior.rotationalInertiaMultiplier',
+      value: behavior.rotationalInertiaMultiplier,
+      type: 'number',
+      min: 1,
+      max: 10,
+      step: 0.1,
+    },
+  ];
+}

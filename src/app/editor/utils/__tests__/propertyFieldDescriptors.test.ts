@@ -4,6 +4,11 @@ import {
   getNestedValue,
   describeDimensionFields,
   describeScrewPlacementFields,
+  describeBasicFields,
+  describePhysicsFields,
+  describeRenderingFields,
+  describeVisualFields,
+  describeBehaviorFields,
 } from '../propertyFieldDescriptors';
 
 type Dimensions = ShapeDefinition['dimensions'];
@@ -129,5 +134,79 @@ describe('describeScrewPlacementFields', () => {
       'Strategy',
       'Min Separation',
     ]);
+  });
+});
+
+function makeShape(overrides: Partial<ShapeDefinition> = {}): ShapeDefinition {
+  return {
+    id: 'shape-1',
+    name: 'Test',
+    category: 'basic',
+    enabled: true,
+    dimensions: { type: 'fixed' },
+    physics: { type: 'rectangle' },
+    rendering: { type: 'primitive' },
+    screwPlacement: { strategy: 'corners' },
+    visual: {},
+    behavior: {},
+    ...overrides,
+  };
+}
+
+describe('describeBasicFields', () => {
+  it('emits id, name, category, enabled with typed values', () => {
+    const fields = describeBasicFields(makeShape({ id: 'x', name: 'N', category: 'path', enabled: false }));
+    expect(fields.map((f) => f.label)).toEqual(['ID', 'Name', 'Category', 'Enabled']);
+    expect(fields[0]).toMatchObject({ path: 'id', value: 'x', type: 'text' });
+    expect(fields[2]).toMatchObject({ path: 'category', value: 'path', type: 'select' });
+    expect(fields[3]).toMatchObject({ path: 'enabled', value: false, type: 'boolean' });
+  });
+});
+
+describe('describePhysicsFields', () => {
+  it('emits Type and Decomposition', () => {
+    const fields = describePhysicsFields({ type: 'circle', decomposition: true });
+    expect(fields.map((f) => f.label)).toEqual(['Type', 'Decomposition']);
+    expect(fields[0]).toMatchObject({ path: 'physics.type', value: 'circle', type: 'select' });
+    expect(fields[1]).toMatchObject({ path: 'physics.decomposition', value: true, type: 'boolean' });
+  });
+});
+
+describe('describeRenderingFields', () => {
+  it('emits Type and Preserve Original Vertices', () => {
+    const fields = describeRenderingFields({ type: 'path', preserveOriginalVertices: true });
+    expect(fields.map((f) => f.label)).toEqual(['Type', 'Preserve Original Vertices']);
+    expect(fields[1]).toMatchObject({ path: 'rendering.preserveOriginalVertices', value: true, type: 'boolean' });
+  });
+});
+
+describe('describeVisualFields', () => {
+  it('emits Supports Holes', () => {
+    expect(describeVisualFields({ supportsHoles: true })).toEqual([
+      { label: 'Supports Holes', path: 'visual.supportsHoles', value: true, type: 'boolean' },
+    ]);
+  });
+});
+
+describe('describeBehaviorFields', () => {
+  it('emits the three behavior fields with the inertia multiplier bounds', () => {
+    const fields = describeBehaviorFields({
+      allowSingleScrew: true,
+      singleScrewDynamic: false,
+      rotationalInertiaMultiplier: 2.5,
+    });
+    expect(fields.map((f) => f.label)).toEqual([
+      'Allow Single Screw',
+      'Single Screw Dynamic',
+      'Rotational Inertia Multiplier',
+    ]);
+    expect(fields[2]).toMatchObject({
+      path: 'behavior.rotationalInertiaMultiplier',
+      value: 2.5,
+      type: 'number',
+      min: 1,
+      max: 10,
+      step: 0.1,
+    });
   });
 });
