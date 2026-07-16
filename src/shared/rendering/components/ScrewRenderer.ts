@@ -5,7 +5,6 @@
 
 import { RenderContext } from '../core/RenderContext';
 import { GeometryRenderer } from '../core/GeometryRenderer';
-import { TextRenderer } from './TextRenderer';
 import { withContext, withAlpha } from '../core/CanvasContext';
 import { ColorTheme, getThemeForEnvironment, hexToRgba } from '../styles/ColorTheme';
 import { UI_CONSTANTS, SCREW_COLORS } from '@/shared/utils/Constants';
@@ -508,23 +507,6 @@ export class ScrewRenderer {
     context: RenderContext,
     theme: ColorTheme
   ): void {
-    const debugInfo = {
-      id: screw.id,
-      color: screw.color,
-      state: this.getScrewState(screw),
-    };
-
-    TextRenderer.renderDebugInfo(
-      context.ctx,
-      screw.position.x + 15,
-      screw.position.y - 15,
-      debugInfo,
-      {
-        fillColor: theme.debug.text,
-        backgroundColor: theme.debug.background,
-      }
-    );
-
     // Draw constraint line if exists
     if (screw.constraint && 
         typeof screw.constraint === 'object' && 
@@ -566,17 +548,6 @@ export class ScrewRenderer {
         lineDash: [4, 4],
       });
     }
-  }
-
-  /**
-   * Get human-readable screw state
-   */
-  private static getScrewState(screw: RenderableScrew): string {
-    if (screw.isCollected) return 'collected';
-    if (screw.isBeingCollected) return 'collecting';
-    if (screw.isBeingTransferred) return 'transferring';
-    if (!screw.isRemovable) return 'blocked';
-    return 'active';
   }
 
   /**

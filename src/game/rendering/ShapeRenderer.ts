@@ -134,13 +134,6 @@ export class ShapeRenderer {
               }
               ctx.closePath();
               ctx.stroke();
-              
-              // Label each part
-              const centerX = vertices.reduce((sum, v) => sum + v.x, 0) / vertices.length;
-              const centerY = vertices.reduce((sum, v) => sum + v.y, 0) / vertices.length;
-              ctx.fillStyle = ctx.strokeStyle;
-              ctx.font = '10px Arial';
-              ctx.fillText(`P${partIndex}`, centerX, centerY);
             }
           }
         });
@@ -176,29 +169,14 @@ export class ShapeRenderer {
       ctx.translate(shape.position.x, shape.position.y);
       ctx.rotate(shape.rotation);
       
-      shape.vertices.forEach((v, i) => {
+      shape.vertices.forEach(v => {
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         ctx.arc(v.x, v.y, 3, 0, Math.PI * 2);
         ctx.fill();
-        
-        // Label vertex
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = '8px Arial';
-        ctx.fillText(`V${i}`, v.x + 5, v.y - 5);
       });
       
       ctx.restore();
-    }
-    
-    // Draw additional physics body info
-    if (shape.body) {
-      ctx.fillStyle = '#00FFFF';
-      ctx.font = '10px Arial';
-      ctx.textAlign = 'left';
-      const infoY = shape.position.y + 40;
-      ctx.fillText(`Static: ${shape.body.isStatic}`, shape.position.x - 40, infoY);
-      ctx.fillText(`Parts: ${shape.body.parts ? shape.body.parts.length : 0}`, shape.position.x - 40, infoY + 12);
     }
     
     ctx.restore();

@@ -686,32 +686,37 @@ export class GameRenderManager implements IGameRenderManager {
     if (!this.state.ctx || !this.gameStateManager) return;
 
     const gameState = this.gameStateManager.getGameState();
+    const gameStatus = gameState.gameOver
+      ? 'Game over'
+      : gameState.levelComplete
+        ? 'Level complete'
+        : gameState.gameStarted
+          ? 'Running'
+          : 'Ready';
+    const panelWidth = 270;
+    const panelHeight = 68;
+    const panelX = this.state.virtualGameWidth - panelWidth - 10;
+    const panelY = 100;
 
     // Render debug panel background
     this.state.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    this.state.ctx.fillRect(this.state.virtualGameWidth - 250, 100, 240, 200);
+    this.state.ctx.fillRect(panelX, panelY, panelWidth, panelHeight);
 
     // Render debug info text
     this.state.ctx.fillStyle = '#FFFFFF';
     this.state.ctx.font = '12px monospace';
     this.state.ctx.textAlign = 'left';
 
-    let debugY = 120;
+    let debugY = panelY + 18;
     const debugLines = [
-      `Game Started: ${gameState.gameStarted}`,
-      `Game Over: ${gameState.gameOver}`,
-      `Level Complete: ${gameState.levelComplete}`,
-      `Current Level: ${gameState.currentLevel}`,
-      `Level Score: ${gameState.levelScore}`,
-      `Total Score: ${gameState.totalScore}`,
-      `Visible Layers: ${this.state.visibleLayers.length}`,
-      `Total Screws: ${this.state.allScrews.length}`,
-      `Progress: ${gameState.progressData.progress.toFixed(1)}%`
+      `State: ${gameStatus}`,
+      `Level: ${gameState.currentLevel} | Score: ${gameState.levelScore} (${gameState.totalScore} total)`,
+      `Layers: ${this.state.visibleLayers.length} | Screws: ${this.state.allScrews.length} | ${gameState.progressData.progress.toFixed(1)}%`
     ];
 
     debugLines.forEach(line => {
-      this.state.ctx!.fillText(line, this.state.virtualGameWidth - 240, debugY);
-      debugY += 15;
+      this.state.ctx!.fillText(line, panelX + 10, debugY);
+      debugY += 17;
     });
   }
 
