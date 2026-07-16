@@ -1,32 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
+
+const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)';
+
+// ARC-009: bind the prefers-color-scheme media query as a useSyncExternalStore
+// external store instead of reading it in a useEffect. The snapshot is a
+// primitive boolean, so it is referentially stable and never loops.
+function subscribeThemeChange(listener: () => void): () => void {
+  const mediaQuery = window.matchMedia(DARK_MEDIA_QUERY);
+  mediaQuery.addEventListener('change', listener);
+  return () => mediaQuery.removeEventListener('change', listener);
+}
+
+function readThemeSnapshot(): boolean {
+  return window.matchMedia(DARK_MEDIA_QUERY).matches;
+}
+
+function readServerSnapshot(): boolean {
+  return false;
+}
 
 /**
- * Hook for detecting and managing dark mode preferences
+ * Hook for detecting dark mode preferences.
  */
-export const useDarkMode = () => {
-  const [isDarkMode, setIsDarkMode] = useState(false);
-
-  useEffect(() => {
-    // Check if running in browser
-    if (typeof window === 'undefined') return;
-
-    // Check initial dark mode preference
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    setIsDarkMode(mediaQuery.matches);
-
-    // Listen for changes in color scheme preference
-    const handleChange = (event: MediaQueryListEvent) => {
-      setIsDarkMode(event.matches);
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-
-    return () => {
-      mediaQuery.removeEventListener('change', handleChange);
-    };
-  }, []);
-
-  return isDarkMode;
-};
+export const useDarkMode = (): boolean =>
+  useSyncExternalStore(subscribeThemeChange, readThemeSnapshot, readServerSnapshot);

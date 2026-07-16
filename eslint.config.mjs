@@ -11,15 +11,14 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
-    // This rule (new in eslint-plugin-react-hooks v7, bundled with
-    // eslint-config-next 16.2.10) flags effects that call setState. The game
-    // UI polls were migrated to useSyncExternalStore (ARC-009/ARC-022), so
-    // GameCanvas is clean under this rule. It stays OFF because four editor-
-    // side violations remain (PropertyPanel.tsx:151, SimulationControls.tsx:31,
-    // ToolPalette.tsx:46, useDarkMode.ts:17) — re-enable after those are
-    // migrated. Tracking in the ARC-009 follow-up.
+    // react-hooks/set-state-in-effect (new in eslint-plugin-react-hooks v7,
+    // bundled with eslint-config-next 16.2.10) flags effects that call setState.
+    // The game UI (ARC-009/ARC-022) and the four editor components — PropertyPanel,
+    // SimulationControls, ToolPalette, useDarkMode — now derive from external
+    // stores via useSyncExternalStore instead of subscribe + setState-in-effect,
+    // so the rule is enforced.
     rules: {
-      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/set-state-in-effect": "error",
       // ARC-010: no raw console.log/info in app code — route through DebugLogger
       // (which gates output behind DEBUG_CONFIG). warn/error are allowlisted
       // (legitimate runtime diagnostics). Diagnostic/sink utilities that use

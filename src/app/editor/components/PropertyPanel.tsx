@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useSyncExternalStore, useCallback } from 'react';
 import { EditorManager } from '@/editor/core/EditorManager';
-import { ShapeDefinition } from '@/types/shapes';
 import { EditorTheme } from '@/editor/utils/theme';
 import { GridControls } from '@/editor/components/GridControls';
 import { planPropertyChange } from '@/app/editor/utils/propertyChangePlanner';
@@ -24,23 +23,25 @@ interface PropertyPanelProps {
 }
 
 export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, theme }) => {
-  const [currentShape, setCurrentShape] = useState<ShapeDefinition | null>(null);
   const [collapsed, setCollapsed] = useState<{ [section: string]: boolean }>({});
 
-  useEffect(() => {
-    if (!editorManager) return;
-
-    const editorState = editorManager.getEditorState();
-
-    const unsubscribe = editorState.onStateChange((state) => {
-      setCurrentShape(state.currentShape);
-    });
-
-    // Initial state
-    setCurrentShape(editorState.getCurrentShape());
-
-    return unsubscribe;
-  }, [editorManager]);
+  // ARC-009: currentShape derives from the editor-state store via
+  // useSyncExternalStore. getCurrentShape() returns a stable reference that
+  // only changes when a property edit deep-clones the shape, so non-shape state
+  // changes (e.g. toggling simulation) don't re-render this panel. Replaces the
+  // subscribe-in-effect + setState initial-sync QA-004 deliberately left.
+  const subscribeCurrentShape = useCallback(
+    (listener: () => void) => {
+      if (!editorManager) return () => {};
+      return editorManager.getEditorState().onStateChange(listener);
+    },
+    [editorManager],
+  );
+  const readCurrentShape = useCallback(
+    () => (editorManager ? editorManager.getEditorState().getCurrentShape() : null),
+    [editorManager],
+  );
+  const currentShape = useSyncExternalStore(subscribeCurrentShape, readCurrentShape, () => null);
 
   const handlePropertyChange = useCallback(async (path: string, value: unknown) => {
     if (!editorManager) return;

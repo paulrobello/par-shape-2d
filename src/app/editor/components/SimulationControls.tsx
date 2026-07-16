@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useSyncExternalStore, useCallback } from 'react';
 import { EditorManager } from '@/editor/core/EditorManager';
 import { EditorTheme } from '@/editor/utils/theme';
 
@@ -10,30 +10,44 @@ interface SimulationControlsProps {
 }
 
 export const SimulationControls: React.FC<SimulationControlsProps> = ({ editorManager, theme }) => {
-  const [isSimulating, setIsSimulating] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [debugMode, setDebugMode] = useState(false);
-  const [hasShape, setHasShape] = useState(false);
 
-  useEffect(() => {
-    if (!editorManager) return;
-
-    const editorState = editorManager.getEditorState();
-    
-    const unsubscribe = editorState.onStateChange((state) => {
-      setIsSimulating(state.simulationRunning);
-      setDebugMode(state.debugMode);
-      setHasShape(state.currentShape !== null);
-    });
-
-    // Initial state
-    const currentState = editorState.getState();
-    setIsSimulating(currentState.simulationRunning);
-    setDebugMode(currentState.debugMode);
-    setHasShape(currentState.currentShape !== null);
-
-    return unsubscribe;
-  }, [editorManager]);
+  // ARC-009: the simulation/debug/hasShape flags derive from the editor-state
+  // store via useSyncExternalStore (boolean primitives — referentially stable),
+  // replacing the subscribe-in-effect + setState initial-sync. isPaused is the
+  // only local flag (toggled from button handlers, never read from the store).
+  const subscribeEditorState = useCallback(
+    (listener: () => void) => {
+      if (!editorManager) return () => {};
+      return editorManager.getEditorState().onStateChange(listener);
+    },
+    [editorManager],
+  );
+  const isSimulating = useSyncExternalStore(
+    subscribeEditorState,
+    useCallback(
+      () => (editorManager ? editorManager.getEditorState().getState().simulationRunning : false),
+      [editorManager],
+    ),
+    () => false,
+  );
+  const debugMode = useSyncExternalStore(
+    subscribeEditorState,
+    useCallback(
+      () => (editorManager ? editorManager.getEditorState().getState().debugMode : false),
+      [editorManager],
+    ),
+    () => false,
+  );
+  const hasShape = useSyncExternalStore(
+    subscribeEditorState,
+    useCallback(
+      () =>
+        editorManager ? editorManager.getEditorState().getState().currentShape !== null : false,
+      [editorManager],
+    ),
+    () => false,
+  );
 
   const handleToggleSimulation = useCallback(async () => {
     if (!editorManager || !hasShape) return;
