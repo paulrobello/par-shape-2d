@@ -108,49 +108,16 @@ export class ShapeValidator {
       }
     }
 
-    // Validate dimensions
-    const dimensionsResult = this.validateDimensions(def.dimensions, applyDefaults);
-    if (!dimensionsResult.isValid) {
-      errors.push(...dimensionsResult.errors);
-    } else if (dimensionsResult.appliedDefaults) {
-      appliedDefaults.push(...dimensionsResult.appliedDefaults);
-      def.dimensions = dimensionsResult.validatedData;
-    }
-
-    // Validate physics
-    const physicsResult = this.validatePhysics(def.physics);
-    if (!physicsResult.isValid) {
-      errors.push(...physicsResult.errors);
-    }
-
-    // Validate rendering
-    const renderingResult = this.validateRendering(def.rendering);
-    if (!renderingResult.isValid) {
-      errors.push(...renderingResult.errors);
-    }
-
-    // Validate screw placement
-    const screwResult = this.validateScrewPlacement(def.screwPlacement, applyDefaults);
-    if (!screwResult.isValid) {
-      errors.push(...screwResult.errors);
-    } else if (screwResult.appliedDefaults) {
-      appliedDefaults.push(...screwResult.appliedDefaults);
-      def.screwPlacement = screwResult.validatedData;
-    }
+    // Validate each section, collecting errors and applied defaults.
+    this.mergeValidatedSection(this.validateDimensions(def.dimensions, applyDefaults), def, 'dimensions', errors, appliedDefaults);
+    this.mergeValidatedSection(this.validatePhysics(def.physics), def, 'physics', errors, appliedDefaults);
+    this.mergeValidatedSection(this.validateRendering(def.rendering), def, 'rendering', errors, appliedDefaults);
+    this.mergeValidatedSection(this.validateScrewPlacement(def.screwPlacement, applyDefaults), def, 'screwPlacement', errors, appliedDefaults);
 
     // Validate optional fields with defaults
     if (applyDefaults) {
-      const visualResult = this.validateVisual(def.visual);
-      if (visualResult.appliedDefaults) {
-        appliedDefaults.push(...visualResult.appliedDefaults);
-        def.visual = visualResult.validatedData;
-      }
-
-      const behaviorResult = this.validateBehavior(def.behavior);
-      if (behaviorResult.appliedDefaults) {
-        appliedDefaults.push(...behaviorResult.appliedDefaults);
-        def.behavior = behaviorResult.validatedData;
-      }
+      this.mergeValidatedSection(this.validateVisual(def.visual), def, 'visual', errors, appliedDefaults);
+      this.mergeValidatedSection(this.validateBehavior(def.behavior), def, 'behavior', errors, appliedDefaults);
     }
 
     // Check for unexpected fields in strict mode
@@ -182,6 +149,26 @@ export class ShapeValidator {
     }
 
     return result;
+  }
+
+  /**
+   * Merge one section's validation result: push errors when invalid, otherwise
+   * apply any defaults to the cloned definition. Sections without an `isValid`
+   * flag (visual/behavior) only ever apply defaults.
+   */
+  private static mergeValidatedSection(
+    result: { isValid?: boolean; errors?: string[]; appliedDefaults?: string[]; validatedData?: unknown },
+    def: Record<string, unknown>,
+    field: string,
+    errors: string[],
+    appliedDefaults: string[],
+  ): void {
+    if (result.isValid === false) {
+      errors.push(...(result.errors ?? []));
+    } else if (result.appliedDefaults) {
+      appliedDefaults.push(...result.appliedDefaults);
+      def[field] = result.validatedData;
+    }
   }
 
   /**
