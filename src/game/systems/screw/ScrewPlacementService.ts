@@ -10,6 +10,7 @@ import { GAME_CONFIG, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { getRandomScrewColor } from '@/game/utils/Colors';
 import { randomIntBetween } from '@/game/utils/MathUtils';
+import { levelRandom } from '@/game/utils/SeededRandom';
 import {
   calculateScrewPositionsLegacy,
   getShapeDefinition,
@@ -105,7 +106,7 @@ export class ScrewPlacementService implements IScrewPlacementService {
       DebugLogger.logPhysics(`  Body.inertia: ${shape.body.inertia.toFixed(3)}`);
       
       // Add a very small rotational nudge to get things moving
-      const nudgeDirection = Math.random() > 0.5 ? 1 : -1;
+      const nudgeDirection = levelRandom() > 0.5 ? 1 : -1;
       const nudgeAmount = 0.001;
       Body.setAngularVelocity(shape.body, nudgeDirection * nudgeAmount);
       

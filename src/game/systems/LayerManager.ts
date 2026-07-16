@@ -12,6 +12,7 @@ import { GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG, getTotalLayer
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { ScrewColor } from '@/types/game';
 import { randomIntBetween } from '@/game/utils/MathUtils';
+import { beginLevelRng, endLevelRng, levelRandom } from '@/game/utils/SeededRandom';
 import {
   BoundsChangedEvent,
   LevelStartedEvent,
@@ -429,8 +430,8 @@ export class LayerManager extends BaseSystem {
         const usableHeight = Math.max(100, maxHeight - 2 * shapeMargin);
         
         const position = {
-          x: layer.bounds.x + shapeMargin + Math.random() * usableWidth,
-          y: layer.bounds.y + shapeMargin + Math.random() * usableHeight,
+          x: layer.bounds.x + shapeMargin + levelRandom() * usableWidth,
+          y: layer.bounds.y + shapeMargin + levelRandom() * usableHeight,
         };
         
         const shape = ShapeFactory.createRandomShape(
@@ -901,44 +902,49 @@ export class LayerManager extends BaseSystem {
    */
   public initializeLevel(levelNumber: number): void {
     if (this.getIsDestroyed()) return;
-    // Clear existing layers
-    this.clearAllLayers();
-    
-    // Reset layer generation counter for new level and update total layers for this level
-    this.state.layersGeneratedThisLevel = 0;
-    this.state.totalLayersForLevel = getTotalLayersForLevel(levelNumber);
-    
-    // Generate ALL layers for the level upfront, but only make some visible
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Generating all ${this.state.totalLayersForLevel} layers for level ${levelNumber}`);
-    
-    for (let i = 0; i < this.state.totalLayersForLevel; i++) {
-      // Create ALL layers with fade-in capability
-      const layer = this.createLayer(true); // Always enable fade-in
-      this.generateShapesForLayer(layer);
-      
-      // Initial layers (0-3) start fully visible, hidden layers (4+) start ready for fade-in
-      if (i >= GAME_CONFIG.layer.maxVisible) {
-        layer.makeHidden();
-        // Disable physics for hidden layers
-        this.disableLayerPhysics(layer);
-        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated but hidden with physics disabled and fade-in ready`);
-      } else {
-        // Initial visible layers start with full opacity (fade already complete)
-        layer.fadeOpacity = 1.0;
-        layer.fadeStartTime = 0;
-        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated and visible with fade-in capability`);
-      }
-    }
-    
-    this.state.layersGeneratedThisLevel = this.state.totalLayersForLevel;
-    
-    // Ensure layer indices are properly updated after all layers and shapes are created
-    this.updateLayerIndices();
-    
-    // Update layer visibility to emit final LayersUpdatedEvent after all layers are initialized
-    this.updateLayerVisibility();
+    beginLevelRng(levelNumber);
+    try {
+      // Clear existing layers
+      this.clearAllLayers();
 
-    DebugLogger.logLayer(`Initialized level ${levelNumber} with ${this.state.totalLayersForLevel} total layers. ${GAME_CONFIG.layer.maxVisible} visible initially.`);
+      // Reset layer generation counter for new level and update total layers for this level
+      this.state.layersGeneratedThisLevel = 0;
+      this.state.totalLayersForLevel = getTotalLayersForLevel(levelNumber);
+
+      // Generate ALL layers for the level upfront, but only make some visible
+      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Generating all ${this.state.totalLayersForLevel} layers for level ${levelNumber}`);
+
+      for (let i = 0; i < this.state.totalLayersForLevel; i++) {
+        // Create ALL layers with fade-in capability
+        const layer = this.createLayer(true); // Always enable fade-in
+        this.generateShapesForLayer(layer);
+
+        // Initial layers (0-3) start fully visible, hidden layers (4+) start ready for fade-in
+        if (i >= GAME_CONFIG.layer.maxVisible) {
+          layer.makeHidden();
+          // Disable physics for hidden layers
+          this.disableLayerPhysics(layer);
+          DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated but hidden with physics disabled and fade-in ready`);
+        } else {
+          // Initial visible layers start with full opacity (fade already complete)
+          layer.fadeOpacity = 1.0;
+          layer.fadeStartTime = 0;
+          DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Layer ${i + 1} generated and visible with fade-in capability`);
+        }
+      }
+
+      this.state.layersGeneratedThisLevel = this.state.totalLayersForLevel;
+
+      // Ensure layer indices are properly updated after all layers and shapes are created
+      this.updateLayerIndices();
+
+      // Update layer visibility to emit final LayersUpdatedEvent after all layers are initialized
+      this.updateLayerVisibility();
+
+      DebugLogger.logLayer(`Initialized level ${levelNumber} with ${this.state.totalLayersForLevel} total layers. ${GAME_CONFIG.layer.maxVisible} visible initially.`);
+    } finally {
+      endLevelRng();
+    }
   }
 
   /**

@@ -5,6 +5,7 @@ import { ShapeDefinition, ShapeDimensions } from '@/types/shapes';
 import { PHYSICS_CONSTANTS, SHAPE_TINTS, UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { randomBetween } from '@/game/utils/MathUtils';
+import { levelRandom } from '@/game/utils/SeededRandom';
 import { ShapeRegistry } from './ShapeRegistry';
 import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/PhysicsInit';
 
@@ -34,7 +35,7 @@ export class ShapeFactory {
     
     for (let retry = 0; retry < maxRetries; retry++) {
       // Select a random shape definition
-      const definition = enabledShapes[Math.floor(Math.random() * enabledShapes.length)];
+      const definition = enabledShapes[Math.floor(levelRandom() * enabledShapes.length)];
       
       DebugLogger.logShapeCreation(`🎯 Attempt ${retry + 1}: Selected shape "${definition.id}" (${definition.category})`);
 
@@ -303,7 +304,7 @@ export class ShapeFactory {
       case 'composite':
         if (definition.id === 'capsule') {
           // Random number of screws determines width
-          const screwCount = Math.floor(Math.random() * 4) + 2; // 2-5 screws
+          const screwCount = Math.floor(levelRandom() * 4) + 2; // 2-5 screws
           const screwRadius = UI_CONSTANTS.screws.radius;
           const spacing = 5;
           const width = screwCount * (screwRadius * 2) + (screwCount - 1) * spacing;
