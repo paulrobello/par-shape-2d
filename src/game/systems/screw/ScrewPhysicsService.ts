@@ -312,6 +312,11 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
     }
     
     // Debug logging for single-screw composite bodies
+    this.logSingleScrewCompositeBodies();
+  }
+
+  /** Diagnostic-only: logs single-screw composite body alignment when physics debug is on. */
+  private logSingleScrewCompositeBodies(): void {
     if (DEBUG_CONFIG.logPhysicsDebug) {
       for (const shape of this.state.allShapes) {
         const shapeScrews = this.getScrewsForShape(shape.id).filter(s => !s.isCollected && !s.isBeingCollected && !s.isInContainer);
