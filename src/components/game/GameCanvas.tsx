@@ -4,13 +4,13 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { SystemCoordinator } from '@/game/core/SystemCoordinator';
 import { EventFlowValidator } from '@/game/core/EventFlowValidator';
 import { GameEvent } from '@/game/events/EventTypes';
-import { GAME_CONFIG, getTotalLayersForLevel, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { GAME_CONFIG, getTotalLayersForLevel, DEBUG_CONFIG, UI_CONSTANTS } from '@/shared/utils/Constants';
 import { DeviceDetection } from '@/game/utils/DeviceDetection';
 import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
 import { DebugUtils } from '@/shared/utils/DebugUtils';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { getInlineButtonStyle } from '@/shared/styles/ButtonStyles';
-import { GAME_OVERLAY_COLORS } from '@/shared/rendering/styles/ColorTheme';
+import { GAME_OVERLAY_COLORS, hexToRgba } from '@/shared/rendering/styles/ColorTheme';
 import { GameStore, useGameManagerState } from './gameStore';
 
 // Type guard for Visual Viewport API support
@@ -420,14 +420,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
               left: 0,
               right: 0,
               bottom: 0,
-              backgroundColor: 'rgba(44, 62, 80, 0.95)',
+              backgroundColor: hexToRgba(GAME_OVERLAY_COLORS.surface, 0.95),
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
               alignItems: 'center',
               cursor: 'pointer',
               padding: '20px',
-              zIndex: 1002
+              zIndex: UI_CONSTANTS.zIndex.startScreenOverlay
             }}
           >
             <div style={{
@@ -441,7 +441,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
                 fontWeight: 'bold',
                 marginBottom: '20px',
                 color: GAME_OVERLAY_COLORS.titleAccent,
-                textShadow: '2px 2px 4px rgba(0,0,0,0.5)'
+                textShadow: `2px 2px 4px ${hexToRgba('#000000', 0.5)}`
               }}>
                 PAR Shape 2D
               </h1>
@@ -477,7 +477,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
                 padding: '15px 30px',
                 border: `2px solid ${GAME_OVERLAY_COLORS.successAccent}`,
                 borderRadius: '12px',
-                backgroundColor: 'rgba(46, 204, 113, 0.1)',
+                backgroundColor: hexToRgba(GAME_OVERLAY_COLORS.successAccent, 0.1),
                 animation: 'pulse 2s infinite'
               }}>
                 🎮 Click anywhere to start!
@@ -545,7 +545,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           fontSize: '18px',
           fontWeight: 'bold',
           textAlign: 'center',
-          zIndex: 1003
+          zIndex: UI_CONSTANTS.zIndex.initializingStatus
         }}>
           <p>⏳ Initializing game systems...</p>
         </div>

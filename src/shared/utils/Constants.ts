@@ -244,6 +244,13 @@ export const UI_CONSTANTS = {
     medium: 8,
     large: 16,
   },
+  // Stacking order for full-viewport canvas overlays (higher renders above
+  // lower). Both currently used by GameCanvas overlays; keep gap-free so a new
+  // overlay can slot between/above without renumbering neighbors.
+  zIndex: {
+    startScreenOverlay: 1002,
+    initializingStatus: 1003,
+  },
 } as const;
 
 // =============================================================================
