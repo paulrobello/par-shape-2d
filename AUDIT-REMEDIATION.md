@@ -3,7 +3,7 @@
 > **Project**: par-shape-2d (2D physics puzzle game + shape editor)
 > **Audit Date**: 2026-07-15 · **Remediation Date**: 2026-07-15
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
-> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **246/246 tests**, build success)
+> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **266/266 tests**, build success)
 
 ## Commits (36 refactor + this doc)
 **Initial + extended pass (11):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
@@ -13,6 +13,7 @@
 **QA-003 hotspot pass 3 (6):** `2a92c61` computeRemainingScrewCounts (cc 21→≤20, per-phase helpers — fixed a regression pass 2 introduced) · `fd1d146` getShapePath (cc 23→≤20, pure `describeShapePath` descriptor + 23 tests) · `601c4c4` renderBodyDebug (cc 22→≤20, per-overlay helpers) · `ef4944a` updateScrewPositions (cc 21→≤20, diagnostic block → helper) · `f8667ca` removeConstraintOnly (cc 21→≤20, post-removal dynamics → helper) · `4923fa5` handlePhysicsBodyAdded (cc 23→≤20, trace + source-filter guard → helpers). **Closes QA-003 for all code outside the QA-004-deferred `PropertyPanel.tsx`.**
 **QA-004 PropertyPanel split (5):** `3f07c12` planPropertyChange (handler cc 37→≤2, pure planner + 13 tests) · `915e7da` dimension/screw field descriptors (body cc 37→≤20, +17 tests) · `cc974c5` FormField coercion + shared input style (cc 21→≤20, +8 tests) · `4270f81` extract `FormField` into its own component · `822f103` typed descriptors for all sections, drop the `as unknown as Record<…>` casts. **Resolves QA-004. A full-codebase `complexity` sweep now returns 0 functions over cc 20 everywhere — including `PropertyPanel.tsx`.**
 **ARC-009 rule re-enable (1):** `6696de0` migrate 4 editor components (PropertyPanel, SimulationControls, ToolPalette, useDarkMode) to `useSyncExternalStore`, re-enable `react-hooks/set-state-in-effect` at error. **Resolves ARC-009.**
+**QA-006 container-slot pass (2):** `f3d49d2` STEP 0 — remove dead `getContainerBySlotIndex` · `49c4bce` extract `ContainerSlotRegistry` (dual container storage + fixed-slot bookkeeping) out of `ContainerManager`.
 **Report updates (5):** `a940658` · `9e84845` · `7fb2984` · `8dfa78e` · this commit (inter-pass status snapshots).
 
 ---
@@ -38,13 +39,13 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 | Tier-D — ARC-009 useSyncExternalStore | ✅ | ARC-009 (store + poll removal + 4 editor components migrated + rule re-enabled at error) |
 | Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
 | Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
-| Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; other managers/responsibilities remain) |
+| Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; ContainerSlotRegistry extracted from ContainerManager; ScrewManager / GeometryRenderer / LayerManager-residuals / ContainerManager-residuals remain) |
 | Tier-D — QA-003 strategy registries | ✅ | QA-003 (all functions ≤ cc 20; full-codebase `complexity` sweep returns 0 violations) |
 | QA-004 — PropertyPanel God component split | ✅ | QA-004 (880→227-line orchestrator + `FormField` extracted; pure descriptors + planner; 0 `as unknown` casts) |
 | Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 66 of 69 issues fully resolved**. In progress/partial: QA-006 (1 collaborator extracted), ARC-021 (palette done, Tailwind remains). ARC-009 is now **fully resolved** — all four editor components migrated to `useSyncExternalStore` and `react-hooks/set-state-in-effect` re-enabled at error (lint 0/0). QA-003 is complete (0 cc>20 anywhere). QA-004 is resolved — `PropertyPanel` is now a 227-line orchestrator with `FormField` extracted and all field logic in pure, tested descriptors. SEC-002 partial (externally blocked). All gates green; 246 tests.
+**Overall: 66 of 69 issues fully resolved**. In progress/partial: QA-006 (2 collaborators extracted), ARC-021 (palette done, Tailwind remains). ARC-009 is now **fully resolved** — all four editor components migrated to `useSyncExternalStore` and `react-hooks/set-state-in-effect` re-enabled at error (lint 0/0). QA-003 is complete (0 cc>20 anywhere). QA-004 is resolved — `PropertyPanel` is now a 227-line orchestrator with `FormField` extracted and all field logic in pure, tested descriptors. SEC-002 partial (externally blocked). All gates green; 246 tests.
 
 ---
 
@@ -130,6 +131,18 @@ Snapshot stability was the crux and was verified per store: every bound slice is
 
 ---
 
+## Resolved in the QA-006 container-slot pass
+
+Advanced QA-006 by a **second** collaborator extraction, mirroring the `LayerScrewReadinessTracker` precedent. `ContainerManager` (838 lines) kept a dual representation of its containers — an insertion-order `containers[]` list *and* a position `containerSlots[]` array — smeared across ~6 methods with an *implicit* keep-in-sync invariant. That bookkeeping is now centralized in a new `ContainerSlotRegistry`, leaving the manager to its actual job (planning wiring, transfer handling, fade animation, level-completion burst FX).
+
+- **[ContainerSlotRegistry]** Pure data structure (no Matter.js / canvas / events / timers) owning both views: `all()` (insertion order), `inSlotOrder()` (slot order = visual render order), `atSlot` / `slotIndexOf` / `findVacantSlot` / `findPreferredVacantSlot(prefs, used)` / `place` / `remove` / `clear` / `forEachSlot`. The preferred-slot logic carries a `usedPreferred` set so a replacement batch never claims the same preferred slot twice. `MAX_SLOTS` constant lives here. 20 characterization tests.
+- **[ContainerManager]** Every storage site delegates: `applyContainerPlan` (clear-existing + conservative add), `createReplacementContainersWithFadeIn`, `handleContainerFilled` removal timer, `getContainers`, `findAvailableContainer`, `getAvailableHolesByColor`, `updateContainerAnimations`, `checkForLastContainerRemoval`, `repositionAllContainers`, teardown. `MAX_CONTAINER_SLOTS` → `ContainerSlotRegistry.MAX_SLOTS`. The `handleContainerFilled` timer's separate slot-free + array-splice collapse into one `slots.remove()` that returns the freed slot.
+- **[STEP 0]** First removed the dead private `getContainerBySlotIndex` (referenced only at its own definition, verified repo-wide) in its own commit, per the pre-refactor dead-code rule.
+
+Behavior-preserving: same dual-array semantics, same emit order, same slot-assignment precedence (preferred-then-vacant, one preferred slot per batch). The container-result and emit paths are unchanged. `ContainerManager` 838 → 799 lines.
+
+---
+
 ## Behavioral changes to verify before merge 🔧
 
 Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow.
@@ -148,6 +161,8 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 12. **QA-004 — PropertyPanel split** (5 steps, all behavior-preserving; 43 new characterization tests pin the pure logic). The editor UI itself deserves a merge-time eyeball: open the editor, select a shape, and confirm every section renders and edits — **Basic** (id/name/category/enabled), **Dimensions** (toggle Type fixed↔random: width/height/radius/scale collapse to one field or expand to Min/Max; edit a `.min`/`.max` in fixed mode; set Sides; a radius disables width/height), **Physics**, **Rendering**, **Screw Placement** (switch strategy — corners/perimeter/grid/capsule show their fields; custom shows the canvas-click note; Min Separation always visible), **Visual**, **Behavior**. Random/Reset buttons should still work. The one gameplay-adjacent behavior is the dimension Type-switch math — verify a shape keeps sane dimensions after toggling fixed↔random (collapse-to-average and expand-to-±20% range).
 13. **ARC-009 — editor component sync mechanism** — PropertyPanel, SimulationControls, ToolPalette, and useDarkMode now read their state via `useSyncExternalStore` instead of subscribe-in-`useEffect`. The driving values are identical; only the binding mechanism changed, so this folds into the item-12 editor play-test. Confirm in the editor: the **Property Panel** reflects property edits live (and re-renders on a property change, *not* when you merely toggle simulation); the **Simulation Controls** reflect running / debug / has-shape state and the Play/Pause/Reset/Debug buttons work; the **Tool Palette** highlights the active tool and switches on click; **dark mode** (if exercised) follows the OS `prefers-color-scheme` preference.
 
+14. **QA-006 — ContainerSlotRegistry** (behavior-preserving; 20 characterization tests pin the registry in isolation). The container storage + fixed-slot layout was extracted out of `ContainerManager` into a collaborator; the integration deserves a merge-time eyeball folded into the existing QA-006 play-test: across a full level, confirm containers still **place** at level start (up to 4 fixed slots), **fill** as screws transfer in, **fade out + remove** when full, **fade in replacements** in the vacated/preferred slot, **reposition** on resize/bounds-change, and the **level-completion burst** still fires when the last container is removed.
+
 ---
 
 ## Still requires manual intervention (0 deferred + 3 partial)
@@ -156,7 +171,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 - **[QA-003] ✅ done.** Every function in `src/` is ≤ cc 20 (full-codebase `complexity` sweep returns 0 — including `PropertyPanel.tsx` after QA-004).
 - **[QA-004] ✅ resolved** — see "Resolved in the QA-004 pass" above. (`PropertyPanel` 880→227 lines, `FormField` extracted, all sections via typed descriptors, 0 `as unknown` casts.)
-- **[QA-006] (1 collaborator done)** `LayerScrewReadinessTracker` extracted from LayerManager. Remaining: LayerManager's other responsibilities + ScrewManager (903), ContainerManager (893), GeometryRenderer (894).
+- **[QA-006] (2 collaborators done)** `LayerScrewReadinessTracker` extracted from LayerManager; `ContainerSlotRegistry` extracted from ContainerManager (838 → 799 lines). Remaining: LayerManager's other responsibilities + ScrewManager (901), GeometryRenderer (893), and ContainerManager's residuals (transfer handling, fade animation, burst FX).
 - **[ARC-021] (partial)** — `style={{}}` → Tailwind migration + `PropertyPanel`/editor inline styles.
 - **[SEC-002] (partial)** — 2 moderate `next`→`postcss` vulns remain; need next ≥ 16.3.0 (latest stable 16.x is 16.2.10). `--force` downgrades next to 9.x. Build-time-only; re-run `npm audit fix` after the next release.
 
@@ -165,7 +180,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 ## Verification Results
 
 - **Build**: ✅ `next build` compiles, TS clean, all routes prerendered.
-- **Tests**: ✅ 20 files, **246/246** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), EditorShapeBodyBuilder 13 (QA-003), StrategyFieldValidators 19 (QA-003), PropertyRuleValidators 21 (QA-003), RemainingScrewCounter 13 (QA-003), ShapePathDescriptor 23 (QA-003 pass 3), **propertyChangePlanner 13** (QA-004), **propertyFieldDescriptors 22** (QA-004), **formFieldUtils 8** (QA-004).
+- **Tests**: ✅ 21 files, **266/266** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), **ContainerSlotRegistry 20** (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), EditorShapeBodyBuilder 13 (QA-003), StrategyFieldValidators 19 (QA-003), PropertyRuleValidators 21 (QA-003), RemainingScrewCounter 13 (QA-003), ShapePathDescriptor 23 (QA-003 pass 3), **propertyChangePlanner 13** (QA-004), **propertyFieldDescriptors 22** (QA-004), **formFieldUtils 8** (QA-004).
 - **Lint**: ✅ **0 errors, 0 warnings** (`no-console` enforced).
 - **Type Check**: ✅ `tsc --noEmit` clean.
 
@@ -173,6 +188,6 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 ## Next Steps
 
-1. **Merge-readiness**: the behavioral changes above are play-tested except this session's QA-004 editor changes and the ARC-009 editor-component migration — add them to the merge-time play-test per items 12–13. Branch `fix/audit-remediation` (48 commits) is ready to review/merge — **not pushed** (awaiting confirmation). All QA-004 refactors are behavior-preserving and characterization-test-pinned (43 new tests); the ARC-009 migration is behavior-preserving (same store values drive the same UI; only the React binding mechanism changed).
-2. **QA-003, QA-004, and ARC-009 are complete** — 0 cc>20 functions anywhere in `src/`, and `react-hooks/set-state-in-effect` is enforced at error. Remaining Tier-D work, in rough value order: **QA-006** (the remaining manager splits — ScrewManager 901, ContainerManager 838, GeometryRenderer 893, plus LayerManager's residual responsibilities after the readiness-tracker extraction); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel`/editor inline styles). Pattern that worked across QA-003 / QA-004 / ARC-009: characterize first → behavior-preserving extract/registry (or `useSyncExternalStore` for external-store bindings) → verify gate → commit → play-test core-logic changes.
+1. **Merge-readiness**: the behavioral changes above are play-tested except this session's QA-004 editor changes and the ARC-009 editor-component migration — add them to the merge-time play-test per items 12–13. Branch `fix/audit-remediation` (51 commits) is ready to review/merge — **not pushed** (awaiting confirmation). All QA-004 refactors are behavior-preserving and characterization-test-pinned (43 new tests); the ARC-009 migration is behavior-preserving (same store values drive the same UI; only the React binding mechanism changed).
+2. **QA-003, QA-004, and ARC-009 are complete** — 0 cc>20 functions anywhere in `src/`, and `react-hooks/set-state-in-effect` is enforced at error. Remaining Tier-D work, in rough value order: **QA-006** (the remaining manager splits — ScrewManager 901, GeometryRenderer 893, plus LayerManager's residual responsibilities and ContainerManager's transfer/animation/burst residuals; 2 collaborators already extracted: LayerScrewReadinessTracker, ContainerSlotRegistry); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel`/editor inline styles). Pattern that worked across QA-003 / QA-004 / ARC-009 / QA-006: characterize first → behavior-preserving extract/registry (or `useSyncExternalStore` for external-store bindings) → verify gate → commit → play-test core-logic changes.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
