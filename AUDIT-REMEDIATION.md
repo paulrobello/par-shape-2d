@@ -3,11 +3,12 @@
 > **Project**: par-shape-2d (2D physics puzzle game + shape editor)
 > **Audit Date**: 2026-07-15 · **Remediation Date**: 2026-07-15
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
-> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **86/86 tests**, build success)
+> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **114/114 tests**, build success)
 
-## Commits (19)
+## Commits (23)
 **Initial + extended pass (12):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
 **Tier-D execution pass (7):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation · `485cbb5` report update · `fccf47c` QA-006 (LayerScrewReadinessTracker extraction) · `20b25a0` QA-003 (ButtonStyles strategy registry).
+**QA-003 hotspot pass (3):** `4c7c68a` generateDimensions (cc 36→≤20, category registry) · `65b1b01` getPerimeterPoints (cc 30→≤20, pure fns) · `b711f19` isCircleIntersectingShape (cc 29→16, debug-gate hoist + Set).
 
 ---
 
@@ -33,11 +34,11 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 | Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
 | Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
 | Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; other managers/responsibilities remain) |
-| Tier-D — QA-003 strategy registries | ◑ partial | QA-003 (ButtonStyles.getButtonClasses done, cc 34→~8; 14 hotspots remain) |
+| Tier-D — QA-003 strategy registries | ◑ partial | QA-003 (4 of 15 hotspots done — ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape; all ≤ cc 20; 11 remain) |
 | Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 64 of 69 issues fully resolved** (ARC-007 + ARC-022 closed this pass). In progress/partial: QA-006 (1 collaborator extracted), QA-003 (1 of 15 hotspots), ARC-009 (core done, rule deferred), ARC-021 (palette done, Tailwind remains). Still fully deferred: QA-004 (`PropertyPanel` split). SEC-002 partial (externally blocked). All gates green; 86 tests.
+**Overall: 64 of 69 issues fully resolved**. In progress/partial: QA-006 (1 collaborator extracted), QA-003 (4 of 15 hotspots done, all ≤ cc 20), ARC-009 (core done, rule deferred), ARC-021 (palette done, Tailwind remains). Still fully deferred: QA-004 (`PropertyPanel` split). SEC-002 partial (externally blocked). All gates green; 114 tests.
 
 ---
 
@@ -50,6 +51,16 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 - **Restart fix + deterministic generation (not audit items; user-directed).** `restart()` previously emitted only `game:started` (re-sets the flag) and never `level:started`, so LayerManager never rebuilt — the button was a no-op (pre-existing since ARC-017). Fixed to regenerate. User then chose **deterministic per-level** generation: a mulberry32 PRNG seeded with the level number is active for the duration of `initializeLevel`, and every generation-path random call (shape type, screw count, positions, colors, screw-position shuffle) routes through it. Level N is now always the same layout across restart and new games. Runtime randomness (physics jitter, fireworks, subscription IDs) is untouched.
 - **[QA-006] (partial)** Extracted the screw-readiness tracking responsibility out of `LayerManager` into a new `LayerScrewReadinessTracker` (the audit's suggested collaborator) — owns the 6 bookkeeping fields, independently unit-tested (13 tests). Behavior-preserving (every emission/log/equality verified identical). **Remaining:** LayerManager still mixes layer lifecycle, shape generation, visibility; plus ScrewManager (903), ContainerManager (893), GeometryRenderer (894) splits.
 - **[QA-003] (partial)** `ButtonStyles.getButtonClasses` (cc 34) → ~8 via a `BUTTON_VARIANT_CLASSES` / `BUTTON_SIZE_CLASSES` registry (Tailwind-safe: full literal class strings, since JIT only detects literal classes). 14-case characterization test. **Remaining:** 14 hotspots — top `ShapeFactory.generateDimensions` (cc 36), `CollisionUtils.isCircleIntersectingShape` (35), and finishing the `PerimeterStrategy` migration for `Shape.getPerimeterPoints` (30).
+
+---
+
+## Resolved in the QA-003 hotspot pass (this session)
+
+Closed the three highest-complexity QA-003 hotspots (the top 3 by cc), each behavior-preserving and pinned by characterization tests:
+
+- **[ShapeFactory.generateDimensions] (cc 36 → ≤20)** Extracted the ~145-line `switch (category)` into a category-keyed `DimensionStrategy` registry in new `src/game/systems/DimensionGenerator.ts` (basic / polygon / path / composite). Randomness is injected via a `DimensionRng` interface so every branch is unit-testable with a deterministic fake; `ShapeFactory` wires the real `randomBetween` + `levelRandom` (preserving the exact RNG each call used, incl. the seeded capsule screw-count path). All debug logs and casts ported verbatim. 16 characterization tests pin every branch.
+- **[Shape.getPerimeterPoints] (cc 30 → ≤20)** Moved the per-type math into pure functions in new `src/game/utils/PerimeterPoints.ts` (circle / rectangle / polygon / capsule / vertexPath), each testable without a Matter.js body; the two private helpers (`calculatePerimeterLength`, `getPointAtDistance`) moved with them and were removed from `Shape`. Defaults keep the original `||` semantics (0-aware, not nullish). 12 characterization tests pin exact points.
+- **[CollisionUtils.isCircleIntersectingShape] (cc 29 → 16)** Hoisted the debug logging out of the dispatcher (`logScrewCollision` + two block helpers that share one `shouldLogBlocking` check, since it is stateful — one log per click) and replaced the 4-way concave-type `||` with a `CONCAVE_VERTEX_TYPES` Set. **No collision-result path changed** — the same stage runs and the same sub-function executes for every input; only debug-log orchestration and the (equivalent) type-membership check differ.
 
 ---
 
@@ -70,7 +81,7 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 
 The genuinely large refactors the audit classified as long-term; they need characterization **and** system tests first:
 
-- **[QA-003] (1/15 done)** `ButtonStyles.getButtonClasses` done. 14 hotspots remain — top: `ShapeFactory.generateDimensions` (cc 36), `CollisionUtils.isCircleIntersectingShape` (35), `Shape.getPerimeterPoints` (30, finish `PerimeterStrategy` migration).
+- **[QA-003] (4/15 done)** ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape all ≤ cc 20. 11 hotspots remain — top: `ShapeEditorManager.createShape` (cc 28), `ScrewEventHandler.handleRemainingScrewCountsRequested` (27), `ScrewManager.handleScrewClicked` (27), `PropertyManager.validateProperty` (24), `ShapeRenderer.getShapePath` (23), `ShapeValidator.validateStrategySpecificFields` (23).
 - **[QA-004]** Fix `ShapeDefinition` typing, split the 880-line `PropertyPanel` God component. Large. (Also unblocks the ARC-009 eslint rule re-enable.)
 - **[QA-006] (1 collaborator done)** `LayerScrewReadinessTracker` extracted from LayerManager. Remaining: LayerManager's other responsibilities + ScrewManager (903), ContainerManager (893), GeometryRenderer (894).
 - **[ARC-009] (partial)** — `react-hooks/set-state-in-effect` re-enable blocked on 4 editor-file violations.
@@ -82,7 +93,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 ## Verification Results
 
 - **Build**: ✅ `next build` compiles, TS clean, all routes prerendered.
-- **Tests**: ✅ 10 files, **86/86** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, **BaseSystem.liveness 5** (ARC-007), **gameStore 8** (ARC-009/022), **SeededRandom 7** (deterministic gen), **LayerScrewReadinessTracker 13** (QA-006), **ButtonStyles 14** (QA-003).
+- **Tests**: ✅ 12 files, **114/114** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), ButtonStyles 14 (QA-003), **DimensionGenerator 16** (QA-003), **PerimeterPoints 12** (QA-003).
 - **Lint**: ✅ **0 errors, 0 warnings** (`no-console` enforced).
 - **Type Check**: ✅ `tsc --noEmit` clean.
 
@@ -90,6 +101,6 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 ## Next Steps
 
-1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (19 commits, ~125 files changed) is ready to review/merge — **not pushed** (awaiting confirmation).
-2. **Resume Tier-D** (fresh session, per user): QA-003 (14 hotspots left), QA-006 (remaining manager splits), QA-004 (`PropertyPanel`). Pattern that worked: characterization test up front → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes. QA-004 also unblocks the ARC-009 eslint rule.
+1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (23 commits, 122 files changed) is ready to review/merge — **not pushed** (awaiting confirmation). This session's 3 QA-003 refactors are behavior-preserving and characterization-test-pinned; add them to the merge-time play-test alongside the prior behavioral changes.
+2. **Resume Tier-D** (fresh session, per user): QA-003 (11 hotspots left — the top-3 cc offenders are now done; next: `ShapeEditorManager.createShape` cc 28, `ScrewEventHandler.handleRemainingScrewCountsRequested` 27, `ScrewManager.handleScrewClicked` 27), QA-006 (remaining manager splits), QA-004 (`PropertyPanel`). Pattern that worked: characterization test up front → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes. QA-004 also unblocks the ARC-009 eslint rule.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
