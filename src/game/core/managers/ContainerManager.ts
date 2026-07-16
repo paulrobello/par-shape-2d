@@ -4,7 +4,7 @@
  */
 
 import { BaseSystem } from '../BaseSystem';
-import { Container, ScrewColor } from '@/types/game';
+import { Container, ScrewColor, Vector2 } from '@/types/game';
 import { GAME_CONFIG, UI_CONSTANTS, DEBUG_CONFIG, ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { ContainerPlanner, ContainerPlan } from '../../utils/ContainerPlanner';
@@ -21,7 +21,6 @@ import {
   ContainerRemovedEvent,
   
 } from '../../events/EventTypes';
-import { LevelCompletionBurstEffect } from '@/shared/rendering/components/LevelCompletionBurstEffect';
 import { HapticUtils } from '@/shared/utils/HapticUtils';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
@@ -29,6 +28,7 @@ import { ThrottleUtils } from '@/shared/utils/ThrottleUtils';
 import { TimerRegistry } from '@/shared/utils/TimerRegistry';
 import { EventBus } from '../../events/EventBus';
 import { ContainerSlotRegistry } from './ContainerSlotRegistry';
+import { LevelCompletionBurstController } from './LevelCompletionBurstController';
 
 export class ContainerManager extends BaseSystem {
   // Container storage + fixed-slot layout (insertion list ↔ slot array kept in sync).
@@ -41,8 +41,27 @@ export class ContainerManager extends BaseSystem {
   // Throttled container update function
   private throttledUpdateContainers: ((reason: string) => void) & { cancel: () => void; flush: () => void };
   
-  // Level completion burst effect
-  private burstEffect: LevelCompletionBurstEffect | null = null;
+  // Level completion burst — effect lifecycle + celebration events delegated to a
+  // controller (canvas-backed effect + emit/haptic injected, so it is node-testable).
+  private readonly burst = new LevelCompletionBurstController({
+    sink: {
+      emitBurstStarted: (position: Vector2, duration: number) =>
+        EventEmissionUtils.emit<LevelCompletionBurstStartedEvent>(
+          this.eventBus,
+          'level:completion:burst:started',
+          { position, duration },
+        ),
+      emitBurstCompleted: () =>
+        EventEmissionUtils.emit<LevelCompletionBurstCompletedEvent>(
+          this.eventBus,
+          'level:completion:burst:completed',
+          { position: { x: 0, y: 0 } },
+        ),
+      emitAllContainersRemoved: () =>
+        EventEmissionUtils.emit<ContainerAllRemovedEvent>(this.eventBus, 'container:all_removed', {}),
+      triggerHaptic: () => HapticUtils.trigger('level_complete'),
+    },
+  });
   
   // Event registry for bulk subscriptions
   private eventRegistry: EventHandlerRegistry | null = null;
@@ -73,7 +92,7 @@ export class ContainerManager extends BaseSystem {
     this.updateContainerAnimations();
     
     // Update burst effect if active
-    this.updateBurstEffect(deltaTime);
+    this.burst.update(deltaTime);
   }
 
   private setupEventHandlers(): void {
@@ -596,73 +615,19 @@ export class ContainerManager extends BaseSystem {
 
   // ========== BURST EFFECT METHODS ==========
 
+  /** Center of the virtual canvas — origin for the completion burst. */
+  private getCanvasCenter(): Vector2 {
+    return { x: this.virtualGameWidth / 2, y: this.virtualGameHeight / 2 };
+  }
+
   /**
    * Check if this was the last container removal and trigger burst effect if needed
    */
   private checkForLastContainerRemoval(): void {
-    // Check if there are any remaining containers
     const remainingContainers = this.slots.all().filter(c => !c.isMarkedForRemoval);
-    
-    if (remainingContainers.length === 0) {
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Last container removed - triggering burst effect!');
-      
-      // Create and start the burst effect at center of canvas
-      const centerPosition = {
-        x: this.virtualGameWidth / 2,
-        y: this.virtualGameHeight / 2
-      };
-      this.burstEffect = new LevelCompletionBurstEffect({
-        burstRadius: 300, // Large burst radius for visual impact
-        sparkleRadius: 240, // Large sparkle radius to match
-        burstParticleCount: 25, // Optimized count for performance while maintaining visual impact
-        sparkleParticleCount: 50 // Optimized count for smooth animation
-      });
-      this.burstEffect.start(centerPosition);
-      
-      // Emit burst started event
-      EventEmissionUtils.emit<LevelCompletionBurstStartedEvent>(
-        this.eventBus,
-        'level:completion:burst:started',
-        {
-          position: centerPosition,
-          duration: ANIMATION_CONSTANTS.levelCompletion.burstDuration
-        }
-      );
-      
-      // Trigger haptic feedback for level completion
-      HapticUtils.trigger('level_complete');
-      
-      // Emit container all removed event
-      EventEmissionUtils.emit<ContainerAllRemovedEvent>(
-        this.eventBus,
-        'container:all_removed',
-        {}
-      );
-    }
-  }
 
-  /**
-   * Update the burst effect animation
-   */
-  private updateBurstEffect(deltaTime: number): void {
-    if (this.burstEffect && this.burstEffect.isActive()) {
-      const isComplete = this.burstEffect.update(deltaTime);
-      
-      if (isComplete) {
-        DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Burst effect completed');
-        
-        // Emit burst completed event
-        EventEmissionUtils.emit<LevelCompletionBurstCompletedEvent>(
-          this.eventBus,
-          'level:completion:burst:completed',
-          {
-            position: { x: 0, y: 0 } // Position not needed for completion event
-          }
-        );
-        
-        // Clean up the effect
-        this.burstEffect = null;
-      }
+    if (remainingContainers.length === 0) {
+      this.burst.onLastContainerRemoved(this.getCanvasCenter());
     }
   }
 
@@ -671,9 +636,7 @@ export class ContainerManager extends BaseSystem {
    * This method should be called by the render system
    */
   public renderBurstEffect(ctx: CanvasRenderingContext2D): void {
-    if (this.burstEffect && this.burstEffect.isActive()) {
-      this.burstEffect.render(ctx);
-    }
+    this.burst.render(ctx);
   }
 
   /**
@@ -681,35 +644,7 @@ export class ContainerManager extends BaseSystem {
    * Used when triggering level completion via debug key
    */
   public triggerDebugBurstEffect(): void {
-    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Debug: Manually triggering burst effect');
-    
-    // Get center position for the effect (center of screen)
-    const centerPosition = {
-      x: this.virtualGameWidth / 2,
-      y: this.virtualGameHeight / 2
-    };
-    
-    // Create and start the burst effect with optimized values for smooth performance
-    this.burstEffect = new LevelCompletionBurstEffect({
-      burstRadius: 300, // Large burst radius for visual impact
-      sparkleRadius: 240, // Large sparkle radius to match
-      burstParticleCount: 25, // Optimized count for performance while maintaining visual impact
-      sparkleParticleCount: 50 // Optimized count for smooth animation
-    });
-    this.burstEffect.start(centerPosition);
-    
-    // Emit burst started event
-    EventEmissionUtils.emit<LevelCompletionBurstStartedEvent>(
-      this.eventBus,
-      'level:completion:burst:started',
-      {
-        position: centerPosition,
-        duration: ANIMATION_CONSTANTS.levelCompletion.burstDuration
-      }
-    );
-    
-    // Trigger haptic feedback for level completion
-    HapticUtils.trigger('level_complete');
+    this.burst.triggerDebug(this.getCanvasCenter());
   }
 
   /**
@@ -717,7 +652,7 @@ export class ContainerManager extends BaseSystem {
    * Used for debug logging
    */
   public isBurstEffectActive(): boolean {
-    return this.burstEffect !== null && this.burstEffect.isActive();
+    return this.burst.isActive();
   }
 
   // ========== PUBLIC INTERFACE METHODS ==========
@@ -778,7 +713,7 @@ export class ContainerManager extends BaseSystem {
     this.throttledUpdateContainers.cancel();
     
     // Clear burst effect
-    this.burstEffect = null;
+    this.burst.dispose();
     
     // Clear containers
     this.slots.clear();
