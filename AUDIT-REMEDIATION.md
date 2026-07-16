@@ -15,7 +15,8 @@
 **ARC-009 rule re-enable (1):** `6696de0` migrate 4 editor components (PropertyPanel, SimulationControls, ToolPalette, useDarkMode) to `useSyncExternalStore`, re-enable `react-hooks/set-state-in-effect` at error. **Resolves ARC-009.**
 **QA-006 container-slot pass (2):** `f3d49d2` STEP 0 — remove dead `getContainerBySlotIndex` · `49c4bce` extract `ContainerSlotRegistry` (dual container storage + fixed-slot bookkeeping) out of `ContainerManager`.
 **QA-006 GeometryRenderer pass (1):** `11a26f2` extract pure `describeRoundedPolygonPath` descriptor, dedupe the two `createRoundedPolygon*` methods into thin replay loops (GeometryRenderer 893 → 680).
-**Report updates (5):** `a940658` · `9e84845` · `7fb2984` · `8dfa78e` · this commit (inter-pass status snapshots).
+**QA-006 ScrewManager STEP 0 pass (1):** `1000509` remove 8 verified-dead ScrewManager methods + the orphaned service methods they called (ScrewManager 901 → 766; cascade ScrewPhysicsService 467 → 397 + ScrewAnimationService 143 → 133; 215 deletions, 0 additions).
+**Report updates (6):** `a940658` · `9e84845` · `7fb2984` · `8dfa78e` · `bbddee6` · this commit (inter-pass status snapshots).
 
 ---
 
@@ -40,13 +41,13 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 | Tier-D — ARC-009 useSyncExternalStore | ✅ | ARC-009 (store + poll removal + 4 editor components migrated + rule re-enabled at error) |
 | Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
 | Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
-| Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; ContainerSlotRegistry extracted from ContainerManager; describeRoundedPolygonPath extracted from GeometryRenderer (893→680); ScrewManager / LayerManager-residuals / ContainerManager-residuals remain) |
+| Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; ContainerSlotRegistry extracted from ContainerManager; describeRoundedPolygonPath extracted from GeometryRenderer (893→680); ScrewManager STEP 0 done — 8 dead methods + cascade removed, 901→766; LayerManager-residuals / ContainerManager-residuals / ScrewManager structural split remain) |
 | Tier-D — QA-003 strategy registries | ✅ | QA-003 (all functions ≤ cc 20; full-codebase `complexity` sweep returns 0 violations) |
 | QA-004 — PropertyPanel God component split | ✅ | QA-004 (880→227-line orchestrator + `FormField` extracted; pure descriptors + planner; 0 `as unknown` casts) |
 | Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 66 of 69 issues fully resolved**. In progress/partial: QA-006 (3 collaborators extracted), ARC-021 (palette done, Tailwind remains). ARC-009 is now **fully resolved** — all four editor components migrated to `useSyncExternalStore` and `react-hooks/set-state-in-effect` re-enabled at error (lint 0/0). QA-003 is complete (0 cc>20 anywhere). QA-004 is resolved — `PropertyPanel` is now a 227-line orchestrator with `FormField` extracted and all field logic in pure, tested descriptors. SEC-002 partial (externally blocked). All gates green; 278 tests.
+**Overall: 66 of 69 issues fully resolved**. In progress/partial: QA-006 (3 collaborators extracted + ScrewManager STEP 0 dead-code removal), ARC-021 (palette done, Tailwind remains). ARC-009 is now **fully resolved** — all four editor components migrated to `useSyncExternalStore` and `react-hooks/set-state-in-effect` re-enabled at error (lint 0/0). QA-003 is complete (0 cc>20 anywhere). QA-004 is resolved — `PropertyPanel` is now a 227-line orchestrator with `FormField` extracted and all field logic in pure, tested descriptors. SEC-002 partial (externally blocked). All gates green; 278 tests.
 
 ---
 
@@ -155,6 +156,18 @@ Behavior-preserving and value-identical: the same coordinates are emitted in the
 
 ---
 
+## Resolved in the QA-006 ScrewManager STEP 0 pass
+
+Started the ScrewManager split the same way every prior QA-006 manager pass does — a STEP 0 dead-code sweep before any structural extraction (`f3d49d2` precedent). `ScrewManager` (901 lines) had already been decomposed into six services under `src/game/systems/screw/` (the real single-responsibility split happened earlier), so the manager itself is mostly an orchestrator. Its *consumed* public surface is just `getAllScrews` / `update` / `isScrewBlocked` — everything else is event-driven through `ScrewEventHandler`. A repo-wide caller audit (direct calls, dynamic bracket access, event-handler wiring, tests, interfaces) showed 8 manager methods with **zero** callers. All removed; the gate stayed green because nothing referenced them.
+
+- **[ScrewManager — 6 public dead methods]** `getRemainingScrewCountsByColor` (a 50-line counter orphaned when `handleRemainingScrewCountsRequested` moved to the pure `RemainingScrewCounter` in QA-003 pass 2), `cleanupStaleReservations` (a public wrapper never called), `removeScrewFromShape`, `getAnimatingScrews`, `getScrew`, and `updateScrewPositions` (position sync is owned by `LayerManager.updateShapePositions` → `screw.updateFromAnchorBody`; the wrapper was already dead).
+- **[ScrewManager — 2 private dead delegators]** `checkScrewRemovability` / `getBlockingShapes` (thin delegators to `ScrewCollisionService`; their collision-service namesakes are that service's own *alive* methods — a different class, correctly left in place).
+- **[Cascade — service methods whose only caller was a removed wrapper]** `ScrewPhysicsService.updateScrewPositions` + its private helper `logSingleScrewCompositeBodies` + the `IScrewPhysicsService` declaration (this supersedes the QA-003 cc work on `updateScrewPositions` — it reduced the complexity of a method that was already unreachable); `ScrewAnimationService.getAnimatingScrews` + the `IScrewAnimationService` declaration.
+
+Result: `ScrewManager` 901 → 766, `ScrewPhysicsService` 467 → 397, `ScrewAnimationService` 143 → 133. **215 deletions, 0 additions** — pure dead-code removal, no behavior change, no new tests required (the removed code had no callers and no tests). Gate green (lint 0/0, typecheck clean, build ok, 278/278). What remains in `ScrewManager` is legitimately orchestrator glue (state, service wiring, the `update()` loop, event callbacks); the cohesive-responsibility extractions still available there are smaller and lower-value than splitting the largest untouched manager, so the next QA-006 structural pass should target **LayerManager (1192)** ahead of squeezing `ScrewManager` further.
+
+---
+
 ## Behavioral changes to verify before merge 🔧
 
 Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow.
@@ -185,7 +198,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 - **[QA-003] ✅ done.** Every function in `src/` is ≤ cc 20 (full-codebase `complexity` sweep returns 0 — including `PropertyPanel.tsx` after QA-004).
 - **[QA-004] ✅ resolved** — see "Resolved in the QA-004 pass" above. (`PropertyPanel` 880→227 lines, `FormField` extracted, all sections via typed descriptors, 0 `as unknown` casts.)
-- **[QA-006] (3 collaborators done)** `LayerScrewReadinessTracker` extracted from LayerManager; `ContainerSlotRegistry` extracted from ContainerManager (838 → 799); `describeRoundedPolygonPath` extracted from GeometryRenderer (893 → 680, deduped the two `createRoundedPolygon*` copies). Remaining: LayerManager's other responsibilities + ScrewManager (901), and ContainerManager's residuals (transfer handling, fade animation, burst FX).
+- **[QA-006] (3 collaborators done + ScrewManager STEP 0)** `LayerScrewReadinessTracker` extracted from LayerManager; `ContainerSlotRegistry` extracted from ContainerManager (838 → 799); `describeRoundedPolygonPath` extracted from GeometryRenderer (893 → 680, deduped the two `createRoundedPolygon*` copies); ScrewManager STEP 0 removed 8 dead methods + the orphaned service cascade (ScrewManager 901 → 766, ScrewPhysicsService 467 → 397, ScrewAnimationService 143 → 133). Remaining: LayerManager's other responsibilities (largest at 1192), ScrewManager's structural split (now mostly orchestrator glue), and ContainerManager's residuals (transfer handling, fade animation, burst FX).
 - **[ARC-021] (partial)** — `style={{}}` → Tailwind migration + `PropertyPanel`/editor inline styles.
 - **[SEC-002] (partial)** — 2 moderate `next`→`postcss` vulns remain; need next ≥ 16.3.0 (latest stable 16.x is 16.2.10). `--force` downgrades next to 9.x. Build-time-only; re-run `npm audit fix` after the next release.
 
@@ -202,6 +215,6 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 ## Next Steps
 
-1. **Merge-readiness**: the behavioral changes above are play-tested except this session's QA-004 editor changes and the ARC-009 editor-component migration — add them to the merge-time play-test per items 12–13. Branch `fix/audit-remediation` (53 commits) is ready to review/merge — **not pushed** (awaiting confirmation). All QA-004 refactors are behavior-preserving and characterization-test-pinned (43 new tests); the ARC-009 migration is behavior-preserving (same store values drive the same UI; only the React binding mechanism changed).
-2. **QA-003, QA-004, and ARC-009 are complete** — 0 cc>20 functions anywhere in `src/`, and `react-hooks/set-state-in-effect` is enforced at error. Remaining Tier-D work, in rough value order: **QA-006** (the remaining manager splits — ScrewManager 901, plus LayerManager's residual responsibilities and ContainerManager's transfer/animation/burst residuals; 3 collaborators already extracted: LayerScrewReadinessTracker, ContainerSlotRegistry, describeRoundedPolygonPath; GeometryRenderer 893 → 680 done); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel`/editor inline styles). Pattern that worked across QA-003 / QA-004 / ARC-009 / QA-006: characterize first → behavior-preserving extract/registry (or `useSyncExternalStore` for external-store bindings) → verify gate → commit → play-test core-logic changes.
+1. **Merge-readiness**: the behavioral changes above are play-tested except this session's QA-004 editor changes and the ARC-009 editor-component migration — add them to the merge-time play-test per items 12–13. Branch `fix/audit-remediation` (55 commits) is ready to review/merge — **not pushed** (awaiting confirmation). All QA-004 refactors are behavior-preserving and characterization-test-pinned (43 new tests); the ARC-009 migration is behavior-preserving (same store values drive the same UI; only the React binding mechanism changed). This session's ScrewManager STEP 0 is pure dead-code removal (215 deletions, 0 additions) — no behavior to play-test.
+2. **QA-003, QA-004, and ARC-009 are complete** — 0 cc>20 functions anywhere in `src/`, and `react-hooks/set-state-in-effect` is enforced at error. Remaining Tier-D work, in rough value order: **QA-006** — ScrewManager STEP 0 done (8 dead methods + cascade removed, 901 → 766); its remaining size is orchestrator glue, so the higher-value next split is **LayerManager (1192, largest)**, then ContainerManager's residuals (transfer/animation/burst); 3 collaborators already extracted (LayerScrewReadinessTracker, ContainerSlotRegistry, describeRoundedPolygonPath; GeometryRenderer 893 → 680 done); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel`/editor inline styles). Pattern that worked across QA-003 / QA-004 / ARC-009 / QA-006: characterize first → behavior-preserving extract/registry (or `useSyncExternalStore` for external-store bindings) → verify gate → commit → play-test core-logic changes.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
