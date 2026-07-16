@@ -990,37 +990,4 @@ export class LayerManager extends BaseSystem {
       }
     });
   }
-
-  /**
-   * Debug method to log current layer visibility state
-   */
-  public debugLayerVisibility(): void {
-    if (!DEBUG_CONFIG.logDebugUtilities) return;
-    
-    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, '🔍 Layer Visibility Debug:');
-    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Total layers: ${this.state.layers.length}`);
-    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Visible layers: ${this.getVisibleLayers().length}`);
-    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Current bounds: ${this.state.currentBounds ? `(${this.state.currentBounds.x}, ${this.state.currentBounds.y}, ${this.state.currentBounds.width}, ${this.state.currentBounds.height})` : 'NOT SET'}`);
-    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Virtual game size: ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
-
-    this.state.layers.forEach((layer, index) => {
-      const shapeCount = layer.getAllShapes().length;
-      const screwCount = layer.getAllShapes().reduce((total, shape) => total + shape.getAllScrews().length, 0);
-      const shapes = layer.getAllShapes();
-      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Layer ${index} (${layer.id}):
-        - Visible: ${layer.isVisible}
-        - Opacity: ${layer.getFadeOpacity()}
-        - Shapes: ${shapeCount}
-        - Screws: ${screwCount}
-        - Bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width}, ${layer.bounds.height})`);
-
-      // Log first few shape positions if any
-      if (shapes.length > 0) {
-        DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `  Sample shape positions:`);
-        shapes.slice(0, 3).forEach(shape => {
-          DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `    - ${shape.id} at (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
-        });
-      }
-    });
-  }
 }
