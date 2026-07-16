@@ -10,6 +10,7 @@ import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
 import { DebugUtils } from '@/shared/utils/DebugUtils';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { getInlineButtonStyle } from '@/shared/styles/ButtonStyles';
+import { GAME_OVERLAY_COLORS } from '@/shared/rendering/styles/ColorTheme';
 import { GameStore, useGameManagerState } from './gameStore';
 
 // Type guard for Visual Viewport API support
@@ -398,7 +399,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           ref={canvasRef}
           className="md:border-2 md:border-solid md:border-[#34495E] md:rounded-lg"
           style={{
-            backgroundColor: '#2C3E50',
+            backgroundColor: GAME_OVERLAY_COLORS.surface,
             cursor: 'pointer',
             display: 'block',
             margin: '0 auto', // Center horizontally on desktop
@@ -431,7 +432,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           >
             <div style={{
               textAlign: 'center',
-              color: '#FFFFFF',
+              color: GAME_OVERLAY_COLORS.textPrimary,
               maxWidth: '600px',
               width: '100%'
             }}>
@@ -439,7 +440,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
                 fontSize: 'clamp(32px, 8vw, 48px)',
                 fontWeight: 'bold',
                 marginBottom: '20px',
-                color: '#3498DB',
+                color: GAME_OVERLAY_COLORS.titleAccent,
                 textShadow: '2px 2px 4px rgba(0,0,0,0.5)'
               }}>
                 PAR Shape 2D
@@ -449,7 +450,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
                 fontSize: 'clamp(16px, 4vw, 20px)',
                 marginBottom: '30px',
                 lineHeight: '1.6',
-                color: '#ECF0F1'
+                color: GAME_OVERLAY_COLORS.textSecondary
               }}>
                 <p style={{ marginBottom: '15px', fontWeight: 'bold' }}>
                   🎯 <strong>Objective:</strong> Remove screws to clear all container boxes
@@ -471,10 +472,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
               <div style={{
                 fontSize: 'clamp(18px, 5vw, 24px)',
                 fontWeight: 'bold',
-                color: '#2ECC71',
+                color: GAME_OVERLAY_COLORS.successAccent,
                 marginTop: '40px',
                 padding: '15px 30px',
-                border: '2px solid #2ECC71',
+                border: `2px solid ${GAME_OVERLAY_COLORS.successAccent}`,
                 borderRadius: '12px',
                 backgroundColor: 'rgba(46, 204, 113, 0.1)',
                 animation: 'pulse 2s infinite'
@@ -540,7 +541,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          color: '#E74C3C',
+          color: GAME_OVERLAY_COLORS.dangerAccent,
           fontSize: '18px',
           fontWeight: 'bold',
           textAlign: 'center',
@@ -555,13 +556,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         <div style={{
           marginTop: '20px',
           textAlign: 'center',
-          backgroundColor: '#2C3E50',
+          backgroundColor: GAME_OVERLAY_COLORS.surface,
           padding: '15px',
           borderRadius: '8px',
           maxWidth: '800px',
           margin: '20px auto',
         }}>
-          <h3 style={{ color: '#FFFFFF', marginBottom: '15px', fontSize: '16px' }}>
+          <h3 style={{ color: GAME_OVERLAY_COLORS.textPrimary, marginBottom: '15px', fontSize: '16px' }}>
             Event-Driven Debug Information
           </h3>
           <div style={{
@@ -570,27 +571,27 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
             gap: '10px',
             textAlign: 'left',
           }}>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Layers Generated:</strong> {debugInfo.layersGenerated}/{debugInfo.totalLayers}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Layers Generated:</strong> {debugInfo.layersGenerated}/{debugInfo.totalLayers}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Active Layers:</strong> {debugInfo.activeLayers}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Active Layers:</strong> {debugInfo.activeLayers}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Visible Layers:</strong> {debugInfo.visibleLayers}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Visible Layers:</strong> {debugInfo.visibleLayers}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Active Shapes:</strong> {debugInfo.activeShapes}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Active Shapes:</strong> {debugInfo.activeShapes}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Active Screws:</strong> {debugInfo.activeScrews}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Active Screws:</strong> {debugInfo.activeScrews}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Physics Bodies:</strong> {debugInfo.physicsBodies}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Physics Bodies:</strong> {debugInfo.physicsBodies}
             </div>
             {debugInfo.gameOverTimer !== null && (
-              <div style={{ color: '#E74C3C', fontSize: '14px', fontWeight: 'bold' }}>
-                <strong style={{ color: '#FFFFFF' }}>Game Over in:</strong> {debugInfo.gameOverTimer}s
+              <div style={{ color: GAME_OVERLAY_COLORS.dangerAccent, fontSize: '14px', fontWeight: 'bold' }}>
+                <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Game Over in:</strong> {debugInfo.gameOverTimer}s
               </div>
             )}
           </div>
@@ -602,13 +603,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         <div style={{
           marginTop: '20px',
           textAlign: 'center',
-          backgroundColor: '#2C3E50',
+          backgroundColor: GAME_OVERLAY_COLORS.surface,
           padding: '15px',
           borderRadius: '8px',
           maxWidth: '800px',
           margin: '20px auto',
         }}>
-          <h3 style={{ color: '#FFFFFF', marginBottom: '15px', fontSize: '16px' }}>
+          <h3 style={{ color: GAME_OVERLAY_COLORS.textPrimary, marginBottom: '15px', fontSize: '16px' }}>
             Event Flow Statistics ({eventStats.totalEvents} total events)
           </h3>
           <div style={{
@@ -618,17 +619,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
             textAlign: 'left',
           }}>
             <div>
-              <h4 style={{ color: '#F39C12', marginBottom: '10px', fontSize: '14px' }}>Events by Type:</h4>
+              <h4 style={{ color: GAME_OVERLAY_COLORS.warningAccent, marginBottom: '10px', fontSize: '14px' }}>Events by Type:</h4>
               {Object.entries(eventStats.eventsByType).map(([type, count]: [string, unknown]) => (
-                <div key={type} style={{ color: '#BDC3C7', fontSize: '12px' }}>
+                <div key={type} style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '12px' }}>
                   {type}: {String(count)}
                 </div>
               ))}
             </div>
             <div>
-              <h4 style={{ color: '#E67E22', marginBottom: '10px', fontSize: '14px' }}>Events by Source:</h4>
+              <h4 style={{ color: GAME_OVERLAY_COLORS.warningAccentStrong, marginBottom: '10px', fontSize: '14px' }}>Events by Source:</h4>
               {Object.entries(eventStats.eventsBySources).map(([source, count]: [string, unknown]) => (
-                <div key={source} style={{ color: '#BDC3C7', fontSize: '12px' }}>
+                <div key={source} style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '12px' }}>
                   {source}: {String(count)}
                 </div>
               ))}
