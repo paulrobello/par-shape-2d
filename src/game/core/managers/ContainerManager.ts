@@ -478,16 +478,6 @@ export class ContainerManager extends BaseSystem {
   // ========== ESSENTIAL UTILITY METHODS ==========
 
   /**
-   * Get container by slot index (visual position)
-   */
-  private getContainerBySlotIndex(slotIndex: number): Container | null {
-    if (slotIndex >= 0 && slotIndex < this.containerSlots.length) {
-      return this.containerSlots[slotIndex];
-    }
-    return null;
-  }
-
-  /**
    * Create replacement containers with fade-in animation based on screw inventory
    */
   private createReplacementContainersWithFadeIn(screwInventory: Map<string, number>, preferredSlots: number[] = []): void {
