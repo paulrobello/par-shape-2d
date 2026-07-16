@@ -14,7 +14,8 @@ import {
   DebugModeToggledEvent,
   ScrewClickedEvent,
   GameOverEvent,
-  LevelWinConditionMetEvent
+  LevelWinConditionMetEvent,
+  LevelStartedEvent
 } from '../events/EventTypes';
 import { pointInRectangle } from '@/game/utils/MathUtils';
 import { notifyUserClick } from '@/shared/utils/CollisionUtils';
@@ -393,6 +394,12 @@ export class GameManager extends BaseSystem {
     // Reset all game systems by emitting game started event
     if (this.state.systemCoordinator) {
       EventEmissionUtils.emit(this.eventBus, 'game:started');
+      // Regenerate the level: `game:started` only re-sets the gameStarted flag;
+      // LayerManager rebuilds the layers on `level:started`. Without it, restart
+      // leaves the old level on screen (a visual no-op).
+      EventEmissionUtils.emit<LevelStartedEvent>(this.eventBus, 'level:started', {
+        level: this.stateManager.getCurrentLevel()
+      });
     }
   }
 
