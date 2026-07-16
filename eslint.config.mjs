@@ -12,10 +12,12 @@ const eslintConfig = [
   ...nextTypescript,
   {
     // This rule (new in eslint-plugin-react-hooks v7, bundled with
-    // eslint-config-next 16.2.10) flags our intentional effects that subscribe
-    // to external systems (event bus, StateManager, matchMedia) and seed
-    // initial state. The event-driven architecture depends on this pattern;
-    // migrating to useSyncExternalStore would be a separate refactor.
+    // eslint-config-next 16.2.10) flags effects that call setState. The game
+    // UI polls were migrated to useSyncExternalStore (ARC-009/ARC-022), so
+    // GameCanvas is clean under this rule. It stays OFF because four editor-
+    // side violations remain (PropertyPanel.tsx:151, SimulationControls.tsx:31,
+    // ToolPalette.tsx:46, useDarkMode.ts:17) — re-enable after those are
+    // migrated. Tracking in the ARC-009 follow-up.
     rules: {
       "react-hooks/set-state-in-effect": "off",
       // ARC-010: no raw console.log/info in app code — route through DebugLogger

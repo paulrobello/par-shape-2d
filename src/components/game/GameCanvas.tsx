@@ -10,6 +10,7 @@ import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
 import { DebugUtils } from '@/shared/utils/DebugUtils';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { getInlineButtonStyle } from '@/shared/styles/ButtonStyles';
+import { GameStore, useGameManagerState } from './gameStore';
 
 // Type guard for Visual Viewport API support
 function hasVisualViewport(window: Window): window is Window & { visualViewport: VisualViewport } {
@@ -104,10 +105,18 @@ interface DebugInfo {
 export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coordinatorRef = useRef<SystemCoordinator | null>(null);
+  // Single source of truth for game UI state (ARC-009/ARC-022). The store
+  // subscribes to the coordinator-owned EventBus and exposes a snapshot via
+  // useSyncExternalStore, replacing the 200ms poll and keyboard read-back.
+  // Created once per instance via a lazy useState initializer; the manager
+  // accessor is bound at attach() time inside the init effect (no React ref
+  // is read during render, satisfying react-hooks/refs).
+  const [store] = useState(() => new GameStore());
+  const ui = useGameManagerState(store);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [debugMode, setDebugMode] = useState(false);
+  const debugMode = ui.debugMode;
   const [debugInfo, setDebugInfo] = useState<DebugInfo | null>(null);
-  const [showStartScreen, setShowStartScreen] = useState(true);
+  const showStartScreen = !ui.everStarted;
   const [eventStats, setEventStats] = useState<{
     totalEvents: number;
     eventsByType: Record<string, number>;
@@ -144,8 +153,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, 'Game is over, performing restart instead of start');
           handleRestart();
         } else {
-          // Hide start screen and start the game
-          setShowStartScreen(false);
+          // Start screen visibility is now derived from `ui.everStarted`
+          // (latching), driven by the game:started event via the store.
           gameManager.startGame();
           DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, 'Game started through event system');
         }
@@ -198,6 +207,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         // Start the coordinator
         coordinator.start();
 
+        // Wire the UI store to the coordinator's EventBus so React state
+        // derives from game events instead of polling. The manager accessor
+        // closes over the local coordinator (alive for the component's life).
+        store.attach(coordinator.getEventBus(), () => coordinator.getGameManager());
+
         // Note: Removed auto-start functionality - user must click to begin
 
         // Validate event flow
@@ -225,13 +239,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
 
     // Cleanup
     return () => {
+      store.detach();
       eventFlowValidator.stopMonitoring();
       if (coordinatorRef.current) {
         coordinatorRef.current.destroy();
         coordinatorRef.current = null;
       }
     };
-  }, [handleStart]);
+  }, [handleStart, store]);
 
   // Apply debug mode class to body for CSS overflow control
   useEffect(() => {
@@ -246,33 +261,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       document.body.classList.remove('debug-mode');
     };
   }, [debugMode]);
-
-  // Handle keyboard shortcuts - simplified since GameManager handles most of them now
-  useEffect(() => {
-    const handleKeyPress = (event: KeyboardEvent) => {
-      if (!coordinatorRef.current) return;
-
-      const gameManager = coordinatorRef.current.getGameManager();
-      if (!gameManager) return;
-
-      // Only handle debug mode toggle here - GameManager handles the rest
-      switch (event.key.toLowerCase()) {
-        case 'd':
-          // Defer past the synchronous keydown dispatch so GameManager's
-          // listener has applied the toggle before we read it back.
-          queueMicrotask(() => {
-            setDebugMode(gameManager.getDebugMode());
-          });
-          break;
-        default:
-          // Other keys are handled by GameManager directly
-          break;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyPress);
-    return () => window.removeEventListener('keydown', handleKeyPress);
-  }, []);
 
   // Update debug info regularly when debug mode is enabled
   useEffect(() => {
@@ -326,34 +314,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
 
     return () => clearInterval(interval);
   }, [debugMode]);
-
-
-  // Monitor game state to show/hide instructions
-  useEffect(() => {
-    if (!coordinatorRef.current) return;
-
-    const updateGameState = () => {
-      if (coordinatorRef.current) {
-        const gameManager = coordinatorRef.current.getGameManager();
-        if (gameManager) {
-          const state = gameManager.getState() as { gameStarted?: boolean };
-          const started = state.gameStarted || false;
-          // Hide start screen when game has started
-          if (started) {
-            setShowStartScreen(false);
-          }
-        }
-      }
-    };
-
-    // Update immediately
-    updateGameState();
-
-    // Update every 200ms to monitor game state
-    const interval = setInterval(updateGameState, 200);
-
-    return () => clearInterval(interval);
-  }, [isInitialized]);
 
   // Handle window resize and viewport changes for responsive canvas
   useEffect(() => {
@@ -409,8 +369,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     if (coordinatorRef.current) {
       const gameManager = coordinatorRef.current.getGameManager();
       if (gameManager) {
+        // toggleDebug() emits debug:mode:toggled; the store catches it and
+        // updates ui.debugMode reactively, so no manual setState is needed.
         gameManager.toggleDebug();
-        setDebugMode(gameManager.getDebugMode());
       }
     }
   };
