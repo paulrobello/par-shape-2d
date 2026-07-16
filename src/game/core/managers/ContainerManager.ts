@@ -29,6 +29,7 @@ import { TimerRegistry } from '@/shared/utils/TimerRegistry';
 import { EventBus } from '../../events/EventBus';
 import { ContainerSlotRegistry } from './ContainerSlotRegistry';
 import { LevelCompletionBurstController } from './LevelCompletionBurstController';
+import { clearReservation, countAvailableHoles, hasAvailableHole, placeScrew } from '../../utils/ContainerHoleOps';
 
 export class ContainerManager extends BaseSystem {
   // Container storage + fixed-slot layout (insertion list ↔ slot array kept in sync).
@@ -380,52 +381,46 @@ export class ContainerManager extends BaseSystem {
 
     // Get container from visual order (getContainers returns slot-ordered containers)
     const orderedContainers = this.getContainers();
-    if (toContainerIndex >= 0 && toContainerIndex < orderedContainers.length) {
-      const container = orderedContainers[toContainerIndex];
-
-      // Validate container state and hole availability
-      if (container.isMarkedForRemoval) {
-        console.warn(`⚠️ Cannot complete transfer to container ${container.id} - marked for removal`);
-        return;
-      }
-
-      if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
-        // Validate hole state before placing screw
-        if (container.holes[toHoleIndex] !== null) {
-          console.error(`❌ Cannot place screw ${screwId} - hole ${toHoleIndex} in container ${container.id} is already occupied!`);
-          return;
-        }
-
-        // Clear the reservation and place the screw in the actual hole
-        container.reservedHoles[toHoleIndex] = null;
-        container.holes[toHoleIndex] = screwId;
-        DebugLogger.logContainer(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
-
-        // Check if container is now full
-        if (container.holes.filter(h => h !== null).length === container.maxHoles) {
-          container.isFull = true;
-
-          EventEmissionUtils.emit<ContainerFilledEvent>(
-            this.eventBus,
-            'container:filled',
-            {
-              containerIndex: toContainerIndex,
-              color: container.color,
-              screws: container.holes.filter(id => id !== null) as string[]
-            }
-          );
-        }
-
-        // Emit container state update
-        EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
-          this.eventBus,
-          'container:state:updated',
-          {
-            containers: this.getContainers() // Use getter to maintain proper order
-          }
-        );
-      }
+    if (toContainerIndex < 0 || toContainerIndex >= orderedContainers.length) {
+      return;
     }
+    const container = orderedContainers[toContainerIndex];
+
+    // Validate, clear the reservation, and place the screw in one step.
+    const result = placeScrew(container, toHoleIndex, screwId);
+    if (!result.ok) {
+      // Preserve the original per-reason logging (debug surface).
+      if (result.reason === 'marked-for-removal') {
+        console.warn(`⚠️ Cannot complete transfer to container ${container.id} - marked for removal`);
+      } else if (result.reason === 'hole-occupied') {
+        console.error(`❌ Cannot place screw ${screwId} - hole ${toHoleIndex} in container ${container.id} is already occupied!`);
+      }
+      // 'hole-out-of-range' mirrors the original silent inner-if fall-through (no state emit).
+      return;
+    }
+
+    DebugLogger.logContainer(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
+
+    if (result.isNowFull) {
+      EventEmissionUtils.emit<ContainerFilledEvent>(
+        this.eventBus,
+        'container:filled',
+        {
+          containerIndex: toContainerIndex,
+          color: container.color,
+          screws: container.holes.filter(id => id !== null) as string[]
+        }
+      );
+    }
+
+    // Emit container state update
+    EventEmissionUtils.emit<ContainerStateUpdatedEvent>(
+      this.eventBus,
+      'container:state:updated',
+      {
+        containers: this.getContainers() // Use getter to maintain proper order
+      }
+    );
   }
 
   private handleScrewTransferFailed(event: ScrewTransferFailedEvent): void {
@@ -433,17 +428,14 @@ export class ContainerManager extends BaseSystem {
 
     DebugLogger.logContainer(`❌ ContainerManager: Transfer failed for screw ${screwId}: ${reason}`);
 
-    // Clear the reservation if it was made
-    // Get container from visual order (getContainers returns slot-ordered containers)
+    // Clear the reservation if it was made (getContainers returns slot-ordered containers).
     const orderedContainers = this.getContainers();
-    if (toContainerIndex >= 0 && toContainerIndex < orderedContainers.length) {
-      const container = orderedContainers[toContainerIndex];
-      if (toHoleIndex >= 0 && toHoleIndex < container.maxHoles) {
-        if (container.reservedHoles[toHoleIndex] === screwId) {
-          container.reservedHoles[toHoleIndex] = null;
-          DebugLogger.logContainer(`🧹 Cleared reservation for container ${container.id} hole ${toHoleIndex}`);
-        }
-      }
+    if (toContainerIndex < 0 || toContainerIndex >= orderedContainers.length) {
+      return;
+    }
+    const container = orderedContainers[toContainerIndex];
+    if (clearReservation(container, toHoleIndex, screwId)) {
+      DebugLogger.logContainer(`🧹 Cleared reservation for container ${container.id} hole ${toHoleIndex}`);
     }
   }
 
@@ -584,7 +576,7 @@ export class ContainerManager extends BaseSystem {
   /**
    * Update container animations (fade in/out)
    */
-  public updateContainerAnimations(): void {
+  private updateContainerAnimations(): void {
     const currentTime = Date.now();
     
     this.slots.all().forEach(container => {
@@ -661,12 +653,12 @@ export class ContainerManager extends BaseSystem {
    * Find an available container for a specific color
    */
   public findAvailableContainer(color: ScrewColor): Container | null {
-    return this.slots.all().find(container => {
-      if (container.color !== color || container.isFull || container.isMarkedForRemoval) return false;
-      
-      // Check if there are available holes (not filled and not reserved)
-      return container.holes.some((hole, idx) => hole === null && container.reservedHoles[idx] === null);
-    }) || null;
+    return this.slots.all().find(container =>
+      container.color === color &&
+      !container.isFull &&
+      !container.isMarkedForRemoval &&
+      hasAvailableHole(container)
+    ) ?? null;
   }
 
   /**
@@ -683,22 +675,13 @@ export class ContainerManager extends BaseSystem {
    */
   public getAvailableHolesByColor(): Map<string, number> {
     const availableByColor = new Map<string, number>();
-    
-    // Count available holes in each container
+
+    // Sum available holes (not filled and not reserved) per color.
     for (const container of this.slots.all()) {
-      // Count empty holes (not filled and not reserved)
-      let availableCount = 0;
-      for (let i = 0; i < container.maxHoles; i++) {
-        if (container.holes[i] === null && container.reservedHoles[i] === null) {
-          availableCount++;
-        }
-      }
-      
-      // Add to the total for this color
       const current = availableByColor.get(container.color) || 0;
-      availableByColor.set(container.color, current + availableCount);
+      availableByColor.set(container.color, current + countAvailableHoles(container));
     }
-    
+
     return availableByColor;
   }
 
