@@ -6,6 +6,7 @@
 import { ShapeDefinition } from '@/types/shapes';
 import { TypeUtils, ValidationResult } from './TypeUtils';
 import { JsonUtils } from './JsonUtils';
+import { validateStrategySpecificFields } from './StrategyFieldValidators';
 
 export interface ShapeValidationOptions {
   requireEnabled?: boolean;
@@ -107,49 +108,16 @@ export class ShapeValidator {
       }
     }
 
-    // Validate dimensions
-    const dimensionsResult = this.validateDimensions(def.dimensions, applyDefaults);
-    if (!dimensionsResult.isValid) {
-      errors.push(...dimensionsResult.errors);
-    } else if (dimensionsResult.appliedDefaults) {
-      appliedDefaults.push(...dimensionsResult.appliedDefaults);
-      def.dimensions = dimensionsResult.validatedData;
-    }
-
-    // Validate physics
-    const physicsResult = this.validatePhysics(def.physics);
-    if (!physicsResult.isValid) {
-      errors.push(...physicsResult.errors);
-    }
-
-    // Validate rendering
-    const renderingResult = this.validateRendering(def.rendering);
-    if (!renderingResult.isValid) {
-      errors.push(...renderingResult.errors);
-    }
-
-    // Validate screw placement
-    const screwResult = this.validateScrewPlacement(def.screwPlacement, applyDefaults);
-    if (!screwResult.isValid) {
-      errors.push(...screwResult.errors);
-    } else if (screwResult.appliedDefaults) {
-      appliedDefaults.push(...screwResult.appliedDefaults);
-      def.screwPlacement = screwResult.validatedData;
-    }
+    // Validate each section, collecting errors and applied defaults.
+    this.mergeValidatedSection(this.validateDimensions(def.dimensions, applyDefaults), def, 'dimensions', errors, appliedDefaults);
+    this.mergeValidatedSection(this.validatePhysics(def.physics), def, 'physics', errors, appliedDefaults);
+    this.mergeValidatedSection(this.validateRendering(def.rendering), def, 'rendering', errors, appliedDefaults);
+    this.mergeValidatedSection(this.validateScrewPlacement(def.screwPlacement, applyDefaults), def, 'screwPlacement', errors, appliedDefaults);
 
     // Validate optional fields with defaults
     if (applyDefaults) {
-      const visualResult = this.validateVisual(def.visual);
-      if (visualResult.appliedDefaults) {
-        appliedDefaults.push(...visualResult.appliedDefaults);
-        def.visual = visualResult.validatedData;
-      }
-
-      const behaviorResult = this.validateBehavior(def.behavior);
-      if (behaviorResult.appliedDefaults) {
-        appliedDefaults.push(...behaviorResult.appliedDefaults);
-        def.behavior = behaviorResult.validatedData;
-      }
+      this.mergeValidatedSection(this.validateVisual(def.visual), def, 'visual', errors, appliedDefaults);
+      this.mergeValidatedSection(this.validateBehavior(def.behavior), def, 'behavior', errors, appliedDefaults);
     }
 
     // Check for unexpected fields in strict mode
@@ -181,6 +149,26 @@ export class ShapeValidator {
     }
 
     return result;
+  }
+
+  /**
+   * Merge one section's validation result: push errors when invalid, otherwise
+   * apply any defaults to the cloned definition. Sections without an `isValid`
+   * flag (visual/behavior) only ever apply defaults.
+   */
+  private static mergeValidatedSection(
+    result: { isValid?: boolean; errors?: string[]; appliedDefaults?: string[]; validatedData?: unknown },
+    def: Record<string, unknown>,
+    field: string,
+    errors: string[],
+    appliedDefaults: string[],
+  ): void {
+    if (result.isValid === false) {
+      errors.push(...(result.errors ?? []));
+    } else if (result.appliedDefaults) {
+      appliedDefaults.push(...result.appliedDefaults);
+      def[field] = result.validatedData;
+    }
   }
 
   /**
@@ -369,7 +357,7 @@ export class ShapeValidator {
 
     // Strategy-specific validation
     if (TypeUtils.isString(screw.strategy)) {
-      const strategyErrors = this.validateStrategySpecificFields(screw.strategy, screw);
+      const strategyErrors = validateStrategySpecificFields(screw.strategy, screw);
       errors.push(...strategyErrors);
     }
 
@@ -379,71 +367,6 @@ export class ShapeValidator {
       validatedData: screw,
       appliedDefaults: appliedDefaults.length > 0 ? appliedDefaults : undefined,
     };
-  }
-
-  /**
-   * Validate strategy-specific fields
-   */
-  private static validateStrategySpecificFields(
-    strategy: string,
-    screw: Record<string, unknown>
-  ): string[] {
-    const errors: string[] = [];
-
-    switch (strategy) {
-      case 'corners':
-        if (screw.cornerMargin !== undefined && !TypeUtils.isNonNegativeNumber(screw.cornerMargin)) {
-          errors.push('screwPlacement.cornerMargin must be a non-negative number');
-        }
-        break;
-
-      case 'perimeter':
-        if (screw.perimeterPoints !== undefined && !TypeUtils.isPositiveNumber(screw.perimeterPoints)) {
-          errors.push('screwPlacement.perimeterPoints must be a positive number');
-        }
-        if (screw.perimeterMargin !== undefined && !TypeUtils.isNonNegativeNumber(screw.perimeterMargin)) {
-          errors.push('screwPlacement.perimeterMargin must be a non-negative number');
-        }
-        break;
-
-      case 'grid':
-        if (screw.gridSpacing !== undefined && !TypeUtils.isPositiveNumber(screw.gridSpacing)) {
-          errors.push('screwPlacement.gridSpacing must be a positive number');
-        }
-        break;
-
-      case 'capsule':
-        if (screw.capsuleEndMargin !== undefined && !TypeUtils.isNonNegativeNumber(screw.capsuleEndMargin)) {
-          errors.push('screwPlacement.capsuleEndMargin must be a non-negative number');
-        }
-        break;
-
-      case 'custom':
-        if (screw.customPositions !== undefined) {
-          if (!TypeUtils.isArray(screw.customPositions)) {
-            errors.push('screwPlacement.customPositions must be an array');
-          } else {
-            const positions = screw.customPositions as unknown[];
-            for (let i = 0; i < positions.length; i++) {
-              const pos = positions[i];
-              if (!TypeUtils.isObject(pos)) {
-                errors.push(`screwPlacement.customPositions[${i}] must be an object`);
-                continue;
-              }
-              const posObj = pos as Record<string, unknown>;
-              if (!TypeUtils.isObject(posObj.position)) {
-                errors.push(`screwPlacement.customPositions[${i}].position must be an object with x and y`);
-              }
-              if (posObj.priority !== undefined && !TypeUtils.isNumber(posObj.priority)) {
-                errors.push(`screwPlacement.customPositions[${i}].priority must be a number`);
-              }
-            }
-          }
-        }
-        break;
-    }
-
-    return errors;
   }
 
   /**

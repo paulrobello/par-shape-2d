@@ -49,13 +49,17 @@ export class EditorEventBus extends SharedEventBus<EditorEvent> {
   }
 
   /**
-   * Emit with source parameter for backward compatibility
+   * Emit an event, recording which system produced it.
+   *
+   * The base SharedEventBus.emit is synchronous and takes only the event; this
+   * distinct method preserves the ability to stamp a source onto an event
+   * without violating the base signature (the previous async emit(event,
+   * source?) override was a Liskov violation). (ARC-005)
    */
-  async emit<T extends EditorEvent>(event: T, source?: string): Promise<void> {
+  emitWithSource<T extends EditorEvent>(event: T, source?: string): void {
     if (source && !event.source) {
       event.source = source;
     }
-    // Call parent emit synchronously
     super.emit(event);
   }
 

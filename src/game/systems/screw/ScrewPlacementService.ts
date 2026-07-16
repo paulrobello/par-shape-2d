@@ -7,8 +7,10 @@ import { Screw } from '@/game/entities/Screw';
 import { Shape } from '@/game/entities/Shape';
 import { Vector2, ScrewColor } from '@/types/game';
 import { GAME_CONFIG, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { getRandomScrewColor } from '@/game/utils/Colors';
 import { randomIntBetween } from '@/game/utils/MathUtils';
+import { levelRandom } from '@/game/utils/SeededRandom';
 import {
   calculateScrewPositionsLegacy,
   getShapeDefinition,
@@ -46,14 +48,10 @@ export class ScrewPlacementService implements IScrewPlacementService {
    * Generate and place screws on a shape
    */
   public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[]): Screw[] {
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🎯 ScrewPlacementService.generateScrewsForShape called for shape ${shape.id}, current screws: ${shape.screws.length}`);
-    }
+    DebugLogger.logScrew(`🎯 ScrewPlacementService.generateScrewsForShape called for shape ${shape.id}, current screws: ${shape.screws.length}`);
     
     if (shape.screws.length > 0) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`⏭️ Shape ${shape.id} already has ${shape.screws.length} screws, returning empty array`);
-      }
+      DebugLogger.logScrew(`⏭️ Shape ${shape.id} already has ${shape.screws.length} screws, returning empty array`);
       return []; // Already has screws
     }
 
@@ -90,9 +88,7 @@ export class ScrewPlacementService implements IScrewPlacementService {
     // Make shape static only if it has more than one screw
     if (screwPositions.length > 1) {
       Body.setStatic(shape.body, true);
-      if (DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`Placed ${screwPositions.length} screws on ${shape.type} shape (requested ${screwCount}) - shape made static`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug, `Placed ${screwPositions.length} screws on ${shape.type} shape (requested ${screwCount}) - shape made static`);
     } else if (behavior.singleScrewDynamic !== false) {
       // Single screw - keep shape dynamic so it can rotate/swing around the screw
       Body.setStatic(shape.body, false);
@@ -103,16 +99,14 @@ export class ScrewPlacementService implements IScrewPlacementService {
       // CRITICAL: Ensure shape position is synchronized with physics body after state change
       shape.updateFromBody();
       
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log(`🔧 ${shape.isComposite ? 'Composite' : 'Regular'} body (${shape.type}) with single screw:`);
-        console.log(`  Shape.position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
-        console.log(`  Body.position: (${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
-        console.log(`  Body.mass: ${shape.body.mass.toFixed(3)}`);
-        console.log(`  Body.inertia: ${shape.body.inertia.toFixed(3)}`);
-      }
+      DebugLogger.logPhysics(`🔧 ${shape.isComposite ? 'Composite' : 'Regular'} body (${shape.type}) with single screw:`);
+      DebugLogger.logPhysics(`  Shape.position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
+      DebugLogger.logPhysics(`  Body.position: (${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
+      DebugLogger.logPhysics(`  Body.mass: ${shape.body.mass.toFixed(3)}`);
+      DebugLogger.logPhysics(`  Body.inertia: ${shape.body.inertia.toFixed(3)}`);
       
       // Add a very small rotational nudge to get things moving
-      const nudgeDirection = Math.random() > 0.5 ? 1 : -1;
+      const nudgeDirection = levelRandom() > 0.5 ? 1 : -1;
       const nudgeAmount = 0.001;
       Body.setAngularVelocity(shape.body, nudgeDirection * nudgeAmount);
       
@@ -123,15 +117,11 @@ export class ScrewPlacementService implements IScrewPlacementService {
         y: 0
       });
       
-      if (DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`Placed ${screwPositions.length} screw on ${shape.type} shape (requested ${screwCount}) - shape kept dynamic for natural rotation`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug, `Placed ${screwPositions.length} screw on ${shape.type} shape (requested ${screwCount}) - shape kept dynamic for natural rotation`);
     } else {
       // Single screw but configured to be static
       Body.setStatic(shape.body, true);
-      if (DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`Placed ${screwPositions.length} screw on ${shape.type} shape (requested ${screwCount}) - shape made static per configuration`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug, `Placed ${screwPositions.length} screw on ${shape.type} shape (requested ${screwCount}) - shape made static per configuration`);
     }
 
     // Emit screw generation event
@@ -161,9 +151,7 @@ export class ScrewPlacementService implements IScrewPlacementService {
   public calculateScrewPositions(shape: Shape, count: number): Vector2[] {
     // CRITICAL: Ensure we're using the correct position for ALL shapes, not just composite
     shape.updateFromBody();
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`🔧 Updated ${shape.isComposite ? 'composite' : 'regular'} shape position before screw calculation: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
-    }
+    DebugLogger.logPhysics(`🔧 Updated ${shape.isComposite ? 'composite' : 'regular'} shape position before screw calculation: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
     
     // Get shape definition to determine strategy
     const definition = getShapeDefinition(shape);

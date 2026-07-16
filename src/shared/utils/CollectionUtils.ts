@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * CollectionUtils - Utilities for working with arrays, maps, and sets
  * 
@@ -19,6 +18,14 @@ export type GroupedMap<K, V> = Map<K, V[]>;
  * Partition result type
  */
 export type Partition<T> = [T[], T[]];
+
+/**
+ * Map a tuple-of-arrays to the tuple of their element types. Used by zip to
+ * express the per-position element type TS cannot infer from a runtime .map.
+ */
+type UnboxArrays<T extends unknown[][]> = {
+  [K in keyof T]: T[K] extends (infer U)[] ? U : never;
+};
 
 export class CollectionUtils {
   /**
@@ -135,14 +142,14 @@ export class CollectionUtils {
    * CollectionUtils.flatten(nested, 2); // [1, 2, 3, [4]]
    * CollectionUtils.flatten(nested, Infinity); // [1, 2, 3, 4]
    */
-  static flatten<T>(items: any[], depth = 1): T[] {
+  static flatten<T>(items: unknown[], depth = 1): T[] {
     if (depth <= 0) return items as T[];
-    
-    return items.reduce((acc, item) => {
+
+    return items.reduce<T[]>((acc, item) => {
       if (Array.isArray(item)) {
-        return acc.concat(this.flatten(item, depth - 1));
+        return acc.concat(this.flatten<T>(item, depth - 1));
       }
-      return acc.concat(item);
+      return acc.concat(item as T);
     }, []);
   }
 
@@ -387,16 +394,18 @@ export class CollectionUtils {
    * const zipped = CollectionUtils.zip([1, 2, 3], ['a', 'b', 'c']);
    * // [[1, 'a'], [2, 'b'], [3, 'c']]
    */
-  static zip<T extends unknown[][]>(...arrays: T): Array<{ [K in keyof T]: T[K] extends (infer U)[] ? U : never }> {
+  static zip<T extends unknown[][]>(...arrays: T): UnboxArrays<T>[] {
     if (arrays.length === 0) return [];
-    
+
     const minLength = Math.min(...arrays.map(arr => arr.length));
-    const result: any[] = [];
-    
+    const result: UnboxArrays<T>[] = [];
+
     for (let i = 0; i < minLength; i++) {
-      result.push(arrays.map(arr => arr[i]));
+      // TS cannot prove .map over a generic tuple yields a tuple; the cast is
+      // safe because each arrays[k][i] aligns positionally with the tuple shape.
+      result.push(arrays.map(arr => arr[i]) as UnboxArrays<T>);
     }
-    
+
     return result;
   }
 
@@ -433,7 +442,7 @@ export class CollectionUtils {
   static sortBy<T>(
     items: T[],
     criteria: Array<{
-      key: (item: T) => any;
+      key: (item: T) => number | string;
       order?: 'asc' | 'desc';
     }>
   ): T[] {

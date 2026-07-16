@@ -1,5 +1,7 @@
 # Game Event Flows Documentation
 
+> The canonical game event catalog (97 events) with per-flow sequence diagrams. Pairs with [`game_architecture.md`](./game_architecture.md); this document focuses on events, not overall architecture.
+
 ## Documentation Guidelines
 
 **Note**: This document does not maintain statistics on emission/subscription counts. These change frequently and are not essential for understanding the event architecture.
@@ -47,7 +49,7 @@ This standardization provides consistent, predictable event names and easier und
    - Max history: 1000 events, Loop detection threshold: 50
 
 4. **Game EventTypes** (`src/game/events/EventTypes.ts`)
-   - 96 game-specific event definitions
+   - 97 game-specific event definitions (the canonical count; the `GameEvent` union in this file is the source of truth)
    - Comprehensive type safety with union types
    - **Race condition protection**: Single event handlers prevent duplicate processing (e.g., `next:level:requested` is handled exclusively by `GameEventCoordinator`)
 
@@ -545,9 +547,9 @@ sequenceDiagram
         CM->>EB: emit('level:completion:burst:started')
         CM->>CM: HapticUtils.trigger('level_complete')
         
-        Note over BE: 2.5s burst animation plays
-        Note over BE: - 40 burst particles
-        Note over BE: - 100 sparkle particles
+        Note over BE: 5.5s burst animation plays (ANIMATION_CONSTANTS.levelCompletion.burstDuration)
+        Note over BE: - 25 burst particles
+        Note over BE: - 50 sparkle particles
         Note over BE: - "COMPLETE" wave text
         
         BE->>BE: Animation completes
@@ -624,7 +626,7 @@ sequenceDiagram
 sequenceDiagram
     participant SM as ScrewManager
     participant PM as PhysicsWorld
-    participant ShM as ShapeManager
+    participant LM as LayerManager
     participant EB as EventBus
 
     EB->>SM: 'screw:clicked'
@@ -640,11 +642,11 @@ sequenceDiagram
     
     alt Shape falls due to screw removal
         PM->>EB: emit('physics:collision:detected')
-        ShM->>EB: emit('shape:physics:updated')
+        LM->>EB: emit('shape:physics:updated')
         
         alt Shape falls off screen
-            ShM->>EB: emit('shape:fell_off_screen')
-            ShM->>PM: Remove physics body
+            LM->>EB: emit('shape:fell_off_screen')
+            LM->>PM: Remove physics body
             PM->>EB: emit('physics:body:removed')
         end
     end

@@ -6,9 +6,10 @@
 import { Body } from 'matter-js';
 import { RenderContext } from '../core/RenderContext';
 import { GeometryRenderer } from '../core/GeometryRenderer';
+import { describeShapePath, ShapePathDescriptor } from '../ShapePathDescriptor';
 import { TextRenderer } from './TextRenderer';
 import { DebugRenderer } from './DebugRenderer';
-import { withContext, withTransform, withClip, withCompositeOperation } from '../core/CanvasUtils';
+import { withContext, withTransform, withClip, withCompositeOperation } from '../core/CanvasContext';
 import { ColorTheme, getThemeForEnvironment, hexToRgba } from '../styles/ColorTheme';
 import { UI_CONSTANTS } from '@/shared/utils/Constants';
 
@@ -214,86 +215,64 @@ export class ShapeRenderer {
    * Get Path2D for the shape (using origin-relative coordinates for transform compatibility)
    */
   private static getShapePath(shape: RenderableShape): Path2D | null {
-    // Use custom getPath2D if available
+    // A shape may supply its own Path2D directly.
     if (shape.getPath2D) {
       return shape.getPath2D();
     }
 
-    // Generate path based on shape type and properties
-    // IMPORTANT: Use origin-relative coordinates (0,0) since transforms will be applied
-    const path = new Path2D();
+    // Otherwise decide the geometry (pure, unit-tested) then build the Path2D.
+    return this.buildShapePath2D(describeShapePath(shape));
+  }
 
-    switch (shape.type) {
-      case 'circle':
-        if (shape.radius) {
-          // Circle centered at origin (0,0) - transform will position it correctly
-          path.arc(0, 0, shape.radius, 0, Math.PI * 2);
+  /**
+   * Build a Path2D from a shape-path descriptor. The descriptor captures the
+   * per-type geometry decisions; this only translates them into Path2D calls.
+   */
+  private static buildShapePath2D(descriptor: ShapePathDescriptor): Path2D {
+    switch (descriptor.kind) {
+      case 'roundedPolygon':
+        // Use rounded polygon path for a polished look
+        return GeometryRenderer.createRoundedPolygonPath2D(descriptor.vertices, descriptor.cornerRadius, true);
+
+      case 'vertexPath': {
+        // Fallback for shapes with < 3 vertices
+        const path = new Path2D();
+        const vertices = descriptor.vertices;
+        path.moveTo(vertices[0].x, vertices[0].y);
+        for (let i = 1; i < vertices.length; i++) {
+          path.lineTo(vertices[i].x, vertices[i].y);
         }
-        break;
+        path.closePath();
+        return path;
+      }
 
-      case 'rectangle':
-      case 'square':
-        if (shape.width && shape.height) {
-          // Rectangle centered at origin (0,0) - transform will position it correctly
-          const x = -shape.width / 2;
-          const y = -shape.height / 2;
-          path.rect(x, y, shape.width, shape.height);
-        }
-        break;
+      case 'circle': {
+        // Circle centered at origin (0,0) - transform will position it correctly
+        const path = new Path2D();
+        path.arc(0, 0, descriptor.radius, 0, Math.PI * 2);
+        return path;
+      }
 
-      case 'polygon':
-      case 'triangle':
-      case 'pentagon':
-      case 'hexagon':
-      case 'heptagon':
-      case 'octagon':
-        if (shape.vertices && shape.vertices.length > 0) {
-          // Convert vertices to origin-relative coordinates
-          // Vertices are in world coordinates, so subtract shape position to make them relative
-          const relativeVertices = shape.vertices.map(v => ({
-            x: v.x - shape.position.x,
-            y: v.y - shape.position.y
-          }));
-          // Use rounded polygon path for a polished look
-          const cornerRadius = 12; // Reasonable corner radius
-          return GeometryRenderer.createRoundedPolygonPath2D(relativeVertices, cornerRadius, true);
-        }
-        break;
+      case 'rectangle': {
+        // Rectangle centered at origin (0,0) - transform will position it correctly
+        const path = new Path2D();
+        const x = -descriptor.width / 2;
+        const y = -descriptor.height / 2;
+        path.rect(x, y, descriptor.width, descriptor.height);
+        return path;
+      }
 
-      case 'capsule':
-        if (shape.width && shape.height) {
-          // Capsule centered at origin (0,0) - transform will position it correctly
-          this.addCapsuleToPath(path, 0, 0, shape.width, shape.height);
-        }
-        break;
+      case 'capsule': {
+        // Capsule centered at origin (0,0) - transform will position it correctly
+        const path = new Path2D();
+        this.addCapsuleToPath(path, 0, 0, descriptor.width, descriptor.height);
+        return path;
+      }
 
+      case 'empty':
       default:
-        // For custom shapes with vertices
-        if (shape.vertices && shape.vertices.length > 0) {
-          // Convert vertices to origin-relative coordinates
-          // Vertices are in world coordinates, so subtract shape position to make them relative
-          const relativeVertices = shape.vertices.map(v => ({
-            x: v.x - shape.position.x,
-            y: v.y - shape.position.y
-          }));
-          
-          // Use rounded polygon path for a polished look on polygon-like shapes
-          if (relativeVertices.length >= 3) {
-            const cornerRadius = 8; // Slightly smaller radius for custom shapes
-            return GeometryRenderer.createRoundedPolygonPath2D(relativeVertices, cornerRadius, true);
-          } else {
-            // Fallback for shapes with < 3 vertices
-            path.moveTo(relativeVertices[0].x, relativeVertices[0].y);
-            for (let i = 1; i < relativeVertices.length; i++) {
-              path.lineTo(relativeVertices[i].x, relativeVertices[i].y);
-            }
-            path.closePath();
-          }
-        }
-        break;
+        return new Path2D();
     }
-
-    return path;
   }
 
   /**

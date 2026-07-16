@@ -30,6 +30,7 @@ import { Screw } from '@/game/entities/Screw';
 import { Shape } from '@/game/entities/Shape';
 import { Container, HoldingHole, ScrewColor } from '@/types/game';
 // Utility imports removed - functionality moved to simpler event handling
+import { computeRemainingScrewCounts } from './RemainingScrewCounter';
 
 export interface IScrewEventHandler {
   setupEventHandlers(subscribe: (event: string, handler: (data: any) => void) => void): void; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -165,23 +166,12 @@ export class ScrewEventHandler implements IScrewEventHandler {
 
   public handlePhysicsBodyAdded(event: PhysicsBodyAddedEvent): void {
     // Debug logging to trace event filtering
-    if (DEBUG_CONFIG.logScrewDebug) {
-      DebugLogger.logPhysics(`ScrewEventHandler.handlePhysicsBodyAdded:`, {
-        hasShape: !!event.shape,
-        eventSource: event.source,
-        thisSource: this.source,
-        sourceNotEqual: event.source !== this.source,
-        sourceNotStartsWith: !event.source?.startsWith(this.source + '-'),
-        willProcess: !!(event.shape && event.source !== this.source && !event.source?.startsWith(this.source + '-')),
-        shapeId: event.shape?.id,
-        shapeScrewCount: event.shape?.screws?.length || 0
-      });
-    }
+    this.logPhysicsBodyAddedTrace(event);
 
     // Ignore events from our own source to prevent loops
-    if (event.shape && event.source !== this.source && !event.source?.startsWith(this.source + '-')) {
-      const shape = event.shape;
-      
+    if (this.shouldProcessBody(event)) {
+      const shape = event.shape!;
+
       if (shape.screws && shape.screws.length > 0) {
         // Shape already has screws from saved state, don't generate new ones
         if (DEBUG_CONFIG.logScrewDebug) {
@@ -189,7 +179,7 @@ export class ScrewEventHandler implements IScrewEventHandler {
         }
         return;
       }
-      
+
       if (shape.isComposite && shape.body) {
         // For composite bodies, ensure position is synced before generating screws
         shape.updateFromBody();
@@ -197,16 +187,37 @@ export class ScrewEventHandler implements IScrewEventHandler {
           DebugLogger.logPhysics(`Composite body added - syncing position before screw generation`);
         }
       }
-      
+
       if (DEBUG_CONFIG.logScrewDebug) {
         DebugLogger.logPhysics(`Calling onPhysicsBodyAdded callback for shape ${shape.id}`);
       }
-      
+
       this.callbacks.onPhysicsBodyAdded?.(shape);
     } else {
       if (DEBUG_CONFIG.logScrewDebug) {
         DebugLogger.logPhysics(`Event filtered out - not calling onPhysicsBodyAdded callback`);
       }
+    }
+  }
+
+  /** True for physics-body events from a source other than this handler (loop prevention). */
+  private shouldProcessBody(event: PhysicsBodyAddedEvent): boolean {
+    return !!(event.shape && event.source !== this.source && !event.source?.startsWith(this.source + '-'));
+  }
+
+  /** Trace logging for handlePhysicsBodyAdded event filtering (gated by logScrewDebug). */
+  private logPhysicsBodyAddedTrace(event: PhysicsBodyAddedEvent): void {
+    if (DEBUG_CONFIG.logScrewDebug) {
+      DebugLogger.logPhysics(`ScrewEventHandler.handlePhysicsBodyAdded:`, {
+        hasShape: !!event.shape,
+        eventSource: event.source,
+        thisSource: this.source,
+        sourceNotEqual: event.source !== this.source,
+        sourceNotStartsWith: !event.source?.startsWith(this.source + '-'),
+        willProcess: this.shouldProcessBody(event),
+        shapeId: event.shape?.id,
+        shapeScrewCount: event.shape?.screws?.length || 0
+      });
     }
   }
 
@@ -514,73 +525,30 @@ export class ScrewEventHandler implements IScrewEventHandler {
     if (DEBUG_CONFIG.logScrewDebug) {
       DebugLogger.logScrew('Remaining screw counts requested - analyzing all screws...');
     }
-    
-    // Count screws by color that need container space (shapes + holding holes, excluding same-color containers)
-    const screwsByColor = new Map<string, number>();
-    const visibleScrewsByColor = new Map<string, number>();
-    const visibleColors = new Set<string>();
-    
-    // Create map of screws already in containers by color (only exclude screws in same-color containers)
-    const screwsInContainersByColor = new Map<string, Set<string>>();
-    for (const container of this.state.containers) {
-      if (!screwsInContainersByColor.has(container.color)) {
-        screwsInContainersByColor.set(container.color, new Set());
-      }
-      const colorSet = screwsInContainersByColor.get(container.color)!;
-      
-      for (const screwId of container.holes) {
-        if (screwId) {
-          colorSet.add(screwId);
-        }
-      }
-    }
-    
-    // Count screws that need container space - ALL screws currently on shapes for hole sizing
-    // Screws in holding holes are counted separately below
-    let totalCountedScrews = 0;
-    const screwDetailsByColor = new Map<string, Array<{id: string, isRemovable: boolean, ownerType: string, isCollected: boolean, isBeingCollected: boolean, isBeingTransferred: boolean, isInVisibleLayer: boolean}>>();
-    
-    for (const screw of this.state.screws.values()) {
-      // Count ALL screws that are on shapes (not in containers or holding holes)
-      // Containers should be sized for all screws that will eventually need collection,
-      // not just currently removable ones (removability depends on layer blocking)
-      if (!screw.isCollected && screw.ownerType === 'shape') {
-        const count = screwsByColor.get(screw.color) || 0;
-        screwsByColor.set(screw.color, count + 1);
-        totalCountedScrews++;
-        
-        // Check if this screw is in a visible layer for container color selection
-        const screwShape = this.state.allShapes.find(shape => shape.id === screw.shapeId);
-        const isInVisibleLayer = screwShape && this.state.visibleLayers.has(screwShape.layerId);
-        if (isInVisibleLayer) {
-          visibleColors.add(screw.color);
-          // Count visible screws separately for accurate container planning
-          const visibleCount = visibleScrewsByColor.get(screw.color) || 0;
-          visibleScrewsByColor.set(screw.color, visibleCount + 1);
-        }
-        
-        // Track details for debugging
-        if (!screwDetailsByColor.has(screw.color)) {
-          screwDetailsByColor.set(screw.color, []);
-        }
-        screwDetailsByColor.get(screw.color)!.push({
-          id: screw.id,
-          isRemovable: screw.isRemovable,
-          ownerType: screw.ownerType,
-          isCollected: screw.isCollected,
-          isBeingCollected: screw.isBeingCollected,
-          isBeingTransferred: screw.isBeingTransferred,
-          isInVisibleLayer: !!isInVisibleLayer
-        });
-      }
-    }
-    
+
+    // Counting extracted to a pure function (QA-003) — see RemainingScrewCounter.
+    const {
+      screwsByColor,
+      visibleScrewsByColor,
+      visibleColors,
+      screwsInContainersByColor,
+      totalCountedScrews,
+      screwDetailsByColor,
+      holdingHoleScrews,
+    } = computeRemainingScrewCounts({
+      screws: this.state.screws,
+      allShapes: this.state.allShapes,
+      containers: this.state.containers,
+      holdingHoles: this.state.holdingHoles,
+      visibleLayers: this.state.visibleLayers,
+    });
+
     if (DEBUG_CONFIG.logScrewDebug) {
       DebugLogger.logScrew(`Screw analysis details:`, {
         totalCountedScrews,
         screwDetailsByColor: Object.fromEntries(screwDetailsByColor)
       });
-      
+
       // Additional debug: analyze what's being excluded
       const allScrews = Array.from(this.state.screws.values());
       const excludedScrews = allScrews.filter(s => s.isCollected || s.ownerType !== 'shape');
@@ -592,32 +560,6 @@ export class ScrewEventHandler implements IScrewEventHandler {
           return acc;
         }, {} as Record<string, number>)
       });
-    }
-    
-    // Count screws in holding holes - these need container space eventually
-    // But exclude ones already in same-color containers
-    // Also track colors in holding holes as visible colors for container selection
-    const holdingHoleScrews = new Map<string, number>();
-    for (const hole of this.state.holdingHoles) {
-      if (hole.screwId) {
-        const screw = this.state.screws.get(hole.screwId);
-        if (screw) {
-          const sameColorContainerScrews = screwsInContainersByColor.get(screw.color) || new Set();
-          // Only count if not already in a same-color container
-          if (!sameColorContainerScrews.has(hole.screwId)) {
-            const count = screwsByColor.get(screw.color) || 0;
-            screwsByColor.set(screw.color, count + 1);
-            // Track holding hole screws separately for debugging
-            const holdingCount = holdingHoleScrews.get(screw.color) || 0;
-            holdingHoleScrews.set(screw.color, holdingCount + 1);
-            // Screws in holding holes are considered "visible" for container color selection
-            visibleColors.add(screw.color);
-            // Count holding hole screws as visible for container planning
-            const visibleCount = visibleScrewsByColor.get(screw.color) || 0;
-            visibleScrewsByColor.set(screw.color, visibleCount + 1);
-          }
-        }
-      }
     }
 
     if (DEBUG_CONFIG.logScrewDebug && holdingHoleScrews.size > 0) {
@@ -633,7 +575,7 @@ export class ScrewEventHandler implements IScrewEventHandler {
       const beingCollectedScrews = Array.from(this.state.screws.values()).filter(s => s.isBeingCollected).length;
       const screwsOnShapes = Array.from(this.state.screws.values()).filter(s => !s.isCollected && s.ownerType === 'shape').length;
       const screwsNotOnShapes = Array.from(this.state.screws.values()).filter(s => !s.isCollected && !s.isBeingCollected && s.ownerType !== 'shape').length;
-      
+
       const totalInContainers = Array.from(screwsInContainersByColor.values()).reduce((sum, set) => sum + set.size, 0);
       DebugLogger.logScrew('Remaining screw count analysis:');
       DebugLogger.logScrew('  - Total screws:', totalScrews);

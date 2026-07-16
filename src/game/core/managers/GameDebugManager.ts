@@ -10,6 +10,7 @@
 
 import { IGameDebugManager, DebugState } from './GameManagerTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { StateManager } from '@/shared/utils/StateManager';
 
 export class GameDebugManager implements IGameDebugManager {
@@ -25,19 +26,19 @@ export class GameDebugManager implements IGameDebugManager {
 
     // Subscribe to debug mode changes
     this.stateManager.subscribe('debugMode', (enabled, wasEnabled) => {
-      console.log(`Debug mode ${enabled ? 'enabled' : 'disabled'} (was ${wasEnabled ? 'enabled' : 'disabled'})`);
-      
+      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Debug mode ${enabled ? 'enabled' : 'disabled'} (was ${wasEnabled ? 'enabled' : 'disabled'})`);
+
       // Log state history when debug mode is enabled
       if (enabled && !wasEnabled) {
         const history = this.stateManager.getHistory();
-        console.log(`Debug state history (last ${history.length} changes):`, history);
+        DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Debug state history (last ${history.length} changes):`, history);
       }
     });
 
     // Subscribe to shift key changes
     this.stateManager.subscribe('shiftKeyPressed', (pressed) => {
       if (this.stateManager.get('debugMode') && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Shift key ${pressed ? 'pressed' : 'released'} - blocked screw bypass ${pressed ? 'enabled' : 'disabled'}`);
+        DebugLogger.logScrew(`🔧 Shift key ${pressed ? 'pressed' : 'released'} - blocked screw bypass ${pressed ? 'enabled' : 'disabled'}`);
       }
     });
   }
@@ -93,7 +94,7 @@ export class GameDebugManager implements IGameDebugManager {
       stateManagerInfo: this.stateManager.getDebugInfo()
     };
     
-    console.log('Performance info:', perfInfo);
+    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, 'Performance info:', perfInfo);
     return perfInfo;
   }
 
@@ -105,12 +106,12 @@ export class GameDebugManager implements IGameDebugManager {
       timestamp: Date.now()
     };
     
-    console.log('Debug state info:', stateInfo);
+    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, 'Debug state info:', stateInfo);
     return stateInfo;
   }
 
   private handleSaveDataRequest(): Record<string, unknown> {
-    console.log('Save data requested from debug manager');
+    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, 'Save data requested from debug manager');
     return {
       action: 'save_requested',
       timestamp: Date.now(),
@@ -135,7 +136,7 @@ export class GameDebugManager implements IGameDebugManager {
     // Only update if the event is from another source (not GameManager)
     if (source && source !== 'GameManager') {
       this.stateManager.set('debugMode', enabled);
-      console.log(`Debug mode ${enabled ? 'enabled' : 'disabled'} (from ${source})`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `Debug mode ${enabled ? 'enabled' : 'disabled'} (from ${source})`);
     }
   }
 
@@ -164,35 +165,35 @@ export class GameDebugManager implements IGameDebugManager {
   // Debug logging helpers
   logShiftKeyState(pressed: boolean): void {
     if (this.stateManager.get('debugMode') && DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔧 Shift key ${pressed ? 'pressed' : 'released'} - blocked screw bypass ${pressed ? 'enabled' : 'disabled'}`);
+      DebugLogger.logScrew(`🔧 Shift key ${pressed ? 'pressed' : 'released'} - blocked screw bypass ${pressed ? 'enabled' : 'disabled'}`);
     }
   }
 
   logDebugAction(action: string, details?: unknown): void {
     if (this.stateManager.get('debugMode')) {
-      console.log(`🐛 Debug Action: ${action}`, details || '');
-      
+      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `🐛 Debug Action: ${action}`, details || '');
+
       // Also log to state history as a comment
-      console.log(`📋 State at time of action:`, this.stateManager.getState());
+      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, `📋 State at time of action:`, this.stateManager.getState());
     }
   }
 
   // Advanced debug features using StateManager
   undoLastDebugStateChange(): boolean {
     if (this.stateManager.canUndo()) {
-      console.log('↩️ Undoing last debug state change');
+      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, '↩️ Undoing last debug state change');
       return this.stateManager.undo();
     }
-    console.log('⚠️ No debug state changes to undo');
+    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, '⚠️ No debug state changes to undo');
     return false;
   }
 
   redoDebugStateChange(): boolean {
     if (this.stateManager.canRedo()) {
-      console.log('↪️ Redoing debug state change');
+      DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, '↪️ Redoing debug state change');
       return this.stateManager.redo();
     }
-    console.log('⚠️ No debug state changes to redo');
+    DebugLogger.logConditional(DEBUG_CONFIG.logDebugUtilities, '⚠️ No debug state changes to redo');
     return false;
   }
 

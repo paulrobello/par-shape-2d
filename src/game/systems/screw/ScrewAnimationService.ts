@@ -16,7 +16,6 @@ export interface IScrewAnimationService {
   updateCollectionAnimations(deltaTime: number): AnimationResult;
   updateTransferAnimations(deltaTime: number): AnimationResult;
   updateShakeAnimations(deltaTime: number): void;
-  getAnimatingScrews(): Screw[];
 }
 
 export class ScrewAnimationService implements IScrewAnimationService {
@@ -131,14 +130,5 @@ export class ScrewAnimationService implements IScrewAnimationService {
     if (shakingCount > 0 && Date.now() % 1000 < 50) {
       DebugLogger.logScrew(`Updating ${shakingCount} shaking screws`);
     }
-  }
-
-  /**
-   * Gets all screws currently animating
-   */
-  public getAnimatingScrews(): Screw[] {
-    return Array.from(this.screws.values()).filter(
-      screw => (screw.isBeingCollected && !screw.isCollected) || screw.isBeingTransferred
-    );
   }
 }

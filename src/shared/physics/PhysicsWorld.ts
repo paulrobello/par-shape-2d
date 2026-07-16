@@ -8,6 +8,7 @@ import { Vector2 } from '@/types/game';
 import { Screw } from '@/game/entities/Screw';
 import { PhysicsBodyFactory } from './PhysicsBodyFactory';
 import { PHYSICS_CONSTANTS, GAME_CONFIG, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export interface PhysicsWorldConfig {
   gravity?: { x: number; y: number; scale?: number };
@@ -270,7 +271,7 @@ export class PhysicsWorld {
         if (DEBUG_CONFIG.logPhysicsUpdates && Date.now() % 1000 < 50) {
           const allBodies = Composite.allBodies(this.state.world);
           const dynamicBodies = allBodies.filter(b => !b.isStatic);
-          console.log(`🔧 Physics Update: ${dynamicBodies.length} dynamic bodies, ${allBodies.length} total bodies, isPaused: ${this.state.isPaused}`);
+          DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsUpdates, `🔧 Physics Update: ${dynamicBodies.length} dynamic bodies, ${allBodies.length} total bodies, isPaused: ${this.state.isPaused}`);
         }
         
         this.emit('stepCompleted', { deltaTime });
@@ -283,16 +284,12 @@ export class PhysicsWorld {
 
   public pause(): void {
     this.state.isPaused = true;
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log('Physics simulation paused');
-    }
+    DebugLogger.logPhysics('Physics simulation paused');
   }
 
   public resume(): void {
     this.state.isPaused = false;
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log('Physics simulation resumed');
-    }
+    DebugLogger.logPhysics('Physics simulation resumed');
   }
 
   public isPausedState(): boolean {

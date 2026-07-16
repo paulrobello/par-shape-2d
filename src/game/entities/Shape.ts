@@ -1,7 +1,15 @@
 import { Body } from 'matter-js';
 import { Shape as IShape, ShapeType, Vector2, Screw } from '@/types/game';
 import { UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { GeometryRenderer } from '@/shared/rendering/core/GeometryRenderer';
+import {
+  circlePerimeterPoints,
+  rectanglePerimeterPoints,
+  polygonPerimeterPoints,
+  capsulePerimeterPoints,
+  vertexPathPerimeterPoints,
+} from '@/game/utils/PerimeterPoints';
 
 /**
  * Represents a shape entity in the physics puzzle game with integrated screw management.
@@ -71,9 +79,7 @@ export class Shape implements IShape {
       parts: Body[];
     }
   ) {
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`Shape constructor: Creating shape with type='${type}', id='${id}', dimensions:`, dimensions);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `Shape constructor: Creating shape with type='${type}', id='${id}', dimensions:`, dimensions);
     
     this.id = id;
     this.type = type;
@@ -120,9 +126,7 @@ export class Shape implements IShape {
     this.screws.push(screw);
     
     // Debug logging to trace screw addition
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔩 Shape.addScrew: Added screw ${screw.id} to shape ${this.id}, now has ${this.screws.length} screws`);
-    }
+    DebugLogger.logScrew(`🔩 Shape.addScrew: Added screw ${screw.id} to shape ${this.id}, now has ${this.screws.length} screws`);
   }
 
   public removeScrew(screwId: string): boolean {
@@ -163,7 +167,7 @@ export class Shape implements IShape {
     if (DEBUG_CONFIG.logShapePathCreation) {
       const now = Date.now();
       if (now - Shape.lastPathCreationLog > Shape.PATH_CREATION_THROTTLE_MS) {
-        console.log(`Shape.getPath2D(): Creating path for shape type '${this.type}', width: ${this.width}, height: ${this.height}, radius: ${this.radius}`);
+        DebugLogger.logConditional(DEBUG_CONFIG.logShapePathCreation, `Shape.getPath2D(): Creating path for shape type '${this.type}', width: ${this.width}, height: ${this.height}, radius: ${this.radius}`);
         Shape.lastPathCreationLog = now;
       }
     }
@@ -299,175 +303,30 @@ export class Shape implements IShape {
   }
 
   public getPerimeterPoints(count: number = 16): Vector2[] {
-    const points: Vector2[] = [];
-    const centerX = this.position.x;
-    const centerY = this.position.y;
-
     switch (this.type) {
       case 'circle':
-        const radius = this.radius || 30;
-        for (let i = 0; i < count; i++) {
-          const angle = (i / count) * Math.PI * 2;
-          points.push({
-            x: centerX + Math.cos(angle) * radius,
-            y: centerY + Math.sin(angle) * radius,
-          });
-        }
-        break;
-
+        return circlePerimeterPoints(this.position, this.radius || 30, count);
       case 'rectangle':
-        const w = this.width || 60;
-        const h = this.height || 60;
-        const perimeter = 2 * (w + h);
-
-        for (let i = 0; i < count; i++) {
-          const t = (i / count) * perimeter;
-          let x, y;
-
-          if (t < w) {
-            // Top edge
-            x = centerX - w/2 + t;
-            y = centerY - h/2;
-          } else if (t < w + h) {
-            // Right edge
-            x = centerX + w/2;
-            y = centerY - h/2 + (t - w);
-          } else if (t < 2 * w + h) {
-            // Bottom edge
-            x = centerX + w/2 - (t - w - h);
-            y = centerY + h/2;
-          } else {
-            // Left edge
-            x = centerX - w/2;
-            y = centerY + h/2 - (t - 2 * w - h);
-          }
-
-          points.push({ x, y });
-        }
-        break;
-
+        return rectanglePerimeterPoints(this.position, this.width || 60, this.height || 60, count);
       case 'polygon':
-        const polygonRadius = this.radius || 30;
-        const polygonSides = this.sides || 5; // Default to pentagon if not specified
-        const polygonVertices: Vector2[] = [];
-
-        // Generate polygon vertices with rotation applied for perimeter screw placement, matching Matter.js orientation
-        for (let i = 0; i < polygonSides; i++) {
-          const angle = (i * Math.PI * 2) / polygonSides + (Math.PI / polygonSides) + this.rotation;
-          polygonVertices.push({
-            x: this.position.x + Math.cos(angle) * polygonRadius,
-            y: this.position.y + Math.sin(angle) * polygonRadius,
-          });
-        }
-
-        // Distribute points along polygon edges
-        for (let i = 0; i < count; i++) {
-          const edgeIndex = Math.floor((i / count) * polygonVertices.length);
-          const t = ((i / count) * polygonVertices.length) % 1;
-          const v1 = polygonVertices[edgeIndex];
-          const v2 = polygonVertices[(edgeIndex + 1) % polygonVertices.length];
-
-          points.push({
-            x: v1.x + (v2.x - v1.x) * t,
-            y: v1.y + (v2.y - v1.y) * t,
-          });
-        }
-        break;
-
+        return polygonPerimeterPoints(this.position, this.radius || 30, this.sides || 5, this.rotation, count);
       case 'capsule':
-        const capsuleW = this.width || 120;
-        const capsuleH = this.height || (UI_CONSTANTS.screws.radius * 2 + 10);
-        const capsuleRadius = capsuleH / 2;
-        
-        // Generate points along the capsule perimeter
-        const capsulePerimeter = 2 * (capsuleW - 2 * capsuleRadius) + 2 * Math.PI * capsuleRadius;
-        
-        for (let i = 0; i < count; i++) {
-          const t = (i / count) * capsulePerimeter;
-          let x, y;
-          
-          if (t < capsuleW - 2 * capsuleRadius) {
-            // Top straight edge
-            x = centerX - capsuleW / 2 + capsuleRadius + t;
-            y = centerY - capsuleH / 2;
-          } else if (t < capsuleW - 2 * capsuleRadius + Math.PI * capsuleRadius) {
-            // Right semicircle
-            const angle = -Math.PI / 2 + (t - (capsuleW - 2 * capsuleRadius)) / capsuleRadius;
-            x = centerX + capsuleW / 2 - capsuleRadius + Math.cos(angle) * capsuleRadius;
-            y = centerY + Math.sin(angle) * capsuleRadius;
-          } else if (t < 2 * (capsuleW - 2 * capsuleRadius) + Math.PI * capsuleRadius) {
-            // Bottom straight edge
-            x = centerX + capsuleW / 2 - capsuleRadius - (t - (capsuleW - 2 * capsuleRadius + Math.PI * capsuleRadius));
-            y = centerY + capsuleH / 2;
-          } else {
-            // Left semicircle
-            const angle = Math.PI / 2 + (t - (2 * (capsuleW - 2 * capsuleRadius) + Math.PI * capsuleRadius)) / capsuleRadius;
-            x = centerX - capsuleW / 2 + capsuleRadius + Math.cos(angle) * capsuleRadius;
-            y = centerY + Math.sin(angle) * capsuleRadius;
-          }
-          
-          points.push({ x, y });
-        }
-        break;
-
+        return capsulePerimeterPoints(
+          this.position,
+          this.width || 120,
+          this.height || UI_CONSTANTS.screws.radius * 2 + 10,
+          count,
+        );
       case 'arrow':
       case 'chevron':
       case 'star':
       case 'horseshoe':
-        // Use body vertices for path-based shapes
-        if (this.body.vertices && this.body.vertices.length > 0) {
-          const vertices = this.body.vertices;
-          const totalLength = this.calculatePerimeterLength(vertices);
-          
-          for (let i = 0; i < count; i++) {
-            const targetDistance = (i / count) * totalLength;
-            const point = this.getPointAtDistance(vertices, targetDistance);
-            points.push(point);
-          }
-        }
-        break;
-
+        // Path-based shapes: walk the physics-body vertices.
+        return vertexPathPerimeterPoints(this.body.vertices, count);
       default:
-        // Fallback to body vertices
-        this.body.vertices.forEach(vertex => {
-          points.push({ x: vertex.x, y: vertex.y });
-        });
+        // Fallback: surface the raw physics-body vertices.
+        return this.body.vertices.map(vertex => ({ x: vertex.x, y: vertex.y }));
     }
-
-    return points;
-  }
-
-  private calculatePerimeterLength(vertices: Matter.Vector[]): number {
-    let length = 0;
-    for (let i = 0; i < vertices.length; i++) {
-      const v1 = vertices[i];
-      const v2 = vertices[(i + 1) % vertices.length];
-      length += Math.sqrt(Math.pow(v2.x - v1.x, 2) + Math.pow(v2.y - v1.y, 2));
-    }
-    return length;
-  }
-
-  private getPointAtDistance(vertices: Matter.Vector[], targetDistance: number): Vector2 {
-    let currentDistance = 0;
-    
-    for (let i = 0; i < vertices.length; i++) {
-      const v1 = vertices[i];
-      const v2 = vertices[(i + 1) % vertices.length];
-      const edgeLength = Math.sqrt(Math.pow(v2.x - v1.x, 2) + Math.pow(v2.y - v1.y, 2));
-      
-      if (currentDistance + edgeLength >= targetDistance) {
-        const t = (targetDistance - currentDistance) / edgeLength;
-        return {
-          x: v1.x + (v2.x - v1.x) * t,
-          y: v1.y + (v2.y - v1.y) * t
-        };
-      }
-      
-      currentDistance += edgeLength;
-    }
-    
-    // Fallback to last vertex
-    return { x: vertices[vertices.length - 1].x, y: vertices[vertices.length - 1].y };
   }
 
   public dispose(): void {
@@ -479,10 +338,8 @@ export class Shape implements IShape {
         return false; // Remove from array
       } else {
         // Screw is owned by someone else (container/holding hole), keep reference
-        if (DEBUG_CONFIG.logScrewDebug) {
-          const ownerInfo = screw.getOwnerInfo();
-          console.log(`Shape ${this.id} preserving screw ${screw.id} - owned by ${ownerInfo.ownerType} ${ownerInfo.owner}`);
-        }
+        const ownerInfo = screw.getOwnerInfo();
+        DebugLogger.logScrew(`Shape ${this.id} preserving screw ${screw.id} - owned by ${ownerInfo.ownerType} ${ownerInfo.owner}`);
         return true; // Keep in array
       }
     });

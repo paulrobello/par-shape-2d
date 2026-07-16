@@ -2,7 +2,8 @@ import { Shape } from '@/game/entities/Shape';
 import { RenderContext } from '@/types/game';
 import { ShapeRegistry } from '@/game/systems/ShapeRegistry';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
-import { 
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+import {
   ShapeRenderer as SharedShapeRenderer, 
   RenderableShape, 
   ShapeRenderOptions 
@@ -66,9 +67,7 @@ export class ShapeRenderer {
     const sharedContext = this.toSharedContext(context);
     
     // Debug logging to trace shape rendering
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`🎨 Game rendering shape: ${shape.type} (id: ${shape.id})`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `🎨 Game rendering shape: ${shape.type} (id: ${shape.id})`);
     
     const options: Partial<ShapeRenderOptions> = {
       mode: 'physics',

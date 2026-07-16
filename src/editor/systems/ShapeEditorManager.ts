@@ -1,6 +1,5 @@
 import { BaseEditorSystem } from '../core/BaseEditorSystem';
 import { ShapeDefinition } from '@/types/shapes';
-import { Bodies, Body, Vertices, Bounds } from 'matter-js';
 import { Shape } from '@/game/entities/Shape';
 import { Screw } from '@/game/entities/Screw';
 import { ShapeRenderer } from '@/game/rendering/ShapeRenderer';
@@ -19,10 +18,12 @@ import {
 } from '../events/EditorEventTypes';
 import { Vector2, ShapeType } from '@/types/game';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/PhysicsInit';
 import {
   ScrewPlacementStrategyFactory
 } from '@/shared/strategies';
+import { buildEditorShapeBody } from '../utils/EditorShapeBodyBuilder';
 
 interface EditorShape {
   shape: Shape;
@@ -68,9 +69,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   protected async onInitialize(): Promise<void> {
     // System-specific initialization logic
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log('✅ ShapeEditorManager initialized');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, '✅ ShapeEditorManager initialized');
   }
 
   protected onUpdate(deltaTime: number): void {
@@ -87,9 +86,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     // Clean up resources
     this.currentShape = null;
     
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log('❌ ShapeEditorManager destroyed');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, '❌ ShapeEditorManager destroyed');
   }
 
   // Event handlers
@@ -120,9 +117,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     if (this.currentShape && this.currentShape.id === event.payload.shapeId) {
       this.currentShape = null;
       
-      if (DEBUG_CONFIG.logShapeDebug) {
-        console.log(`ShapeEditorManager: Destroyed shape ${event.payload.shapeId}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Destroyed shape ${event.payload.shapeId}`);
     }
   }
 
@@ -132,9 +127,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     this.canvasWidth = event.payload.width;
     this.canvasHeight = event.payload.height;
     
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`ShapeEditorManager: Canvas resized to ${this.canvasWidth}x${this.canvasHeight}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Canvas resized to ${this.canvasWidth}x${this.canvasHeight}`);
   }
 
   private async handlePhysicsDebugToggled(event: EditorPhysicsDebugToggledEvent): Promise<void> {
@@ -142,9 +135,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     
     this.debugMode = event.payload.enabled;
     
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log(`ShapeEditorManager: Debug mode ${this.debugMode ? 'enabled' : 'disabled'}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Debug mode ${this.debugMode ? 'enabled' : 'disabled'}`);
   }
 
   private async handleScrewAdded(event: EditorScrewAddedEvent): Promise<void> {
@@ -252,109 +243,29 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   // Shape creation methods
   private async createShape(definition: ShapeDefinition, shapeId: string): Promise<void> {
-    if (DEBUG_CONFIG.logShapeDebug) {
-      console.log('ShapeEditorManager: Creating shape', shapeId);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Creating shape', shapeId);
     
     // Prevent duplicate creation
     if (this.currentShape && this.currentShape.id === shapeId) {
-      if (DEBUG_CONFIG.logShapeDebug) {
-        console.log('ShapeEditorManager: Shape already exists, skipping creation');
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Shape already exists, skipping creation');
       return;
     }
     
     try {
       // For the editor, create a simplified shape for preview
       const dimensions = this.generateDimensions(definition);
-      if (DEBUG_CONFIG.logShapeDebug) {
-        console.log('ShapeEditorManager: Generated dimensions:', dimensions);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Generated dimensions:', dimensions);
       
       const centerX = this.canvasWidth / 2;
       const centerY = this.canvasHeight / 2;
       
-      // Create appropriate physics body based on shape type
-      let body: Body;
-      let shapeType: string;
-      let shapeDimensions: { width?: number; height?: number; radius?: number; sides?: number; vertices?: Vector2[] } = {};
-      
-      if (definition.physics.type === 'circle') {
-        // Circle shape
-        const radius = dimensions.radius || 50;
-        body = Bodies.circle(centerX, centerY, radius);
-        shapeType = 'circle';
-        shapeDimensions = { radius };
-      } else if (definition.physics.type === 'polygon' && dimensions.radius && dimensions.sides) {
-        // Polygon shape
-        const radius = dimensions.radius;
-        const sides = dimensions.sides;
-        body = Bodies.polygon(centerX, centerY, sides, radius);
-        shapeType = 'polygon';
-        shapeDimensions = { radius, sides };
-      } else if (definition.physics.type === 'fromVertices' && dimensions.path) {
-        // Path shape - use fromVertices to create physics body
-        // @ts-expect-error the @types lib is not up to date
-        const pathVertices = Vertices.fromPath(dimensions.path);
-        
-        // Scale the vertices if scale is specified
-        if (dimensions.scale && dimensions.scale !== 1 && dimensions.scale > 0) {
-          const initialBounds = Bounds.create(pathVertices);
-          const center = {
-            x: (initialBounds.min.x + initialBounds.max.x) / 2,
-            y: (initialBounds.min.y + initialBounds.max.y) / 2
-          };
-          Vertices.scale(pathVertices, dimensions.scale, dimensions.scale, center);
-        }
-        
-        // Center the vertices at origin for relative positioning
-        const bounds = Bounds.create(pathVertices);
-        const centerVertexX = (bounds.min.x + bounds.max.x) / 2;
-        const centerVertexY = (bounds.min.y + bounds.max.y) / 2;
-        Vertices.translate(pathVertices, { x: -centerVertexX, y: -centerVertexY }, 1);
-        
-        // Store original vertices for rendering (in local coordinates)
-        const originalVertices: Vector2[] = pathVertices.map(v => ({
-          x: v.x,
-          y: v.y
-        }));
-        
-        // Ensure poly-decomp is initialized before creating physics body
-        if (!isPolyDecompInitialized()) {
-          initializePolyDecomp();
-        }
-        
-        // Create physics body
-        body = Bodies.fromVertices(centerX, centerY, [pathVertices], {}, true);
-        shapeType = 'star'; // Use 'star' as fallback type for path shapes
-        shapeDimensions = { vertices: originalVertices };
-      } else if (definition.physics.type === 'composite' && definition.id.includes('capsule')) {
-        // Capsule shape - create composite body like ShapeFactory
-        const finalWidth = dimensions.width || 120;
-        const finalHeight = dimensions.height || 40;
-        const radius = finalHeight / 2;
-        const rectWidth = finalWidth - finalHeight;
-        
-        // Create the parts
-        const rectangle = Bodies.rectangle(centerX, centerY, rectWidth, finalHeight);
-        const leftCircle = Bodies.circle(centerX - rectWidth / 2, centerY, radius);
-        const rightCircle = Bodies.circle(centerX + rectWidth / 2, centerY, radius);
-        
-        // Create composite body
-        body = Body.create({ parts: [rectangle, leftCircle, rightCircle] });
-        Body.setPosition(body, { x: centerX, y: centerY });
-        
-        shapeType = 'capsule';
-        shapeDimensions = { width: finalWidth, height: finalHeight };
-      } else {
-        // Rectangle/other shapes
-        const finalWidth = dimensions.width || 100;
-        const finalHeight = dimensions.height || 100;
-        body = Bodies.rectangle(centerX, centerY, finalWidth, finalHeight);
-        shapeType = 'rectangle';
-        shapeDimensions = { width: finalWidth, height: finalHeight };
-      }
-      
+      // Build the physics body + dimension snapshot via the shared editor builder (QA-003).
+      const { body, shapeType, shapeDimensions } = buildEditorShapeBody(
+        definition,
+        dimensions,
+        { x: centerX, y: centerY },
+      );
+
       // Create the shape entity with basic properties
       const shape = new Shape(
         shapeId,
@@ -604,11 +515,11 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   private async provideShapeForSimulation(shapeId: string): Promise<void> {
     if (!this.currentShape || this.currentShape.id !== shapeId) {
-      console.log('ShapeEditorManager: Cannot provide shape for simulation - shape not found');
+      DebugLogger.logInfo('ShapeEditorManager: Cannot provide shape for simulation - shape not found');
       return;
     }
 
-    console.log('ShapeEditorManager: Providing shape for simulation', shapeId);
+    DebugLogger.logInfo('ShapeEditorManager: Providing shape for simulation', shapeId);
 
     await this.emit({
       type: 'editor:physics:simulation:shape:provided',

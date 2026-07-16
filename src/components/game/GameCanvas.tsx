@@ -2,14 +2,16 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { SystemCoordinator } from '@/game/core/SystemCoordinator';
-import { eventFlowValidator } from '@/game/core/EventFlowValidator';
-import { GameState } from '@/game/core/GameState';
+import { EventFlowValidator } from '@/game/core/EventFlowValidator';
 import { GameEvent } from '@/game/events/EventTypes';
-import { GAME_CONFIG, getTotalLayersForLevel, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { GAME_CONFIG, getTotalLayersForLevel, DEBUG_CONFIG, UI_CONSTANTS } from '@/shared/utils/Constants';
 import { DeviceDetection } from '@/game/utils/DeviceDetection';
 import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
 import { DebugUtils } from '@/shared/utils/DebugUtils';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { getInlineButtonStyle } from '@/shared/styles/ButtonStyles';
+import { GAME_OVERLAY_COLORS, hexToRgba } from '@/shared/rendering/styles/ColorTheme';
+import { GameStore, useGameManagerState } from './gameStore';
 
 // Type guard for Visual Viewport API support
 function hasVisualViewport(window: Window): window is Window & { visualViewport: VisualViewport } {
@@ -44,10 +46,8 @@ function getResponsiveCanvasSize(): { width: number; height: number } {
   // Use proper device detection instead of viewport dimensions
   if (DeviceDetection.isMobileDevice()) {
     // Mobile/Tablet: Use CSS viewport units which CSS will override anyway
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log(`Mobile device detected:`, DeviceDetection.getDeviceInfo());
-      console.log(`Mobile viewport: ${viewportWidth}x${viewportHeight}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile device detected:`, DeviceDetection.getDeviceInfo());
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile viewport: ${viewportWidth}x${viewportHeight}`);
     
     // Set canvas internal resolution to match CSS viewport dimensions
     // CSS will override the display size to 100vw/100vh anyway
@@ -57,9 +57,7 @@ function getResponsiveCanvasSize(): { width: number; height: number } {
     };
   } else {
     // Desktop: Scale to fit nicely in viewport while maintaining aspect ratio
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log(`Desktop device detected:`, DeviceDetection.getDeviceInfo());
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Desktop device detected:`, DeviceDetection.getDeviceInfo());
     const originalAspectRatio = GAME_CONFIG.canvas.width / GAME_CONFIG.canvas.height;
     const maxWidth = viewportWidth * 0.9;
     const maxHeight = viewportHeight * 0.9;
@@ -108,10 +106,18 @@ interface DebugInfo {
 export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coordinatorRef = useRef<SystemCoordinator | null>(null);
+  // Single source of truth for game UI state (ARC-009/ARC-022). The store
+  // subscribes to the coordinator-owned EventBus and exposes a snapshot via
+  // useSyncExternalStore, replacing the 200ms poll and keyboard read-back.
+  // Created once per instance via a lazy useState initializer; the manager
+  // accessor is bound at attach() time inside the init effect (no React ref
+  // is read during render, satisfying react-hooks/refs).
+  const [store] = useState(() => new GameStore());
+  const ui = useGameManagerState(store);
   const [isInitialized, setIsInitialized] = useState(false);
-  const [debugMode, setDebugMode] = useState(false);
+  const debugMode = ui.debugMode;
   const [debugInfo, setDebugInfo] = useState<DebugInfo | null>(null);
-  const [showStartScreen, setShowStartScreen] = useState(true);
+  const showStartScreen = !ui.everStarted;
   const [eventStats, setEventStats] = useState<{
     totalEvents: number;
     eventsByType: Record<string, number>;
@@ -130,42 +136,28 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     if (coordinatorRef.current) {
       const gameManager = coordinatorRef.current.getGameManager();
       if (gameManager) {
-        // Use the GameManager's comprehensive restart logic
-        // This simulates clicking the restart button in the menu which has the full restart logic
-        const event = new KeyboardEvent('keydown', {
-          key: 'r',
-          code: 'KeyR',
-          bubbles: true
-        });
-        window.dispatchEvent(event);
-        if (DEBUG_CONFIG.logSystemLifecycle) {
-          console.log('Game restarted through GameManager restart logic');
-        }
+        gameManager.restart();
+        DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, 'Game restarted through GameManager restart logic');
       }
     }
   }, []);
 
   const handleStart = useCallback(() => {
     if (coordinatorRef.current) {
-      const gameState = coordinatorRef.current.getSystem('GameState') as GameState | null;
       const gameManager = coordinatorRef.current.getGameManager();
-      
-      if (gameState && gameManager) {
+
+      if (gameManager) {
         const managerState = gameManager.getState();
-        
+
         // If game is over, perform restart instead
         if (managerState.gameOver) {
-          if (DEBUG_CONFIG.logSystemLifecycle) {
-            console.log('Game is over, performing restart instead of start');
-          }
+          DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, 'Game is over, performing restart instead of start');
           handleRestart();
         } else {
-          // Hide start screen and start the game
-          setShowStartScreen(false);
-          gameState.startGame();
-          if (DEBUG_CONFIG.logSystemLifecycle) {
-            console.log('Game started through event system');
-          }
+          // Start screen visibility is now derived from `ui.everStarted`
+          // (latching), driven by the game:started event via the store.
+          gameManager.startGame();
+          DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, 'Game started through event system');
         }
       }
     }
@@ -187,21 +179,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     
     // On mobile, don't set explicit CSS sizes - let the CSS viewport units handle it
     if (DeviceDetection.isMobileDevice()) {
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`Mobile: Canvas internal=${width}x${height}, letting CSS handle display size with viewport units`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile: Canvas internal=${width}x${height}, letting CSS handle display size with viewport units`);
     } else {
       // Desktop: Set explicit sizes
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`Desktop: Canvas initialized: Internal=${width}x${height}, CSS=${canvas.style.width}x${canvas.style.height}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Desktop: Canvas initialized: Internal=${width}x${height}, CSS=${canvas.style.width}x${canvas.style.height}`);
     }
     
     // Initialize system coordinator
     const coordinator = new SystemCoordinator();
     coordinatorRef.current = coordinator;
+
+    // Event flow validator uses the coordinator-owned bus (ARC-006)
+    const eventFlowValidator = new EventFlowValidator(coordinator.getEventBus());
 
     const initializeSystems = async () => {
       try {
@@ -210,23 +201,24 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         eventFlowValidator.testEventEmission();
 
         await coordinator.initialize(canvas);
-        coordinator.updateCanvasSize(width, height);
+        coordinator.updateCanvasSize();
         setIsInitialized(true);
-        if (DEBUG_CONFIG.logSystemLifecycle) {
-          console.log('Event-driven systems initialized successfully');
-        }
+        DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, 'Event-driven systems initialized successfully');
 
         // Start the coordinator
         coordinator.start();
+
+        // Wire the UI store to the coordinator's EventBus so React state
+        // derives from game events instead of polling. The manager accessor
+        // closes over the local coordinator (alive for the component's life).
+        store.attach(coordinator.getEventBus(), () => coordinator.getGameManager());
 
         // Note: Removed auto-start functionality - user must click to begin
 
         // Validate event flow
         setTimeout(() => {
           const validation = eventFlowValidator.validateEventFlow();
-          if (DEBUG_CONFIG.logEventFlow) {
-            console.log('Event flow validation:', validation);
-          }
+          DebugLogger.logEvent('Event flow validation:', validation);
           setEventStats(eventFlowValidator.getEventStats());
         }, 1000);
 
@@ -248,13 +240,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
 
     // Cleanup
     return () => {
+      store.detach();
       eventFlowValidator.stopMonitoring();
       if (coordinatorRef.current) {
         coordinatorRef.current.destroy();
         coordinatorRef.current = null;
       }
     };
-  }, [handleStart]);
+  }, [handleStart, store]);
 
   // Apply debug mode class to body for CSS overflow control
   useEffect(() => {
@@ -269,33 +262,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       document.body.classList.remove('debug-mode');
     };
   }, [debugMode]);
-
-  // Handle keyboard shortcuts - simplified since GameManager handles most of them now
-  useEffect(() => {
-    const handleKeyPress = (event: KeyboardEvent) => {
-      if (!coordinatorRef.current) return;
-
-      const gameManager = coordinatorRef.current.getGameManager();
-      if (!gameManager) return;
-
-      // Only handle debug mode toggle here - GameManager handles the rest
-      switch (event.key.toLowerCase()) {
-        case 'd':
-          // Don't prevent default here - let GameManager handle it
-          // Update local debug state after a small delay
-          setTimeout(() => {
-            setDebugMode(gameManager.getDebugMode());
-          }, 50);
-          break;
-        default:
-          // Other keys are handled by GameManager directly
-          break;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyPress);
-    return () => window.removeEventListener('keydown', handleKeyPress);
-  }, []);
 
   // Update debug info regularly when debug mode is enabled
   useEffect(() => {
@@ -350,34 +316,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     return () => clearInterval(interval);
   }, [debugMode]);
 
-
-  // Monitor game state to show/hide instructions
-  useEffect(() => {
-    if (!coordinatorRef.current) return;
-
-    const updateGameState = () => {
-      if (coordinatorRef.current) {
-        const gameManager = coordinatorRef.current.getGameManager();
-        if (gameManager) {
-          const state = gameManager.getState() as { gameStarted?: boolean };
-          const started = state.gameStarted || false;
-          // Hide start screen when game has started
-          if (started) {
-            setShowStartScreen(false);
-          }
-        }
-      }
-    };
-
-    // Update immediately
-    updateGameState();
-
-    // Update every 200ms to monitor game state
-    const interval = setInterval(updateGameState, 200);
-
-    return () => clearInterval(interval);
-  }, [isInitialized]);
-
   // Handle window resize and viewport changes for responsive canvas
   useEffect(() => {
     const handleResize = () => {
@@ -391,19 +329,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         
         // On mobile, don't set explicit CSS sizes - let the CSS viewport units handle it
         if (DeviceDetection.isMobileDevice()) {
-          if (DEBUG_CONFIG.logBoundsOperations) {
-            console.log(`Mobile resize: Canvas internal=${width}x${height}, letting CSS handle display size with viewport units`);
-          }
+          DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `Mobile resize: Canvas internal=${width}x${height}, letting CSS handle display size with viewport units`);
         } else {
           // Desktop: Set explicit sizes
           canvas.style.width = `${width}px`;
           canvas.style.height = `${height}px`;
-          if (DEBUG_CONFIG.logBoundsOperations) {
-            console.log(`Desktop resize: Canvas resized to: Internal=${width}x${height}, CSS=${canvas.style.width}x${canvas.style.height}`);
-          }
+          DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `Desktop resize: Canvas resized to: Internal=${width}x${height}, CSS=${canvas.style.width}x${canvas.style.height}`);
         }
         
-        coordinatorRef.current.updateCanvasSize(width, height);
+        coordinatorRef.current.updateCanvasSize();
       }
     };
 
@@ -413,9 +347,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     // Handle Visual Viewport API changes (iOS Safari toolbar show/hide)
     if (hasVisualViewport(window)) {
       const handleViewportChange = () => {
-        if (DEBUG_CONFIG.logBoundsOperations) {
-          console.log('Visual viewport changed, triggering canvas resize');
-        }
+        DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, 'Visual viewport changed, triggering canvas resize');
         handleResize();
       };
 
@@ -438,19 +370,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     if (coordinatorRef.current) {
       const gameManager = coordinatorRef.current.getGameManager();
       if (gameManager) {
-        // Simulate pressing the 'D' key by dispatching a keyboard event
-        // This ensures the debug button behaves exactly like pressing 'D'
-        const event = new KeyboardEvent('keydown', {
-          key: 'd',
-          code: 'KeyD',
-          bubbles: true
-        });
-        window.dispatchEvent(event);
-        
-        // Update local state after a small delay to allow the event to process
-        setTimeout(() => {
-          setDebugMode(gameManager.getDebugMode());
-        }, 50);
+        // toggleDebug() emits debug:mode:toggled; the store catches it and
+        // updates ui.debugMode reactively, so no manual setState is needed.
+        gameManager.toggleDebug();
       }
     }
   };
@@ -477,7 +399,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           ref={canvasRef}
           className="md:border-2 md:border-solid md:border-[#34495E] md:rounded-lg"
           style={{
-            backgroundColor: '#2C3E50',
+            backgroundColor: GAME_OVERLAY_COLORS.surface,
             cursor: 'pointer',
             display: 'block',
             margin: '0 auto', // Center horizontally on desktop
@@ -498,19 +420,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
               left: 0,
               right: 0,
               bottom: 0,
-              backgroundColor: 'rgba(44, 62, 80, 0.95)',
+              backgroundColor: hexToRgba(GAME_OVERLAY_COLORS.surface, 0.95),
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
               alignItems: 'center',
               cursor: 'pointer',
               padding: '20px',
-              zIndex: 1002
+              zIndex: UI_CONSTANTS.zIndex.startScreenOverlay
             }}
           >
             <div style={{
               textAlign: 'center',
-              color: '#FFFFFF',
+              color: GAME_OVERLAY_COLORS.textPrimary,
               maxWidth: '600px',
               width: '100%'
             }}>
@@ -518,8 +440,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
                 fontSize: 'clamp(32px, 8vw, 48px)',
                 fontWeight: 'bold',
                 marginBottom: '20px',
-                color: '#3498DB',
-                textShadow: '2px 2px 4px rgba(0,0,0,0.5)'
+                color: GAME_OVERLAY_COLORS.titleAccent,
+                textShadow: `2px 2px 4px ${hexToRgba('#000000', 0.5)}`
               }}>
                 PAR Shape 2D
               </h1>
@@ -528,7 +450,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
                 fontSize: 'clamp(16px, 4vw, 20px)',
                 marginBottom: '30px',
                 lineHeight: '1.6',
-                color: '#ECF0F1'
+                color: GAME_OVERLAY_COLORS.textSecondary
               }}>
                 <p style={{ marginBottom: '15px', fontWeight: 'bold' }}>
                   🎯 <strong>Objective:</strong> Remove screws to clear all container boxes
@@ -550,12 +472,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
               <div style={{
                 fontSize: 'clamp(18px, 5vw, 24px)',
                 fontWeight: 'bold',
-                color: '#2ECC71',
+                color: GAME_OVERLAY_COLORS.successAccent,
                 marginTop: '40px',
                 padding: '15px 30px',
-                border: '2px solid #2ECC71',
+                border: `2px solid ${GAME_OVERLAY_COLORS.successAccent}`,
                 borderRadius: '12px',
-                backgroundColor: 'rgba(46, 204, 113, 0.1)',
+                backgroundColor: hexToRgba(GAME_OVERLAY_COLORS.successAccent, 0.1),
                 animation: 'pulse 2s infinite'
               }}>
                 🎮 Click anywhere to start!
@@ -619,11 +541,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          color: '#E74C3C',
+          color: GAME_OVERLAY_COLORS.dangerAccent,
           fontSize: '18px',
           fontWeight: 'bold',
           textAlign: 'center',
-          zIndex: 1003
+          zIndex: UI_CONSTANTS.zIndex.initializingStatus
         }}>
           <p>⏳ Initializing game systems...</p>
         </div>
@@ -634,13 +556,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         <div style={{
           marginTop: '20px',
           textAlign: 'center',
-          backgroundColor: '#2C3E50',
+          backgroundColor: GAME_OVERLAY_COLORS.surface,
           padding: '15px',
           borderRadius: '8px',
           maxWidth: '800px',
           margin: '20px auto',
         }}>
-          <h3 style={{ color: '#FFFFFF', marginBottom: '15px', fontSize: '16px' }}>
+          <h3 style={{ color: GAME_OVERLAY_COLORS.textPrimary, marginBottom: '15px', fontSize: '16px' }}>
             Event-Driven Debug Information
           </h3>
           <div style={{
@@ -649,27 +571,27 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
             gap: '10px',
             textAlign: 'left',
           }}>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Layers Generated:</strong> {debugInfo.layersGenerated}/{debugInfo.totalLayers}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Layers Generated:</strong> {debugInfo.layersGenerated}/{debugInfo.totalLayers}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Active Layers:</strong> {debugInfo.activeLayers}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Active Layers:</strong> {debugInfo.activeLayers}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Visible Layers:</strong> {debugInfo.visibleLayers}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Visible Layers:</strong> {debugInfo.visibleLayers}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Active Shapes:</strong> {debugInfo.activeShapes}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Active Shapes:</strong> {debugInfo.activeShapes}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Active Screws:</strong> {debugInfo.activeScrews}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Active Screws:</strong> {debugInfo.activeScrews}
             </div>
-            <div style={{ color: '#BDC3C7', fontSize: '14px' }}>
-              <strong style={{ color: '#FFFFFF' }}>Physics Bodies:</strong> {debugInfo.physicsBodies}
+            <div style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '14px' }}>
+              <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Physics Bodies:</strong> {debugInfo.physicsBodies}
             </div>
             {debugInfo.gameOverTimer !== null && (
-              <div style={{ color: '#E74C3C', fontSize: '14px', fontWeight: 'bold' }}>
-                <strong style={{ color: '#FFFFFF' }}>Game Over in:</strong> {debugInfo.gameOverTimer}s
+              <div style={{ color: GAME_OVERLAY_COLORS.dangerAccent, fontSize: '14px', fontWeight: 'bold' }}>
+                <strong style={{ color: GAME_OVERLAY_COLORS.textPrimary }}>Game Over in:</strong> {debugInfo.gameOverTimer}s
               </div>
             )}
           </div>
@@ -681,13 +603,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         <div style={{
           marginTop: '20px',
           textAlign: 'center',
-          backgroundColor: '#2C3E50',
+          backgroundColor: GAME_OVERLAY_COLORS.surface,
           padding: '15px',
           borderRadius: '8px',
           maxWidth: '800px',
           margin: '20px auto',
         }}>
-          <h3 style={{ color: '#FFFFFF', marginBottom: '15px', fontSize: '16px' }}>
+          <h3 style={{ color: GAME_OVERLAY_COLORS.textPrimary, marginBottom: '15px', fontSize: '16px' }}>
             Event Flow Statistics ({eventStats.totalEvents} total events)
           </h3>
           <div style={{
@@ -697,17 +619,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
             textAlign: 'left',
           }}>
             <div>
-              <h4 style={{ color: '#F39C12', marginBottom: '10px', fontSize: '14px' }}>Events by Type:</h4>
+              <h4 style={{ color: GAME_OVERLAY_COLORS.warningAccent, marginBottom: '10px', fontSize: '14px' }}>Events by Type:</h4>
               {Object.entries(eventStats.eventsByType).map(([type, count]: [string, unknown]) => (
-                <div key={type} style={{ color: '#BDC3C7', fontSize: '12px' }}>
+                <div key={type} style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '12px' }}>
                   {type}: {String(count)}
                 </div>
               ))}
             </div>
             <div>
-              <h4 style={{ color: '#E67E22', marginBottom: '10px', fontSize: '14px' }}>Events by Source:</h4>
+              <h4 style={{ color: GAME_OVERLAY_COLORS.warningAccentStrong, marginBottom: '10px', fontSize: '14px' }}>Events by Source:</h4>
               {Object.entries(eventStats.eventsBySources).map(([source, count]: [string, unknown]) => (
-                <div key={source} style={{ color: '#BDC3C7', fontSize: '12px' }}>
+                <div key={source} style={{ color: GAME_OVERLAY_COLORS.textMuted, fontSize: '12px' }}>
                   {source}: {String(count)}
                 </div>
               ))}

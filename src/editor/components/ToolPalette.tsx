@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useSyncExternalStore, useCallback } from 'react';
 import { DrawingToolManager } from '../systems/DrawingToolManager';
 import { getButtonClasses } from '@/shared/styles/ButtonStyles';
 
@@ -28,31 +28,25 @@ const TOOL_ICONS: Record<string, string> = {
 };
 
 export function ToolPalette({ drawingToolManager, className = '' }: ToolPaletteProps) {
-  const [tools, setTools] = useState<ToolConfig[]>([]);
-  const [activeTool, setActiveTool] = useState<string | null>(null);
+  // Tools are registered once during editor setup and never change at runtime,
+  // so read the list once (lazy initializer) — matches the prior effect, which
+  // only read tools on mount. (getToolConfigs() returns a fresh array each call,
+  // so it cannot be a useSyncExternalStore snapshot.)
+  const [tools] = useState<ToolConfig[]>(() => drawingToolManager.getToolConfigs());
 
-  const updateTools = useCallback(() => {
-    const toolConfigs = drawingToolManager.getToolConfigs();
-    setTools(toolConfigs);
-  }, [drawingToolManager]);
-
-  const updateActiveTool = useCallback(() => {
-    const activeToolName = drawingToolManager.getActiveToolName();
-    setActiveTool(activeToolName);
-  }, [drawingToolManager]);
-
-  useEffect(() => {
-    // Initialize tools
-    updateTools();
-    updateActiveTool();
-
-    // Subscribe to tool selection changes
-    const unsubscribe = drawingToolManager.subscribeToEvent('editor:tool:selected', () => {
-      updateActiveTool();
-    });
-
-    return unsubscribe;
-  }, [drawingToolManager, updateTools, updateActiveTool]);
+  // ARC-009: active tool derives from the drawing-tool store via
+  // useSyncExternalStore (string primitive — referentially stable). Replaces
+  // the mount-time setActiveTool + setState-in-effect subscription.
+  const subscribeActiveTool = useCallback(
+    (listener: () => void) =>
+      drawingToolManager.subscribeToEvent('editor:tool:selected', listener),
+    [drawingToolManager],
+  );
+  const getActiveTool = useCallback(
+    () => drawingToolManager.getActiveToolName(),
+    [drawingToolManager],
+  );
+  const activeTool = useSyncExternalStore(subscribeActiveTool, getActiveTool, () => null);
 
   const handleToolSelect = (toolName: string) => {
     drawingToolManager.selectTool(toolName);

@@ -12,13 +12,33 @@ import { ProgressTracker } from '../systems/ProgressTracker';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { ShapeRegistry } from '../systems/ShapeRegistry';
 // Removed precomputation system imports - no longer using precomputation system
-import { eventBus } from '../events/EventBus';
-import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { EventBus } from '../events/EventBus';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+
+/**
+ * Closed set of system names registered with the SystemCoordinator. Tightens
+ * getSystem() so callers can't request unknown systems by arbitrary string.
+ * (ARC-016)
+ */
+export type SystemName =
+  | 'PhysicsWorld'
+  | 'GameState'
+  | 'ScrewManager'
+  | 'ProgressTracker'
+  | 'LayerManager'
+  | 'GameManager';
 
 export class SystemCoordinator {
   private systems: Map<string, BaseSystem> = new Map();
   private isInitialized = false;
   private isDestroyed = false;
+
+  /**
+   * The game event bus, owned by this coordinator (ARC-006). Injected into
+   * every BaseSystem and into non-system consumers (debug tools, validator,
+   * coordinator) so that two game instances get independent buses.
+   */
+  private readonly eventBus: EventBus = new EventBus();
 
   // System instances
   private gameManager: GameManager | null = null;
@@ -30,7 +50,7 @@ export class SystemCoordinator {
   // Removed precomputation system references - no longer using precomputation system
 
   constructor() {
-    console.log('SystemCoordinator created');
+    DebugLogger.logGame('SystemCoordinator created');
   }
 
   /**
@@ -43,12 +63,12 @@ export class SystemCoordinator {
     }
 
     try {
-      console.log('Initializing SystemCoordinator...');
+      DebugLogger.logGame('Initializing SystemCoordinator...');
 
       // Initialize ShapeRegistry first
-      console.log('Initializing ShapeRegistry...');
+      DebugLogger.logGame('Initializing ShapeRegistry...');
       await ShapeRegistry.getInstance().initialize();
-      console.log('ShapeRegistry initialized');
+      DebugLogger.logGame('ShapeRegistry initialized');
 
       // Create systems in dependency order
       this.createSystems();
@@ -63,10 +83,10 @@ export class SystemCoordinator {
       }
 
       this.isInitialized = true;
-      console.log('SystemCoordinator initialized successfully');
+      DebugLogger.logGame('SystemCoordinator initialized successfully');
 
       // Emit system ready event
-      eventBus.emit({
+      this.eventBus.emit({
         type: 'system:ready',
         timestamp: Date.now()
       });
@@ -81,16 +101,16 @@ export class SystemCoordinator {
    * Create all system instances
    */
   private createSystems(): void {
-    console.log('Creating systems...');
+    DebugLogger.logGame('Creating systems...');
 
     // Create systems (no initialization yet)
-    this.physicsWorld = new PhysicsWorld();
-    this.gameState = new GameState();
+    this.physicsWorld = new PhysicsWorld(this.eventBus);
+    this.gameState = new GameState(this.eventBus);
     // Removed precomputation system creation - no longer using precomputation system
-    this.screwManager = new ScrewManager();
-    this.progressTracker = new ProgressTracker();
-    this.layerManager = new LayerManager();
-    this.gameManager = new GameManager();
+    this.screwManager = new ScrewManager(this.eventBus);
+    this.progressTracker = new ProgressTracker(this.eventBus);
+    this.layerManager = new LayerManager(this.eventBus);
+    this.gameManager = new GameManager(this.eventBus);
 
     // Register systems
     this.systems.set('PhysicsWorld', this.physicsWorld);
@@ -101,7 +121,7 @@ export class SystemCoordinator {
     this.systems.set('LayerManager', this.layerManager);
     this.systems.set('GameManager', this.gameManager);
 
-    console.log('All systems created');
+    DebugLogger.logGame('All systems created');
   }
 
   /**
@@ -121,9 +141,9 @@ export class SystemCoordinator {
     for (const systemName of initOrder) {
       const system = this.systems.get(systemName);
       if (system) {
-        console.log(`Initializing ${systemName}...`);
+        DebugLogger.logGame(`Initializing ${systemName}...`);
         await system.initialize();
-        console.log(`${systemName} initialized successfully`);
+        DebugLogger.logGame(`${systemName} initialized successfully`);
       } else {
         throw new Error(`System ${systemName} not found`);
       }
@@ -138,7 +158,7 @@ export class SystemCoordinator {
       throw new Error('SystemCoordinator must be initialized before starting');
     }
 
-    console.log('Starting game systems...');
+    DebugLogger.logGame('Starting game systems...');
     
     if (this.gameManager) {
       this.gameManager.start();
@@ -160,9 +180,7 @@ export class SystemCoordinator {
     if (this.physicsWorld) {
       this.physicsWorld.update(deltaTime);
     } else {
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log('⚠️ SystemCoordinator: PhysicsWorld not available');
-      }
+      DebugLogger.logPhysics('⚠️ SystemCoordinator: PhysicsWorld not available');
     }
     
     // Update GameState for container animations and other state management
@@ -195,7 +213,7 @@ export class SystemCoordinator {
   /**
    * Get a specific system instance
    */
-  public getSystem<T extends BaseSystem>(systemName: string): T | null {
+  public getSystem<T extends BaseSystem>(systemName: SystemName): T | null {
     return (this.systems.get(systemName) as T) || null;
   }
 
@@ -227,6 +245,15 @@ export class SystemCoordinator {
   }
 
   /**
+   * Get the event bus owned by this coordinator. Non-system consumers that
+   * need the bus (EventFlowValidator, debug tools) should source it from here
+   * rather than importing a global singleton. (ARC-006)
+   */
+  public getEventBus(): EventBus {
+    return this.eventBus;
+  }
+
+  /**
    * Get system status for debugging
    */
   public getSystemsInfo(): Array<{
@@ -241,9 +268,9 @@ export class SystemCoordinator {
   /**
    * Handle canvas resize
    */
-  public updateCanvasSize(width: number, height: number): void {
+  public updateCanvasSize(): void {
     if (this.gameManager) {
-      this.gameManager.updateCanvasSize(width, height);
+      this.gameManager.updateCanvasSize();
     }
   }
 
@@ -256,15 +283,15 @@ export class SystemCoordinator {
       return;
     }
 
-    console.log('Destroying SystemCoordinator...');
+    DebugLogger.logGame('Destroying SystemCoordinator...');
 
     // Destroy systems in reverse order
     const destroyOrder = ['GameManager', 'LayerManager', 'ScrewManager', 'GameState', 'PhysicsWorld'];
-    
+
     for (const systemName of destroyOrder) {
       const system = this.systems.get(systemName);
       if (system) {
-        console.log(`Destroying ${systemName}...`);
+        DebugLogger.logGame(`Destroying ${systemName}...`);
         system.destroy();
       }
     }
@@ -277,7 +304,7 @@ export class SystemCoordinator {
     this.physicsWorld = null;
 
     this.isDestroyed = true;
-    console.log('SystemCoordinator destroyed');
+    DebugLogger.logGame('SystemCoordinator destroyed');
   }
 
   /**

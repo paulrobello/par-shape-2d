@@ -3,14 +3,16 @@
  * Provides backward compatibility while using shared implementation
  */
 
-import { eventBus } from './EventBus';
+/* eslint-disable no-console -- diagnostic debugger tool: trace/pattern-analysis output uses console.group/table/log */
+
+import { EventBus } from './EventBus';
 import { EventLogger } from './EventLogger';
 import { EventPriority } from '@/shared/events';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
-import { 
-  EventDebugger as SharedEventDebugger, 
-  EventDebugInfo as SharedEventDebugInfo,
-  createEventDebugInterface 
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+import {
+  EventDebugger as SharedEventDebugger,
+  EventDebugInfo as SharedEventDebugInfo
 } from '@/shared/events/EventDebugger';
 
 // Extend shared interface with game-specific event priority enum
@@ -28,7 +30,7 @@ export class EventDebugger {
   private static instance: EventDebugger;
   private sharedDebugger: SharedEventDebugger;
 
-  private constructor() {
+  private constructor(eventBus: EventBus) {
     this.sharedDebugger = SharedEventDebugger.getInstance('game', eventBus, {
       enableConsoleLogging: DEBUG_CONFIG.logEventFlow,
       updateInterval: 1000,
@@ -36,9 +38,14 @@ export class EventDebugger {
     });
   }
 
-  static getInstance(): EventDebugger {
+  /**
+   * Get the singleton debugger. The game event bus is no longer a global
+   * singleton (ARC-006); the first call must provide the coordinator-owned
+   * bus so the shared debugger can be wired to it.
+   */
+  static getInstance(eventBus: EventBus): EventDebugger {
     if (!EventDebugger.instance) {
-      EventDebugger.instance = new EventDebugger();
+      EventDebugger.instance = new EventDebugger(eventBus);
     }
     return EventDebugger.instance;
   }
@@ -127,7 +134,7 @@ export class EventDebugger {
    */
   private setupDebugLogging(): void {
     // This is now handled by the shared debugger
-    console.log('[EventDebugger] Debug logging setup delegated to shared implementation');
+    DebugLogger.logInfo('[EventDebugger] Debug logging setup delegated to shared implementation');
   }
 
   /**
@@ -205,15 +212,4 @@ export class EventDebugger {
     });
     console.groupEnd();
   }
-}
-
-// Export singleton instance for backward compatibility
-export const eventDebugger = EventDebugger.getInstance();
-
-// Create and export the debug interface for console access
-export const debugInterface = createEventDebugInterface('game', eventBus);
-
-// Make debug interface globally available in development
-if (typeof window !== 'undefined' && DEBUG_CONFIG.logEventFlow) {
-  (window as { gameEventDebug?: typeof debugInterface }).gameEventDebug = debugInterface;
 }

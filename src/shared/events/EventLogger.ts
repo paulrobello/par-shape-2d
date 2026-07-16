@@ -3,6 +3,8 @@
  * Consolidated from game implementation for use across both game and editor
  */
 
+/* eslint-disable no-console -- peer logger: dispatches to console by level */
+
 import { BaseEvent } from './BaseEventTypes';
 import { SharedEventBus } from './SharedEventBus';
 

@@ -4,6 +4,7 @@
 
 import { Vector2 } from '@/types/game';
 import { Shape } from '@/game/entities/Shape';
+import { levelRandom } from '@/game/utils/SeededRandom';
 
 /**
  * Check if a point is inside a polygon using ray casting algorithm.
@@ -424,7 +425,7 @@ export function selectNonOverlappingPositions(
   
   // Shuffle positions for random selection
   for (let i = available.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(levelRandom() * (i + 1));
     [available[i], available[j]] = [available[j], available[i]];
   }
   

@@ -48,6 +48,49 @@ export interface UIColorScheme {
   text: string;
 }
 
+/**
+ * Color palette for game UI overlays (start screen, debug panels, status text).
+ * These are the Flat UI hex values historically inlined in GameCanvas; they are
+ * intentionally distinct from {@link UIColorScheme} (which carries the Bootstrap
+ * palette via the theme objects) and must not be conflated with it.
+ */
+export interface GameOverlayColorScheme {
+  /** Dark blue-gray surface for canvas and debug panels. #2C3E50 */
+  surface: string;
+  /** Bright white headings and strong labels. #FFFFFF */
+  textPrimary: string;
+  /** Bright blue game-title accent. #3498DB */
+  titleAccent: string;
+  /** Light off-white body copy on dark surfaces. #ECF0F1 */
+  textSecondary: string;
+  /** Bright green call-to-action / success emphasis. #2ECC71 */
+  successAccent: string;
+  /** Bright red error / game-over emphasis. #E74C3C */
+  dangerAccent: string;
+  /** Muted gray secondary readout text. #BDC3C7 */
+  textMuted: string;
+  /** Amber section-heading accent. #F39C12 */
+  warningAccent: string;
+  /** Deep-orange section-heading accent. #E67E22 */
+  warningAccentStrong: string;
+}
+
+/**
+ * Concrete game-overlay palette. Values mirror the prior inline literals
+ * exactly; replacements are value-identical by construction.
+ */
+export const GAME_OVERLAY_COLORS: GameOverlayColorScheme = {
+  surface: '#2C3E50',
+  textPrimary: '#FFFFFF',
+  titleAccent: '#3498DB',
+  textSecondary: '#ECF0F1',
+  successAccent: '#2ECC71',
+  dangerAccent: '#E74C3C',
+  textMuted: '#BDC3C7',
+  warningAccent: '#F39C12',
+  warningAccentStrong: '#E67E22',
+};
+
 export interface ColorTheme {
   name: string;
   shapes: ShapeColorScheme;

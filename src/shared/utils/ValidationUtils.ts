@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * ValidationUtils - Common validation patterns and utilities
  * 
@@ -271,10 +270,10 @@ export class ValidationUtils {
    * @example
    * const schema = {
    *   name: [
-   *     { validate: (v: any) => ValidationUtils.isNonEmptyString(v), message: 'Name is required' }
+   *     { validate: (v: unknown) => ValidationUtils.isNonEmptyString(v), message: 'Name is required' }
    *   ],
    *   age: [
-   *     { validate: (v: any) => v >= 18, message: 'Must be 18 or older' }
+   *     { validate: (v: number) => v >= 18, message: 'Must be 18 or older' }
    *   ]
    * };
    * 
@@ -282,11 +281,11 @@ export class ValidationUtils {
    */
   static validateObject<T extends Record<string, unknown>>(
     obj: T,
-    schema: Record<keyof T, ValidationRule<any>[]>
+    schema: Record<keyof T, ValidationRule<unknown>[]>
   ): ValidationResult {
     const errors: string[] = [];
 
-    for (const [key, rules] of Object.entries(schema) as [keyof T, ValidationRule<any>[]][]) {
+    for (const [key, rules] of Object.entries(schema) as [keyof T, ValidationRule<unknown>[]][]) {
       const value = obj[key];
       const validator = this.createFormattedValidator(String(key), rules);
       const result = validator(value);

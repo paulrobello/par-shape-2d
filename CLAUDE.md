@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code when working with this repository.
 
+> Agent-facing build/style/workflow detail lives in [`AGENTS.md`](./AGENTS.md); this file holds the canonical project overview and the doc index. The two intentionally overlap only on essentials.
+
 ## Development Commands
 
 - `npm run build` - Build for production (use this to verify changes)
@@ -29,7 +31,7 @@ This file provides guidance to Claude Code when working with this repository.
 2D physics puzzle game with shape editor built on Next.js, TypeScript, and Matter.js. Features event-driven architecture with shared utilities framework.
 
 **Core Architecture:**
-- Event-driven system with 120+ game events, 40+ editor events
+- Event-driven system with 97 game events and 44 editor events (canonical counts; see `docs/game_event_flows.md`)
 - Shared utilities in `src/shared/` (rendering, animation, haptics, debugging)
 - Matter.js physics with poly-decomp-es
 - Mobile-optimized UI with dynamic HUD system and full viewport canvas coverage
@@ -37,20 +39,7 @@ This file provides guidance to Claude Code when working with this repository.
 ## Documentation
 
 - `docs/game_architecture.md` - Detailed system documentation
-- `docs/game_event_flows.md` & `docs/editor_event_flows.md` - Event flows
-- `docs/MatterJs_docs/` - Physics API reference
-
-## Recent Architecture Updates
-
-**Mobile Canvas Viewport Fix (2025-01):**
-- Implemented dynamic virtual dimensions in GameRenderManager for mobile devices
-- Mobile canvas now uses actual screen dimensions instead of fixed 640×800
-- Added 1:1 rendering transform on mobile for optimal performance
-- CSS ensures `100vw × 100vh` coverage without gaps
-- Robust device detection using screen width + user agent
-
-**Screw Animation Rendering Fix (2025-01):**
-- Fixed animating screws rendering behind containers and holding holes
-- Optimized rendering order: HUD first, then shapes/screws on top
-- All screws (static, animating, transferring) now render with proper visual depth
-- Simple solution that eliminates need for complex layering logic
+- `docs/game_event_flows.md` & `docs/editor_event_flows.md` - Event flows (canonical event counts live here)
+- `docs/MatterJs_docs/` - Vendored upstream Matter.js reference; not maintained as project docs
+- `CHANGELOG.md` - Notable changes per release
+- `CONTRIBUTING.md` - Human-facing contribution guide

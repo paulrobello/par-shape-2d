@@ -5,7 +5,7 @@
 
 // Core utilities
 export * from './core/RenderContext';
-export * from './core/CanvasUtils';
+export * from './core/CanvasContext';
 export * from './core/GeometryRenderer';
 
 // Style management

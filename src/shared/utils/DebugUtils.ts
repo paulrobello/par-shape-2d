@@ -2,6 +2,8 @@
  * Debug utilities for position analysis and troubleshooting
  */
 
+/* eslint-disable no-console -- diagnostic dump utility: console is the intended output */
+
 import { Shape } from '@/game/entities/Shape';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 

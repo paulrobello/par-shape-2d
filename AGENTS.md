@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+> Canonical project overview and doc index: [`CLAUDE.md`](./CLAUDE.md). This file is the agent-facing reference for build, style, and workflow.
+
 ## Project Structure & Module Organization
 - `src/app` – Next.js App Router pages, layout, and global styles.
 - `src/components` – UI components (e.g., `game/GameCanvas.tsx`).
@@ -46,5 +48,5 @@
 - Avoid large binaries in Git; place lightweight assets in `public/` and reference them.
 
 ## Architecture Notes
-- Event‑driven design (120+ game, 40+ editor events) with shared utilities in `src/shared/`; physics via Matter.js + `poly-decomp-es`.
+- Event‑driven design (97 game events, 44 editor events — see `docs/game_event_flows.md`) with shared utilities in `src/shared/`; physics via Matter.js + `poly-decomp-es`.
 - Mobile canvas uses actual viewport (`100vw × 100vh`) with robust device detection and correct render ordering (HUD then shapes/screws).

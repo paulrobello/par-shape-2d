@@ -8,6 +8,7 @@ import { Shape } from '@/game/entities/Shape';
 import { EventBus } from '@/game/events/EventBus';
 import { ConstraintUtils, ScrewConstraintResult } from '@/shared/physics/ConstraintUtils';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { Body, Sleeping } from 'matter-js';
 import { ScrewColor, Container, HoldingHole } from '@/types/game';
 
@@ -15,7 +16,6 @@ export interface IScrewPhysicsService {
   createScrewConstraint(screw: Screw, shape: Shape): void;
   removeConstraintOnly(screwId: string): boolean;
   updateShapeConstraints(shapeId: string): void;
-  updateScrewPositions(): void;
   makeFullyDynamic(shape: Shape): void;
 }
 
@@ -51,11 +51,11 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
     const positionMismatch = Math.abs(shape.position.x - shape.body.position.x) > 0.1 || Math.abs(shape.position.y - shape.body.position.y) > 0.1;
     
     if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`🔧 Creating constraint for screw ${screw.id} on shape ${shape.id}`);
-      console.log(`🔧 Constraint creation for ${shape.isComposite ? 'composite' : 'regular'} body:`);
-      console.log(`  Shape.position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
-      console.log(`  Body.position: (${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
-      console.log(`  Screw.position: (${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)})`);
+      DebugLogger.logPhysics(`🔧 Creating constraint for screw ${screw.id} on shape ${shape.id}`);
+      DebugLogger.logPhysics(`🔧 Constraint creation for ${shape.isComposite ? 'composite' : 'regular'} body:`);
+      DebugLogger.logPhysics(`  Shape.position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
+      DebugLogger.logPhysics(`  Body.position: (${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
+      DebugLogger.logPhysics(`  Screw.position: (${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)})`);
       if (positionMismatch) {
         console.error(`❌ POSITION MISMATCH DETECTED for shape ${shape.id}: shape.position ≠ body.position`);
       }
@@ -92,9 +92,7 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
       constraint: constraintResult.constraint
     });
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`Constraint created for screw ${screw.id} on ${shape.isComposite ? 'composite' : 'regular'} body`);
-    }
+    DebugLogger.logScrew(`Constraint created for screw ${screw.id} on ${shape.isComposite ? 'composite' : 'regular'} body`);
   }
 
   /**
@@ -146,47 +144,45 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
       return false; // Early return if shape not found
     }
     
+    this.applyPostRemovalDynamics(shape, screw, screwId);
+
+    return true;
+  }
+
+  /**
+   * After a screw's constraint is removed, transition the shape's physics state
+   * based on how many screws still constrain it: 0 -> fully dynamic, 1 ->
+   * partially dynamic (re-anchored to the remaining screw), else stays static.
+   * Verbatim move out of removeConstraintOnly (QA-003).
+   */
+  private applyPostRemovalDynamics(shape: Shape, screw: Screw, screwId: string): void {
     const allShapeScrews = this.getScrewsForShape(screw.shapeId);
     // Count screws that are still constraining the shape
     // Exclude collected, being collected, and in-container screws
-    const shapeScrews = allShapeScrews.filter(s => 
+    const shapeScrews = allShapeScrews.filter(s =>
       !s.isCollected && !s.isBeingCollected && !s.isInContainer && s.id !== screwId
     );
-    
-    if (DEBUG_CONFIG.logPhysicsStateChanges) {
-      if (DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`Shape ${shape.id}: Total screws=${allShapeScrews.length}, Constraining screws=${shapeScrews.length} after removing ${screwId}`);
-      }
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`  Screws: ${allShapeScrews.map(s => `${s.id}(collected:${s.isCollected},collecting:${s.isBeingCollected},inContainer:${s.isInContainer})`).join(', ')}`);
-      }
-    }
-    
+
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logShapeDebug && DEBUG_CONFIG.logScrewDebug, `Shape ${shape.id}: Total screws=${allShapeScrews.length}, Constraining screws=${shapeScrews.length} after removing ${screwId}`);
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `  Screws: ${allShapeScrews.map(s => `${s.id}(collected:${s.isCollected},collecting:${s.isBeingCollected},inContainer:${s.isInContainer})`).join(', ')}`);
+
     if (shapeScrews.length === 0) {
       // No screws left - make shape fully dynamic
-      if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Shape ${shape.id} has no screws left - making fully dynamic`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} has no screws left - making fully dynamic`);
       this.makeShapeDynamic(shape, screw);
     } else if (shapeScrews.length === 1) {
       // One screw left - make shape dynamic but keep it anchored
-      if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Shape ${shape.id} has 1 screw left - making partially dynamic`);
-        console.log(`   Remaining screw: ${shapeScrews[0].id}`);
-        console.log(`   Shape current state: isStatic=${shape.body.isStatic}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} has 1 screw left - making partially dynamic`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `   Remaining screw: ${shapeScrews[0].id}`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `   Shape current state: isStatic=${shape.body.isStatic}`);
       this.makeShapePartiallyDynamic(shape);
       // Update constraints for the remaining single screw
       this.updateShapeConstraints(screw.shapeId);
     } else {
       // Multiple screws still attached - shape remains static
-      if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Shape ${shape.id} still has ${shapeScrews.length} screws - remaining static`);
-        console.log(`   Remaining screws: ${shapeScrews.map(s => s.id).join(', ')}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} still has ${shapeScrews.length} screws - remaining static`);
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `   Remaining screws: ${shapeScrews.map(s => s.id).join(', ')}`);
     }
-
-    return true;
   }
 
   /**
@@ -230,12 +226,10 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
         if (shapeBody && shape) {
           // CRITICAL: Ensure the shape position is synchronized for ALL shapes, not just composite
           shape.updateFromBody();
-          if (DEBUG_CONFIG.logPhysicsDebug) {
-            console.log(`🔧 Shape constraint recreation (${shape.isComposite ? 'composite' : 'regular'}):`);
-            console.log(`  Shape.position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
-            console.log(`  Body.position: (${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)})`);
-            console.log(`  Screw.position: (${remainingScrew.position.x.toFixed(1)}, ${remainingScrew.position.y.toFixed(1)})`);
-          }
+          DebugLogger.logPhysics(`🔧 Shape constraint recreation (${shape.isComposite ? 'composite' : 'regular'}):`);
+          DebugLogger.logPhysics(`  Shape.position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
+          DebugLogger.logPhysics(`  Body.position: (${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)})`);
+          DebugLogger.logPhysics(`  Screw.position: (${remainingScrew.position.x.toFixed(1)}, ${remainingScrew.position.y.toFixed(1)})`);
           
           // Use shared utilities to recreate constraint with single-screw appropriate stiffness
           // For single-screw constraints, use lower stiffness to allow natural pivoting movement
@@ -250,9 +244,7 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
             singleScrewOptions
           );
           
-          if (DEBUG_CONFIG.logPhysicsDebug) {
-            console.log(`🔧 Recreated constraint for composite body`);
-          }
+          DebugLogger.logPhysics(`🔧 Recreated constraint for composite body`);
           
           // Update screw references
           remainingScrew.setConstraint(newConstraintResult.constraint);
@@ -278,76 +270,6 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
             screw: remainingScrew,
             constraint: newConstraintResult.constraint
           });
-        }
-      }
-    }
-  }
-
-  /**
-   * Update screw positions based on their constraints
-   */
-  public updateScrewPositions(): void {
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`🔧 ScrewPhysicsService.updateScrewPositions() called`);
-    }
-    for (const screw of this.state.screws.values()) {
-      if (screw.isCollected || screw.isBeingCollected) continue;
-
-      // Find the shape for this screw to use local offset positioning
-      const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
-      
-      // PRIORITY: Use local offset positioning if available and shape exists
-      if (screw.localOffset && shape && shape.body) {
-        if (DEBUG_CONFIG.logPhysicsDebug) {
-          console.log(`🔧 ScrewPhysicsService: Using local offset positioning for ${screw.id}`);
-        }
-        screw.updateFromShapeBody(shape.body);
-        continue; // Skip anchor body positioning if local offset works
-      }
-
-      // FALLBACK: Use anchor body positioning
-      const anchorBody = screw.anchorBody;
-      if (anchorBody) {
-        // Use anchor body position directly - this is the most reliable method
-        screw.position.x = anchorBody.position.x;
-        screw.position.y = anchorBody.position.y;
-      } else {
-        // FALLBACK: Use constraint-based positioning
-        const constraint = screw.constraint;
-        if (constraint && constraint.bodyA) {
-          const shapeBody = constraint.bodyA;
-          const offsetX = constraint.pointA?.x || 0;
-          const offsetY = constraint.pointA?.y || 0;
-
-          // Transform local constraint coordinates to world coordinates
-          const cos = Math.cos(shapeBody.angle);
-          const sin = Math.sin(shapeBody.angle);
-
-          // Apply rotation to the local offset and add to body position
-          screw.position.x = shapeBody.position.x + (offsetX * cos - offsetY * sin);
-          screw.position.y = shapeBody.position.y + (offsetX * sin + offsetY * cos);
-          
-          if (DEBUG_CONFIG.logPhysicsDebug) {
-            console.log(`🔄 Updated screw ${screw.id} position: body=(${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)}), angle=${(shapeBody.angle * 180 / Math.PI).toFixed(1)}°, offset=(${offsetX.toFixed(1)}, ${offsetY.toFixed(1)}), final=(${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)})`);
-          }
-        }
-      }
-    }
-    
-    // Debug logging for single-screw composite bodies
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      for (const shape of this.state.allShapes) {
-        const shapeScrews = this.getScrewsForShape(shape.id).filter(s => !s.isCollected && !s.isBeingCollected && !s.isInContainer);
-        if (shapeScrews.length === 1 && shape.isComposite && shape.body && !shape.body.isStatic) {
-          const screw = shapeScrews[0];
-          const constraint = this.state.constraints.get(screw.id);
-          if (constraint) {
-            const distance = Math.sqrt(
-              Math.pow(screw.position.x - shape.body.position.x, 2) +
-              Math.pow(screw.position.y - shape.body.position.y, 2)
-            );
-            console.log(`🔄 Composite ${shape.id}: body=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)}), angle=${(shape.body.angle * 180 / Math.PI).toFixed(1)}°, screw=(${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)}), distance=${distance.toFixed(1)}`);
-          }
         }
       }
     }
@@ -379,28 +301,20 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
     const capturedVelocity = { ...shape.body.velocity };
     const capturedAngularVelocity = shape.body.angularVelocity;
     
-    if (DEBUG_CONFIG.logPhysicsStateChanges) {
-      console.log(`🔧 Shape ${shape.id} BEFORE: isStatic=${shape.body.isStatic}, isSleeping=${shape.body.isSleeping}, velocity=(${capturedVelocity.x.toFixed(2)}, ${capturedVelocity.y.toFixed(2)}), angularVel=${capturedAngularVelocity.toFixed(3)}, position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
-      if (shape.isComposite) {
-        console.log(`🔧 COMPOSITE BODY - parts: ${shape.body.parts.length}, type: ${shape.body.type}`);
-      }
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Shape ${shape.id} BEFORE: isStatic=${shape.body.isStatic}, isSleeping=${shape.body.isSleeping}, velocity=(${capturedVelocity.x.toFixed(2)}, ${capturedVelocity.y.toFixed(2)}), angularVel=${capturedAngularVelocity.toFixed(3)}, position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
+    if (shape.isComposite) {
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 COMPOSITE BODY - parts: ${shape.body.parts.length}, type: ${shape.body.type}`);
     }
     
     Body.setStatic(shape.body, false);
     Sleeping.set(shape.body, false);
     
     // CRITICAL: Synchronize shape position with physics body after state change
-    if (DEBUG_CONFIG.logPhysicsStateChanges) {
-      console.log(`🔧 Shape ${shape.id} BEFORE updateFromBody: shape.position=(${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)}), body.position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Shape ${shape.id} BEFORE updateFromBody: shape.position=(${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)}), body.position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
     shape.updateFromBody();
-    if (DEBUG_CONFIG.logPhysicsStateChanges) {
-      console.log(`🔧 Shape ${shape.id} AFTER updateFromBody: shape.position=(${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)}), body.position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Shape ${shape.id} AFTER updateFromBody: shape.position=(${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)}), body.position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
     
-    if (DEBUG_CONFIG.logPhysicsStateChanges && shape.isComposite) {
-      console.log(`🔧 Shape ${shape.id} AFTER setStatic(false): position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && shape.isComposite, `🔧 Shape ${shape.id} AFTER setStatic(false): position=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)})`);
     
     // Calculate linear velocity from the pivot point (last screw position)
     let linearVelocity = shape.body.velocity;
@@ -419,9 +333,7 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
         y: rotationalVelocityY
       };
       
-      if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Calculated linear velocity from rotation: pivot=(${lastScrew.position.x.toFixed(1)}, ${lastScrew.position.y.toFixed(1)}), radius=(${dx.toFixed(1)}, ${dy.toFixed(1)}), velocity=(${linearVelocity.x.toFixed(2)}, ${linearVelocity.y.toFixed(2)})`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Calculated linear velocity from rotation: pivot=(${lastScrew.position.x.toFixed(1)}, ${lastScrew.position.y.toFixed(1)}), radius=(${dx.toFixed(1)}, ${dy.toFixed(1)}), velocity=(${linearVelocity.x.toFixed(2)}, ${linearVelocity.y.toFixed(2)})`);
     }
     
     // Apply preserved velocities
@@ -437,15 +349,11 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
       };
       Body.setVelocity(shape.body, nudgeVelocity);
       
-      if (DEBUG_CONFIG.logPhysicsStateChanges) {
-        console.log(`🔧 Applied physics nudge to perfectly balanced shape ${shape.id}: (${nudgeVelocity.x.toFixed(3)}, ${nudgeVelocity.y.toFixed(3)})`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges, `🔧 Applied physics nudge to perfectly balanced shape ${shape.id}: (${nudgeVelocity.x.toFixed(3)}, ${nudgeVelocity.y.toFixed(3)})`);
     }
     
     // Shape physics state changed - now fully dynamic
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      console.log(`Shape ${shape.id} made fully dynamic - no screws left`);
-    }
+    DebugLogger.logPhysics(`Shape ${shape.id} made fully dynamic - no screws left`);
   }
 
   /**
@@ -461,9 +369,7 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
   }
 
   private makeShapePartiallyDynamic(shape: Shape): void {
-    if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔧 Shape ${shape.id} BEFORE makePartiallyDynamic: isStatic=${shape.body.isStatic}, isSleeping=${shape.body.isSleeping}, velocity=(${shape.body.velocity.x.toFixed(3)}, ${shape.body.velocity.y.toFixed(3)}), angularVel=${shape.body.angularVelocity.toFixed(3)}`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} BEFORE makePartiallyDynamic: isStatic=${shape.body.isStatic}, isSleeping=${shape.body.isSleeping}, velocity=(${shape.body.velocity.x.toFixed(3)}, ${shape.body.velocity.y.toFixed(3)}), angularVel=${shape.body.angularVelocity.toFixed(3)}`);
     
     if (shape.body.isStatic) {
       Body.setStatic(shape.body, false);
@@ -484,13 +390,9 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
       };
       Body.setVelocity(shape.body, linearNudge);
       
-      if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Shape ${shape.id} AFTER makePartiallyDynamic: isStatic=${shape.body.isStatic}, isSleeping=${shape.body.isSleeping}, velocity=(${shape.body.velocity.x.toFixed(3)}, ${shape.body.velocity.y.toFixed(3)}), angularVel=${shape.body.angularVelocity.toFixed(3)}`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} AFTER makePartiallyDynamic: isStatic=${shape.body.isStatic}, isSleeping=${shape.body.isSleeping}, velocity=(${shape.body.velocity.x.toFixed(3)}, ${shape.body.velocity.y.toFixed(3)}), angularVel=${shape.body.angularVelocity.toFixed(3)}`);
     } else {
-      if (DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔧 Shape ${shape.id} was already dynamic - no change needed`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logPhysicsStateChanges && DEBUG_CONFIG.logScrewDebug, `🔧 Shape ${shape.id} was already dynamic - no change needed`);
     }
   }
 }

@@ -6,7 +6,7 @@
 import { Body, Bounds, Constraint } from 'matter-js';
 import { GeometryRenderer } from '../core/GeometryRenderer';
 import { TextRenderer } from './TextRenderer';
-import { withContext } from '../core/CanvasUtils';
+import { withContext } from '../core/CanvasContext';
 import { ColorTheme } from '../styles/ColorTheme';
 
 export interface DebugOptions {
@@ -61,127 +61,178 @@ export class DebugRenderer {
       maxVelocityLength = 50,
     } = options;
 
-    const debugColors = theme.debug;
-
-    // Body bounds
+    // Each debug overlay is an independent, toggleable helper.
     if (showBounds) {
-      const bounds = body.bounds;
-      GeometryRenderer.renderRectangle(ctx, {
-        x: bounds.min.x,
-        y: bounds.min.y,
-        width: bounds.max.x - bounds.min.x,
-        height: bounds.max.y - bounds.min.y,
-        strokeColor: options.boundsColor || debugColors.bounds,
-        lineWidth: 1,
-      });
+      this.renderBodyBounds(ctx, body, theme, options);
     }
-
-    // Center of mass
     if (showCenterOfMass) {
-      GeometryRenderer.renderPoint(ctx, {
-        x: body.position.x,
-        y: body.position.y,
-        radius: 3,
-        fillColor: debugColors.physics,
-        style: 'cross',
-      });
+      this.renderCenterOfMass(ctx, body, theme);
     }
-
-    // Velocity vector
-    if (showVelocity && (body.velocity.x !== 0 || body.velocity.y !== 0)) {
-      const velocityMagnitude = Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2);
-      const normalizedLength = Math.min(velocityMagnitude * 10, maxVelocityLength);
-      
-      const endX = body.position.x + (body.velocity.x / velocityMagnitude) * normalizedLength;
-      const endY = body.position.y + (body.velocity.y / velocityMagnitude) * normalizedLength;
-
-      GeometryRenderer.renderLine(ctx, {
-        x1: body.position.x,
-        y1: body.position.y,
-        x2: endX,
-        y2: endY,
-        strokeColor: options.velocityColor || debugColors.warning,
-        lineWidth: 2,
-      });
-
-      // Arrow head
-      const angle = Math.atan2(body.velocity.y, body.velocity.x);
-      const arrowSize = 5;
-      GeometryRenderer.renderPolygon(ctx, {
-        points: [
-          { x: endX, y: endY },
-          {
-            x: endX - arrowSize * Math.cos(angle - Math.PI / 6),
-            y: endY - arrowSize * Math.sin(angle - Math.PI / 6),
-          },
-          {
-            x: endX - arrowSize * Math.cos(angle + Math.PI / 6),
-            y: endY - arrowSize * Math.sin(angle + Math.PI / 6),
-          },
-        ],
-        fillColor: options.velocityColor || debugColors.warning,
-        closed: true,
-        cornerRadius: 6, // Small rounded corners for debug arrows (increased for visibility)
-      });
+    if (showVelocity) {
+      this.renderVelocityVector(ctx, body, theme, options, maxVelocityLength);
     }
-
-    // Angle indicator
-    if (showAngle && body.angle !== 0) {
-      const angleLength = 20;
-      const endX = body.position.x + Math.cos(body.angle) * angleLength;
-      const endY = body.position.y + Math.sin(body.angle) * angleLength;
-
-      GeometryRenderer.renderLine(ctx, {
-        x1: body.position.x,
-        y1: body.position.y,
-        x2: endX,
-        y2: endY,
-        strokeColor: debugColors.info,
-        lineWidth: 2,
-      });
+    if (showAngle) {
+      this.renderAngleIndicator(ctx, body, theme);
     }
-
-    // Coordinate axes
     if (showAxes) {
-      const axisLength = 30;
-
-      // X-axis (red)
-      GeometryRenderer.renderLine(ctx, {
-        x1: body.position.x,
-        y1: body.position.y,
-        x2: body.position.x + axisLength,
-        y2: body.position.y,
-        strokeColor: '#ff0000',
-        lineWidth: 1,
-      });
-
-      // Y-axis (green)
-      GeometryRenderer.renderLine(ctx, {
-        x1: body.position.x,
-        y1: body.position.y,
-        x2: body.position.x,
-        y2: body.position.y + axisLength,
-        strokeColor: '#00ff00',
-        lineWidth: 1,
-      });
+      this.renderCoordinateAxes(ctx, body);
     }
-
-    // Labels
     if (showLabels) {
-      const labelText = `ID: ${body.id}\nMass: ${body.mass.toFixed(2)}\nVel: ${Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2).toFixed(1)}`;
-      
-      TextRenderer.renderTextWithBackground(ctx, {
-        x: body.position.x + 15,
-        y: body.position.y - 15,
-        text: labelText,
-        font: '10px monospace',
-        fillColor: options.labelColor || debugColors.text,
-        backgroundColor: debugColors.background,
-        padding: 3,
-        textAlign: 'left',
-        textBaseline: 'top',
-      });
+      this.renderBodyLabels(ctx, body, theme, options);
     }
+  }
+
+  /** Body bounds overlay. */
+  private static renderBodyBounds(
+    ctx: CanvasRenderingContext2D,
+    body: Body,
+    theme: ColorTheme,
+    options: DebugOptions
+  ): void {
+    const debugColors = theme.debug;
+    const bounds = body.bounds;
+    GeometryRenderer.renderRectangle(ctx, {
+      x: bounds.min.x,
+      y: bounds.min.y,
+      width: bounds.max.x - bounds.min.x,
+      height: bounds.max.y - bounds.min.y,
+      strokeColor: options.boundsColor || debugColors.bounds,
+      lineWidth: 1,
+    });
+  }
+
+  /** Center of mass overlay. */
+  private static renderCenterOfMass(
+    ctx: CanvasRenderingContext2D,
+    body: Body,
+    theme: ColorTheme
+  ): void {
+    const debugColors = theme.debug;
+    GeometryRenderer.renderPoint(ctx, {
+      x: body.position.x,
+      y: body.position.y,
+      radius: 3,
+      fillColor: debugColors.physics,
+      style: 'cross',
+    });
+  }
+
+  /** Velocity vector overlay (skipped when the body is at rest). */
+  private static renderVelocityVector(
+    ctx: CanvasRenderingContext2D,
+    body: Body,
+    theme: ColorTheme,
+    options: DebugOptions,
+    maxVelocityLength: number
+  ): void {
+    if (body.velocity.x === 0 && body.velocity.y === 0) return;
+
+    const debugColors = theme.debug;
+    const velocityMagnitude = Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2);
+    const normalizedLength = Math.min(velocityMagnitude * 10, maxVelocityLength);
+
+    const endX = body.position.x + (body.velocity.x / velocityMagnitude) * normalizedLength;
+    const endY = body.position.y + (body.velocity.y / velocityMagnitude) * normalizedLength;
+
+    GeometryRenderer.renderLine(ctx, {
+      x1: body.position.x,
+      y1: body.position.y,
+      x2: endX,
+      y2: endY,
+      strokeColor: options.velocityColor || debugColors.warning,
+      lineWidth: 2,
+    });
+
+    // Arrow head
+    const angle = Math.atan2(body.velocity.y, body.velocity.x);
+    const arrowSize = 5;
+    GeometryRenderer.renderPolygon(ctx, {
+      points: [
+        { x: endX, y: endY },
+        {
+          x: endX - arrowSize * Math.cos(angle - Math.PI / 6),
+          y: endY - arrowSize * Math.sin(angle - Math.PI / 6),
+        },
+        {
+          x: endX - arrowSize * Math.cos(angle + Math.PI / 6),
+          y: endY - arrowSize * Math.sin(angle + Math.PI / 6),
+        },
+      ],
+      fillColor: options.velocityColor || debugColors.warning,
+      closed: true,
+      cornerRadius: 6, // Small rounded corners for debug arrows (increased for visibility)
+    });
+  }
+
+  /** Angle indicator overlay (skipped when the body has no rotation). */
+  private static renderAngleIndicator(
+    ctx: CanvasRenderingContext2D,
+    body: Body,
+    theme: ColorTheme
+  ): void {
+    if (body.angle === 0) return;
+
+    const debugColors = theme.debug;
+    const angleLength = 20;
+    const endX = body.position.x + Math.cos(body.angle) * angleLength;
+    const endY = body.position.y + Math.sin(body.angle) * angleLength;
+
+    GeometryRenderer.renderLine(ctx, {
+      x1: body.position.x,
+      y1: body.position.y,
+      x2: endX,
+      y2: endY,
+      strokeColor: debugColors.info,
+      lineWidth: 2,
+    });
+  }
+
+  /** Coordinate axes overlay (X red, Y green). */
+  private static renderCoordinateAxes(ctx: CanvasRenderingContext2D, body: Body): void {
+    const axisLength = 30;
+
+    // X-axis (red)
+    GeometryRenderer.renderLine(ctx, {
+      x1: body.position.x,
+      y1: body.position.y,
+      x2: body.position.x + axisLength,
+      y2: body.position.y,
+      strokeColor: '#ff0000',
+      lineWidth: 1,
+    });
+
+    // Y-axis (green)
+    GeometryRenderer.renderLine(ctx, {
+      x1: body.position.x,
+      y1: body.position.y,
+      x2: body.position.x,
+      y2: body.position.y + axisLength,
+      strokeColor: '#00ff00',
+      lineWidth: 1,
+    });
+  }
+
+  /** Info labels overlay. */
+  private static renderBodyLabels(
+    ctx: CanvasRenderingContext2D,
+    body: Body,
+    theme: ColorTheme,
+    options: DebugOptions
+  ): void {
+    const debugColors = theme.debug;
+    const labelText = `ID: ${body.id}\nMass: ${body.mass.toFixed(2)}\nVel: ${Math.sqrt(body.velocity.x ** 2 + body.velocity.y ** 2).toFixed(1)}`;
+
+    TextRenderer.renderTextWithBackground(ctx, {
+      x: body.position.x + 15,
+      y: body.position.y - 15,
+      text: labelText,
+      font: '10px monospace',
+      fillColor: options.labelColor || debugColors.text,
+      backgroundColor: debugColors.background,
+      padding: 3,
+      textAlign: 'left',
+      textBaseline: 'top',
+    });
   }
 
   /**

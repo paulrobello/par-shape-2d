@@ -1,4 +1,5 @@
 import { Vector2 } from '@/types/game';
+import { levelRandom } from '@/game/utils/SeededRandom';
 
 export function distance(a: Vector2, b: Vector2): number {
   const dx = a.x - b.x;
@@ -11,7 +12,7 @@ export function clamp(value: number, min: number, max: number): number {
 }
 
 export function randomBetween(min: number, max: number): number {
-  return Math.random() * (max - min) + min;
+  return levelRandom() * (max - min) + min;
 }
 
 export function randomIntBetween(min: number, max: number): number {
@@ -38,8 +39,8 @@ export function pointInRectangle(point: Vector2, rect: { x: number; y: number; w
 }
 
 export function getRandomPointInCircle(center: Vector2, radius: number): Vector2 {
-  const angle = Math.random() * Math.PI * 2;
-  const r = Math.sqrt(Math.random()) * radius;
+  const angle = levelRandom() * Math.PI * 2;
+  const r = Math.sqrt(levelRandom()) * radius;
   return {
     x: center.x + r * Math.cos(angle),
     y: center.y + r * Math.sin(angle),

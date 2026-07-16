@@ -4,8 +4,10 @@
  */
 
 import { BaseSystem } from './BaseSystem';
+import { EventBus } from '../events/EventBus';
 import { GameState as IGameState, Level, Container, HoldingHole, ScrewColor } from '@/types/game';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { GameStateCore } from './GameStateCore';
 import { ContainerManager } from './managers/ContainerManager';
 import { HoldingHoleManager } from './managers/HoldingHoleManager';
@@ -27,14 +29,14 @@ export class GameState extends BaseSystem {
   private holdingHoleManager: HoldingHoleManager;
   private saveLoadManager: SaveLoadManager;
 
-  constructor() {
-    super('GameState');
-    
-    // Initialize sub-managers
-    this.gameStateCore = new GameStateCore();
-    this.containerManager = new ContainerManager();
-    this.holdingHoleManager = new HoldingHoleManager();
-    this.saveLoadManager = new SaveLoadManager();
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'GameState');
+
+    // Initialize sub-managers with the injected bus
+    this.gameStateCore = new GameStateCore(eventBus);
+    this.containerManager = new ContainerManager(eventBus);
+    this.holdingHoleManager = new HoldingHoleManager(eventBus);
+    this.saveLoadManager = new SaveLoadManager(eventBus);
   }
 
   protected async onInitialize(): Promise<void> {
@@ -70,99 +72,75 @@ export class GameState extends BaseSystem {
   }
 
   private handleLayerShapesReady(event: LayerShapesReadyEvent): void {
-    this.executeIfActive(() => {
-      void event; // Acknowledge event parameter
+    void event; // Acknowledge event parameter
 
-      // Initialize containers using the new clean container system
-      this.emit({
-        type: 'container:initialize',
-        timestamp: Date.now()
-      });
-      
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`GameState: Emitted container:initialize for clean container planning`);
-      }
+    // Initialize containers using the new clean container system
+    this.emit({
+      type: 'container:initialize',
+      timestamp: Date.now()
     });
+
+    DebugLogger.logContainer(`GameState: Emitted container:initialize for clean container planning`);
   }
 
   private handleScrewTransferRequest(event: ScrewTransferRequestEvent): void {
-    this.executeIfActive(() => {
-      const { screwId, screwColor, fromHoleIndex } = event;
-      
+    const { screwId, screwColor, fromHoleIndex } = event;
+
+    DebugLogger.logScrew(`🎯 GameState: Received transfer request for screw ${screwId} (${screwColor}) from hole ${fromHoleIndex}`);
+
+    // Get current container state for debugging
+    const allContainers = this.containerManager.getContainers();
+    DebugLogger.logContainer(`🏭 GameState: Available containers:`, allContainers.map(c => ({
+      id: c.id,
+      color: c.color,
+      isFull: c.isFull,
+      holes: c.holes,
+      reservedHoles: c.reservedHoles,
+      availableHoles: c.holes.filter((h, i) => h === null && c.reservedHoles[i] === null).length
+    })));
+
+    // Find an available container for this screw color
+    const targetContainer = this.containerManager.findAvailableContainer(screwColor);
+
+    if (targetContainer) {
+      DebugLogger.logScrew(`✅ GameState: Found container ${targetContainer.id} for ${screwColor} screw ${screwId}, initiating transfer`);
+
+      this.requestScrewTransfer(screwId, fromHoleIndex, targetContainer);
+    } else {
       if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🎯 GameState: Received transfer request for screw ${screwId} (${screwColor}) from hole ${fromHoleIndex}`);
-      }
-      
-      // Get current container state for debugging
-      const allContainers = this.containerManager.getContainers();
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🏭 GameState: Available containers:`, allContainers.map(c => ({
+        DebugLogger.logScrew(`❌ GameState: No available container for ${screwColor} screw ${screwId}`);
+        const matchingContainers = allContainers.filter(c => c.color === screwColor);
+        DebugLogger.logContainer(`🔍 Matching color containers:`, matchingContainers.map(c => ({
           id: c.id,
-          color: c.color,
           isFull: c.isFull,
-          holes: c.holes,
-          reservedHoles: c.reservedHoles,
           availableHoles: c.holes.filter((h, i) => h === null && c.reservedHoles[i] === null).length
         })));
       }
-      
-      // Find an available container for this screw color
-      const targetContainer = this.containerManager.findAvailableContainer(screwColor);
-      
-      if (targetContainer) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`✅ GameState: Found container ${targetContainer.id} for ${screwColor} screw ${screwId}, initiating transfer`);
-        }
-        
-        this.requestScrewTransfer(screwId, fromHoleIndex, targetContainer);
-      } else {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`❌ GameState: No available container for ${screwColor} screw ${screwId}`);
-          const matchingContainers = allContainers.filter(c => c.color === screwColor);
-          console.log(`🔍 Matching color containers:`, matchingContainers.map(c => ({
-            id: c.id,
-            isFull: c.isFull,
-            availableHoles: c.holes.filter((h, i) => h === null && c.reservedHoles[i] === null).length
-          })));
-        }
-      }
-    });
+    }
   }
 
   private handleContainerStateRequest(event: ContainerStateRequestEvent): void {
-    this.executeIfActive(() => {
-      if (event.callback) {
-        const containers = this.containerManager.getContainers();
-        event.callback(containers);
-      }
-    });
+    if (event.callback) {
+      const containers = this.containerManager.getContainers();
+      event.callback(containers);
+    }
   }
 
   private handleHoldingHoleStateRequest(event: HoldingHoleStateRequestEvent): void {
-    this.executeIfActive(() => {
-      if (event.callback) {
-        const holdingHoles = this.holdingHoleManager.getHoldingHoles();
-        event.callback(holdingHoles);
-      }
-    });
+    if (event.callback) {
+      const holdingHoles = this.holdingHoleManager.getHoldingHoles();
+      event.callback(holdingHoles);
+    }
   }
 
   private handleContainerStateRestore(): void {
-    this.executeIfActive(() => {
-      // The ContainerManager will handle its own restoration via events
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('GameState: Container state restoration handled by ContainerManager');
-      }
-    });
+    // The ContainerManager will handle its own restoration via events
+    DebugLogger.logContainer('GameState: Container state restoration handled by ContainerManager');
   }
 
   private handleHoldingHoleStateRestore(): void {
-    this.executeIfActive(() => {
-      // The HoldingHoleManager will handle its own restoration via events
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('GameState: Holding hole state restoration handled by HoldingHoleManager');
-      }
-    });
+    // The HoldingHoleManager will handle its own restoration via events
+    DebugLogger.logScrew('GameState: Holding hole state restoration handled by HoldingHoleManager');
   }
 
   private requestScrewTransfer(screwId: string, holeIndex: number, targetContainer: Container): void {
@@ -201,9 +179,7 @@ export class GameState extends BaseSystem {
 
     // Reserve the hole immediately to prevent conflicts
     targetContainer.reservedHoles[emptyHoleIndex] = screwId;
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔒 GameState: Reserved container ${containerIndex} hole ${emptyHoleIndex} for screw ${screwId}`);
-    }
+    DebugLogger.logScrew(`🔒 GameState: Reserved container ${containerIndex} hole ${emptyHoleIndex} for screw ${screwId}`);
 
     // Calculate positions for animation
     const holdingHole = holdingHoles[holeIndex];
@@ -216,9 +192,7 @@ export class GameState extends BaseSystem {
     };
     
     // Start the transfer animation
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🚀 GameState: Starting transfer of screw ${screwId} from hole ${holeIndex} to container ${containerIndex}, hole ${emptyHoleIndex}`);
-    }
+    DebugLogger.logScrew(`🚀 GameState: Starting transfer of screw ${screwId} from hole ${holeIndex} to container ${containerIndex}, hole ${emptyHoleIndex}`);
     
     this.emit({
       type: 'screw:transfer:started',
@@ -233,9 +207,7 @@ export class GameState extends BaseSystem {
   }
 
   private emitTransferFailure(screwId: string, containerIndex: number, holeIndex: number, reason: string, fromHoleIndex = -1): void {
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`❌ GameState: Emitting transfer failure for screw ${screwId}: ${reason}`);
-    }
+    DebugLogger.logScrew(`❌ GameState: Emitting transfer failure for screw ${screwId}: ${reason}`);
     
     this.emit({
       type: 'screw:transfer:failed',
@@ -256,51 +228,52 @@ export class GameState extends BaseSystem {
 
   // Public API methods (called by other systems)
   public startGame(): void {
-    this.executeIfActive(() => {
-      this.gameStateCore.startGame();
-      
-      // Initialize holding holes at game start
-      this.holdingHoleManager.initializeHoldingHoles();
-      
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('GameState: Game started, managers initialized');
-      }
-    });
+    if (this.getIsDestroyed()) return;
+
+    this.gameStateCore.startGame();
+
+    // Initialize holding holes at game start
+    this.holdingHoleManager.initializeHoldingHoles();
+
+    DebugLogger.logConditional(
+      DEBUG_CONFIG.logScrewDebug,
+      'GameState: Game started, managers initialized'
+    );
   }
 
   public endGame(): void {
-    this.executeIfActive(() => {
-      this.gameStateCore.endGame();
-    });
+    if (this.getIsDestroyed()) return;
+
+    this.gameStateCore.endGame();
   }
 
   public nextLevel(): void {
-    this.executeIfActive(() => {
-      this.gameStateCore.nextLevel();
-      
-      // Reinitialize containers and holding holes for new level using clean system
-      this.emit({
-        type: 'container:initialize',
-        timestamp: Date.now()
-      });
-      this.holdingHoleManager.initializeHoldingHoles();
+    if (this.getIsDestroyed()) return;
+
+    this.gameStateCore.nextLevel();
+
+    // Reinitialize containers and holding holes for new level using clean system
+    this.emit({
+      type: 'container:initialize',
+      timestamp: Date.now()
     });
+    this.holdingHoleManager.initializeHoldingHoles();
   }
 
   public reset(): void {
-    this.executeIfActive(() => {
-      console.log('🔄 GameState: Starting coordinated reset operation');
-      
-      this.gameStateCore.reset();
-      this.emit({
-        type: 'container:initialize',
-        timestamp: Date.now()
-      });
-      this.holdingHoleManager.initializeHoldingHoles();
-      this.saveLoadManager.clearSavedGame();
-      
-      console.log('✅ GameState: Coordinated reset operation completed');
+    if (this.getIsDestroyed()) return;
+
+    DebugLogger.logGame('🔄 GameState: Starting coordinated reset operation');
+
+    this.gameStateCore.reset();
+    this.emit({
+      type: 'container:initialize',
+      timestamp: Date.now()
     });
+    this.holdingHoleManager.initializeHoldingHoles();
+    this.saveLoadManager.clearSavedGame();
+
+    DebugLogger.logGame('✅ GameState: Coordinated reset operation completed');
   }
 
   // Getter methods for other systems
@@ -330,15 +303,15 @@ export class GameState extends BaseSystem {
 
   // Delegate update method to container manager for animations and periodic checks
   public update(deltaTime: number): void {
-    this.executeIfActive(() => {
-      // Update container manager (handles animations and periodic resizing checks)
-      this.containerManager.update(deltaTime);
-      
-      // Update holding hole manager if it has an update method
-      if ('update' in this.holdingHoleManager && typeof this.holdingHoleManager.update === 'function') {
-        this.holdingHoleManager.update(deltaTime);
-      }
-    });
+    if (this.getIsDestroyed()) return;
+
+    // Update container manager (handles animations and periodic resizing checks)
+    this.containerManager.update(deltaTime);
+
+    // Update holding hole manager if it has an update method
+    if ('update' in this.holdingHoleManager && typeof this.holdingHoleManager.update === 'function') {
+      this.holdingHoleManager.update(deltaTime);
+    }
   }
 
   /**

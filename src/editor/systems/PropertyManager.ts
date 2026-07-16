@@ -9,16 +9,7 @@ import {
   EditorPropertyResetRequestedEvent
 } from '../events/EditorEventTypes';
 import { ShapeValidator } from '@/shared/validation';
-
-interface PropertyValidationRule {
-  required?: boolean;
-  type?: 'string' | 'number' | 'boolean' | 'object' | 'array';
-  min?: number;
-  max?: number;
-  enum?: unknown[];
-  pattern?: RegExp;
-  custom?: (value: unknown) => string | null; // Returns error message or null if valid
-}
+import { PropertyValidationRule, validatePropertyRule } from '../utils/PropertyRuleValidators';
 
 interface PropertySchema {
   [path: string]: PropertyValidationRule;
@@ -149,48 +140,8 @@ export class PropertyManager extends BaseEditorSystem {
       return { isValid: true }; // No validation rule means it's valid
     }
 
-    // Required check
-    if (rule.required && (value === undefined || value === null || value === '')) {
-      return { isValid: false, error: 'This field is required' };
-    }
-
-    // Type check
-    if (value !== undefined && value !== null && rule.type) {
-      const actualType = Array.isArray(value) ? 'array' : typeof value;
-      if (actualType !== rule.type) {
-        return { isValid: false, error: `Expected ${rule.type}, got ${actualType}` };
-      }
-    }
-
-    // Number range checks
-    if (rule.type === 'number' && typeof value === 'number') {
-      if (rule.min !== undefined && value < rule.min) {
-        return { isValid: false, error: `Value must be at least ${rule.min}` };
-      }
-      if (rule.max !== undefined && value > rule.max) {
-        return { isValid: false, error: `Value must be at most ${rule.max}` };
-      }
-    }
-
-    // Enum check
-    if (rule.enum && !rule.enum.includes(value)) {
-      return { isValid: false, error: `Value must be one of: ${rule.enum.join(', ')}` };
-    }
-
-    // Pattern check
-    if (rule.pattern && typeof value === 'string' && !rule.pattern.test(value)) {
-      return { isValid: false, error: 'Invalid format' };
-    }
-
-    // Custom validation
-    if (rule.custom) {
-      const customError = rule.custom(value);
-      if (customError) {
-        return { isValid: false, error: customError };
-      }
-    }
-
-    return { isValid: true };
+    const error = validatePropertyRule(rule, value);
+    return error ? { isValid: false, error } : { isValid: true };
   }
 
   private async populateStrategyDefaults(strategy: string): Promise<void> {

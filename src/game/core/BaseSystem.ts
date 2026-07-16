@@ -2,18 +2,21 @@
  * Base class for all game systems that use the event bus
  */
 
-import { eventBus } from '../events/EventBus';
+import { EventBus } from '../events/EventBus';
 import { GameEvent } from '../events/EventTypes';
 import { EventHandler, EventSubscriptionOptions } from '@/shared/events';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export abstract class BaseSystem {
+  protected readonly eventBus: EventBus;
   protected systemName: string;
   private subscriptionIds: string[] = [];
   private isInitialized = false;
   private isDestroyed = false;
 
-  constructor(systemName: string) {
+  constructor(eventBus: EventBus, systemName: string) {
+    this.eventBus = eventBus;
     this.systemName = systemName;
   }
 
@@ -29,9 +32,10 @@ export abstract class BaseSystem {
     try {
       await this.onInitialize();
       this.isInitialized = true;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`System ${this.systemName} initialized successfully`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        `System ${this.systemName} initialized successfully`
+      );
     } catch (error) {
       console.error(`Failed to initialize system ${this.systemName}:`, error);
       throw error;
@@ -51,9 +55,10 @@ export abstract class BaseSystem {
       this.onDestroy();
       this.unsubscribeAll();
       this.isDestroyed = true;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`System ${this.systemName} destroyed successfully`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        `System ${this.systemName} destroyed successfully`
+      );
     } catch (error) {
       console.error(`Error destroying system ${this.systemName}:`, error);
     }
@@ -91,9 +96,9 @@ export abstract class BaseSystem {
       source: options.source || this.systemName
     };
 
-    const subscriptionId = eventBus.subscribe(eventType, handler, subscriptionOptions);
+    const subscriptionId = this.eventBus.subscribe(eventType, handler, subscriptionOptions);
     this.subscriptionIds.push(subscriptionId);
-    
+
     return subscriptionId;
   }
 
@@ -104,7 +109,7 @@ export abstract class BaseSystem {
     const index = this.subscriptionIds.indexOf(subscriptionId);
     if (index !== -1) {
       this.subscriptionIds.splice(index, 1);
-      return eventBus.unsubscribe(subscriptionId);
+      return this.eventBus.unsubscribe(subscriptionId);
     }
     return false;
   }
@@ -113,7 +118,7 @@ export abstract class BaseSystem {
    * Unsubscribe from all events
    */
   protected unsubscribeAll(): void {
-    this.subscriptionIds.forEach(id => eventBus.unsubscribe(id));
+    this.subscriptionIds.forEach(id => this.eventBus.unsubscribe(id));
     this.subscriptionIds.length = 0;
   }
 
@@ -125,8 +130,8 @@ export abstract class BaseSystem {
     if (!event.source) {
       event.source = this.systemName;
     }
-    
-    eventBus.emit(event);
+
+    this.eventBus.emit(event);
   }
 
   /**
@@ -137,8 +142,8 @@ export abstract class BaseSystem {
     if (!event.source) {
       event.source = this.systemName;
     }
-    
-    eventBus.emitAsync(event);
+
+    this.eventBus.emitAsync(event);
   }
 
   /**
@@ -149,7 +154,7 @@ export abstract class BaseSystem {
     timeout: number = 5000,
     filter?: (event: T) => boolean
   ): Promise<T> {
-    return eventBus.waitFor(eventType, timeout, filter);
+    return this.eventBus.waitFor(eventType, timeout, filter);
   }
 
   /**
@@ -197,39 +202,5 @@ export abstract class BaseSystem {
   render(context: CanvasRenderingContext2D): void {
     // Default implementation - override if needed
     void context;
-  }
-
-  /**
-   * Helper method to safely execute code only if system is active
-   */
-  protected executeIfActive<T>(fn: () => T): T | undefined {
-    if (this.isDestroyed) {
-      console.warn(`Attempted to execute code on destroyed system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    if (!this.isInitialized) {
-      console.warn(`Attempted to execute code on uninitialized system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    return fn();
-  }
-
-  /**
-   * Helper method to safely execute async code only if system is active
-   */
-  protected async executeIfActiveAsync<T>(fn: () => Promise<T>): Promise<T | undefined> {
-    if (this.isDestroyed) {
-      console.warn(`Attempted to execute async code on destroyed system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    if (!this.isInitialized) {
-      console.warn(`Attempted to execute async code on uninitialized system: ${this.systemName}`);
-      return undefined;
-    }
-    
-    return await fn();
   }
 }

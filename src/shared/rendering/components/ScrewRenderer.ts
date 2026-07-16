@@ -6,7 +6,7 @@
 import { RenderContext } from '../core/RenderContext';
 import { GeometryRenderer } from '../core/GeometryRenderer';
 import { TextRenderer } from './TextRenderer';
-import { withContext, withAlpha } from '../core/CanvasUtils';
+import { withContext, withAlpha } from '../core/CanvasContext';
 import { ColorTheme, getThemeForEnvironment, hexToRgba } from '../styles/ColorTheme';
 import { UI_CONSTANTS, SCREW_COLORS } from '@/shared/utils/Constants';
 

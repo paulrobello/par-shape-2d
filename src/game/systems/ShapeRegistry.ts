@@ -1,6 +1,7 @@
 import { ShapeDefinition } from '@/types/shapes';
 import { ShapeLoader } from './ShapeLoader';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export class ShapeRegistry {
   private static instance: ShapeRegistry | null = null;
@@ -30,9 +31,10 @@ export class ShapeRegistry {
       }
       
       this.initialized = true;
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        console.log(`Loaded ${this.definitions.size} shape definitions`);
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logSystemLifecycle,
+        `Loaded ${this.definitions.size} shape definitions`
+      );
     } catch (error) {
       console.error('Failed to initialize ShapeRegistry:', error);
       throw error;

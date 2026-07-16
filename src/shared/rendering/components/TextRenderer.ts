@@ -3,7 +3,7 @@
  * Consolidates text rendering patterns from game and editor
  */
 
-import { withContext, setTextStyle, measureText } from '../core/CanvasUtils';
+import { withContext, setTextStyle, measureText } from '../core/CanvasContext';
 import { GeometryRenderer } from '../core/GeometryRenderer';
 
 export interface TextOptions {

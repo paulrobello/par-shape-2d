@@ -7,6 +7,7 @@ import { Screw } from '@/game/entities/Screw';
 import { Vector2, Container, HoldingHole } from '@/types/game';
 import { EventBus } from '@/game/events/EventBus';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import {
   findAndReserveScrewDestination,
   calculateContainerHolePosition,
@@ -42,24 +43,22 @@ export class ScrewTransferService implements IScrewTransferService {
    * Find a suitable destination for a screw (container or holding hole)
    */
   public findScrewDestination(screw: Screw): { type: 'container' | 'holding_hole'; position: Vector2; id: string; holeIndex?: number } | null {
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔍 Finding destination for screw ${screw.id} (color: ${screw.color})`);
-      console.log(`🏠 Available containers:`, this.state.containers.map(c => ({
-        id: c.id,
-        color: c.color,
-        holes: c.holes.map((screwId, index) => ({ index, screwId, filled: screwId !== null })),
-        reservedHoles: c.reservedHoles ? c.reservedHoles.map((screwId, index) => ({ index, screwId, reserved: screwId !== null })) : 'UNDEFINED',
-        isFull: c.isFull,
-        maxHoles: c.maxHoles
-      })));
-      console.log(`🕳️ Available holding holes:`, this.state.holdingHoles.map((h, index) => ({
-        index,
-        id: h.id,
-        screwId: h.screwId,
-        filled: h.screwId !== null,
-        screwColor: h.screwColor
-      })));
-    }
+    DebugLogger.logScrew(`🔍 Finding destination for screw ${screw.id} (color: ${screw.color})`);
+    DebugLogger.logContainer(`🏠 Available containers:`, this.state.containers.map(c => ({
+      id: c.id,
+      color: c.color,
+      holes: c.holes.map((screwId, index) => ({ index, screwId, filled: screwId !== null })),
+      reservedHoles: c.reservedHoles ? c.reservedHoles.map((screwId, index) => ({ index, screwId, reserved: screwId !== null })) : 'UNDEFINED',
+      isFull: c.isFull,
+      maxHoles: c.maxHoles
+    })));
+    DebugLogger.logScrew(`🕳️ Available holding holes:`, this.state.holdingHoles.map((h, index) => ({
+      index,
+      id: h.id,
+      screwId: h.screwId,
+      filled: h.screwId !== null,
+      screwColor: h.screwColor
+    })));
     
     const destination = findAndReserveScrewDestination(
       screw,
@@ -69,12 +68,10 @@ export class ScrewTransferService implements IScrewTransferService {
     );
     
     if (!destination) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`❌ No available destination found for screw ${screw.id} (color: ${screw.color})`);
-        console.log(`🔍 Destination search details:`);
-        console.log(`   • Containers checked: ${this.state.containers.length}`);
-        console.log(`   • Holding holes checked: ${this.state.holdingHoles.length}`);
-      }
+      DebugLogger.logScrew(`❌ No available destination found for screw ${screw.id} (color: ${screw.color})`);
+      DebugLogger.logScrew(`🔍 Destination search details:`);
+      DebugLogger.logScrew(`   • Containers checked: ${this.state.containers.length}`);
+      DebugLogger.logScrew(`   • Holding holes checked: ${this.state.holdingHoles.length}`);
     }
     
     return destination;
@@ -89,9 +86,7 @@ export class ScrewTransferService implements IScrewTransferService {
       return;
     }
 
-    if (DEBUG_CONFIG.logScrewPlacement && DEBUG_CONFIG.logScrewDebug) {
-      console.log(`📍 Placing screw ${screw.id} in ${screw.targetType} (targetContainerId: ${screw.targetContainerId}, targetHoleIndex: ${screw.targetHoleIndex})`);
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewPlacement && DEBUG_CONFIG.logScrewDebug, `📍 Placing screw ${screw.id} in ${screw.targetType} (targetContainerId: ${screw.targetContainerId}, targetHoleIndex: ${screw.targetHoleIndex})`);
 
     if (screw.targetType === 'holding_hole') {
       this.placeScrewInHoldingHole(screw);
@@ -133,9 +128,7 @@ export class ScrewTransferService implements IScrewTransferService {
    * Check all holding holes for possible transfers to containers
    */
   public checkAllHoldingHolesForTransfers(): void {
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log(`🔍 Checking all holding holes for possible transfers...`);
-    }
+    DebugLogger.logScrew(`🔍 Checking all holding holes for possible transfers...`);
     
     // Check each holding hole that has a screw
     this.state.holdingHoles.forEach((hole, holeIndex) => {
@@ -169,33 +162,27 @@ export class ScrewTransferService implements IScrewTransferService {
       );
       
       if (emptyHoleIndex !== -1) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔄 Found matching container for screw ${screw.id} (${screw.color}) - transferring from holding hole ${holeIndex} to container ${containerIndex} hole ${emptyHoleIndex}`);
-        }
+        DebugLogger.logScrew(`🔄 Found matching container for screw ${screw.id} (${screw.color}) - transferring from holding hole ${holeIndex} to container ${containerIndex} hole ${emptyHoleIndex}`);
         
         // Transfer ownership to container immediately when transfer begins
         screw.transferOwnership(matchingContainer.id, 'container');
         
         // Reserve the container hole immediately
         matchingContainer.reservedHoles[emptyHoleIndex] = screw.id;
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`📌 Reserved container ${containerIndex} hole ${emptyHoleIndex} for screw ${screw.id} with ownership transfer`);
-        }
+        DebugLogger.logScrew(`📌 Reserved container ${containerIndex} hole ${emptyHoleIndex} for screw ${screw.id} with ownership transfer`);
         
         // Calculate positions for animation
         const fromPosition = this.state.holdingHoles[holeIndex].position;
         const toPosition = calculateContainerHolePosition(containerIndex, emptyHoleIndex, this.state.virtualGameWidth, this.state.containers);
         
         // Start transfer animation
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🚀 Emitting screw:transfer:started for screw ${screw.id}:`, {
-            fromPosition,
-            toPosition,
-            fromHoleIndex: holeIndex,
-            toContainerIndex: containerIndex,
-            toHoleIndex: emptyHoleIndex
-          });
-        }
+        DebugLogger.logScrew(`🚀 Emitting screw:transfer:started for screw ${screw.id}:`, {
+          fromPosition,
+          toPosition,
+          fromHoleIndex: holeIndex,
+          toContainerIndex: containerIndex,
+          toHoleIndex: emptyHoleIndex
+        });
         
         this.eventBus.emit({
           type: 'screw:transfer:started',
@@ -227,9 +214,7 @@ export class ScrewTransferService implements IScrewTransferService {
       // Clear the reservation
       if (holdingHole.reservedBy === screw.id) {
         holdingHole.reservedBy = undefined;
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`Cleared reservation for screw ${screw.id} in holding hole ${holdingHole.id}`);
-        }
+        DebugLogger.logScrew(`Cleared reservation for screw ${screw.id} in holding hole ${holdingHole.id}`);
       }
       
       // Emit event to place screw in holding hole
@@ -242,9 +227,7 @@ export class ScrewTransferService implements IScrewTransferService {
         screwColor: screw.color
       });
       
-      if (DEBUG_CONFIG.logScrewPlacement && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`✅ Placed screw ${screw.id} in holding hole ${holeIndex} with ownership transfer`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logScrewPlacement && DEBUG_CONFIG.logScrewDebug, `✅ Placed screw ${screw.id} in holding hole ${holeIndex} with ownership transfer`);
       
       // Check if there's now a matching container available
       this.checkAndTransferFromHoldingHole(screw, holeIndex);
@@ -260,9 +243,7 @@ export class ScrewTransferService implements IScrewTransferService {
     
     // If original container not found (due to container replacement), find an available container of the same color
     if (!container && screw.targetContainerId) {
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`🔄 Container ${screw.targetContainerId} not found for screw ${screw.id}, finding available container of color ${screw.color}`);
-      }
+      DebugLogger.logContainer(`🔄 Container ${screw.targetContainerId} not found for screw ${screw.id}, finding available container of color ${screw.color}`);
       
       container = this.state.containers.find(c => 
         c.color === screw.color && 
@@ -282,9 +263,7 @@ export class ScrewTransferService implements IScrewTransferService {
           screw.targetContainerId = container.id;
           screw.targetHoleIndex = availableHoleIndex;
           
-          if (DEBUG_CONFIG.logScrewDebug) {
-            console.log(`✅ Found replacement container ${container.id} for screw ${screw.id}, hole ${availableHoleIndex}`);
-          }
+          DebugLogger.logContainer(`✅ Found replacement container ${container.id} for screw ${screw.id}, hole ${availableHoleIndex}`);
         }
       }
     }
@@ -296,9 +275,7 @@ export class ScrewTransferService implements IScrewTransferService {
       // Clear the reservation
       if (container.reservedHoles[screw.targetHoleIndex] === screw.id) {
         container.reservedHoles[screw.targetHoleIndex] = null;
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`Cleared reservation for screw ${screw.id} in container ${container.id} hole ${screw.targetHoleIndex}`);
-        }
+        DebugLogger.logContainer(`Cleared reservation for screw ${screw.id} in container ${container.id} hole ${screw.targetHoleIndex}`);
       }
       
       // Place the screw ID in the specific hole
@@ -309,9 +286,7 @@ export class ScrewTransferService implements IScrewTransferService {
       if (filledCount === container.maxHoles) {
         container.isFull = true;
         
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`Container ${container.id} is now full with ${filledCount} screws`);
-        }
+        DebugLogger.logContainer(`Container ${container.id} is now full with ${filledCount} screws`);
         
         // Emit container filled event
         this.eventBus.emit({
@@ -332,9 +307,7 @@ export class ScrewTransferService implements IScrewTransferService {
         containers: this.state.containers
       });
       
-      if (DEBUG_CONFIG.logScrewPlacement && DEBUG_CONFIG.logScrewDebug) {
-        console.log(`✅ Placed screw ${screw.id} in container ${containerIndex} hole ${screw.targetHoleIndex} (${filledCount}/${container.maxHoles} filled) with ownership transfer`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logScrewPlacement && DEBUG_CONFIG.logScrewDebug, `✅ Placed screw ${screw.id} in container ${containerIndex} hole ${screw.targetHoleIndex} (${filledCount}/${container.maxHoles} filled) with ownership transfer`);
     } else {
       if (DEBUG_CONFIG.logScrewDebug) {
         console.error(`❌ Failed to find available container for screw ${screw.id} (color: ${screw.color})`);

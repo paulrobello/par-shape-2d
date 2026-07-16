@@ -2,6 +2,8 @@
  * Unified debug logging utilities
  */
 
+/* eslint-disable no-console -- this is the logging sink; all other code routes here */
+
 import { DEBUG_CONFIG } from './Constants';
 
 export class DebugLogger {

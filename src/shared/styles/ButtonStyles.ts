@@ -222,6 +222,34 @@ export function getButtonStyles(options: ButtonStyleOptions = {}): ButtonStyles 
 }
 
 /**
+ * Tailwind class registries for button sizes and color variants (QA-003).
+ * Values are FULL literal class strings — Tailwind's JIT only detects literal
+ * classes, so they must not be built dynamically (e.g. `bg-${color}-600`).
+ */
+const BUTTON_SIZE_CLASSES: Record<'small' | 'medium' | 'large', string> = {
+  small: 'px-3 py-1.5 text-xs rounded-md min-h-8 min-w-15',
+  medium: 'px-4 py-2 text-sm rounded-lg min-h-10 min-w-20',
+  large: 'px-5 py-3 text-base rounded-xl min-h-12 min-w-24',
+};
+
+interface ButtonVariantClasses {
+  base: string;
+  hover: string;
+  shadow: string;
+}
+
+const BUTTON_VARIANT_CLASSES: Record<'primary' | 'secondary' | 'success' | 'danger' | 'warning' | 'info', ButtonVariantClasses> = {
+  primary: { base: 'bg-blue-600 text-white', hover: 'hover:bg-blue-700 active:bg-blue-800', shadow: 'shadow-blue-200 hover:shadow-blue-300' },
+  secondary: { base: 'bg-gray-600 text-white', hover: 'hover:bg-gray-700 active:bg-gray-800', shadow: 'shadow-gray-200 hover:shadow-gray-300' },
+  success: { base: 'bg-green-600 text-white', hover: 'hover:bg-green-700 active:bg-green-800', shadow: 'shadow-green-200 hover:shadow-green-300' },
+  danger: { base: 'bg-red-600 text-white', hover: 'hover:bg-red-700 active:bg-red-800', shadow: 'shadow-red-200 hover:shadow-red-300' },
+  warning: { base: 'bg-yellow-500 text-gray-900', hover: 'hover:bg-yellow-600 active:bg-yellow-700', shadow: 'shadow-yellow-200 hover:shadow-yellow-300' },
+  info: { base: 'bg-cyan-600 text-white', hover: 'hover:bg-cyan-700 active:bg-cyan-800', shadow: 'shadow-cyan-200 hover:shadow-cyan-300' },
+};
+
+const DISABLED_VARIANT_CLASSES = 'bg-gray-300 text-gray-500';
+
+/**
  * Get CSS class string for Tailwind-based buttons
  */
 export function getButtonClasses(options: ButtonStyleOptions = {}): string {
@@ -233,6 +261,8 @@ export function getButtonClasses(options: ButtonStyleOptions = {}): string {
     fullWidth = false,
   } = options;
 
+  const variantClasses = BUTTON_VARIANT_CLASSES[variant];
+
   const baseClasses = [
     // Layout
     'inline-flex items-center justify-center gap-1.5',
@@ -242,10 +272,8 @@ export function getButtonClasses(options: ButtonStyleOptions = {}): string {
     // Transitions
     'transition-all duration-200 ease-out',
     
-    // Size variants
-    size === 'small' && 'px-3 py-1.5 text-xs rounded-md min-h-8 min-w-15',
-    size === 'medium' && 'px-4 py-2 text-sm rounded-lg min-h-10 min-w-20',
-    size === 'large' && 'px-5 py-3 text-base rounded-xl min-h-12 min-w-24',
+    // Size variant
+    BUTTON_SIZE_CLASSES[size],
     
     // Width
     fullWidth && 'w-full',
@@ -254,37 +282,10 @@ export function getButtonClasses(options: ButtonStyleOptions = {}): string {
     !disabled && 'shadow-lg hover:shadow-xl active:shadow-md',
     !disabled && 'hover:-translate-y-0.5 active:translate-y-0.5',
     
-    // Color variants
-    variant === 'primary' && [
-      disabled ? 'bg-gray-300 text-gray-500' : 'bg-blue-600 text-white',
-      !disabled && 'hover:bg-blue-700 active:bg-blue-800',
-      !disabled && 'shadow-blue-200 hover:shadow-blue-300',
-    ],
-    variant === 'secondary' && [
-      disabled ? 'bg-gray-300 text-gray-500' : 'bg-gray-600 text-white',
-      !disabled && 'hover:bg-gray-700 active:bg-gray-800',
-      !disabled && 'shadow-gray-200 hover:shadow-gray-300',
-    ],
-    variant === 'success' && [
-      disabled ? 'bg-gray-300 text-gray-500' : 'bg-green-600 text-white',
-      !disabled && 'hover:bg-green-700 active:bg-green-800',
-      !disabled && 'shadow-green-200 hover:shadow-green-300',
-    ],
-    variant === 'danger' && [
-      disabled ? 'bg-gray-300 text-gray-500' : 'bg-red-600 text-white',
-      !disabled && 'hover:bg-red-700 active:bg-red-800',
-      !disabled && 'shadow-red-200 hover:shadow-red-300',
-    ],
-    variant === 'warning' && [
-      disabled ? 'bg-gray-300 text-gray-500' : 'bg-yellow-500 text-gray-900',
-      !disabled && 'hover:bg-yellow-600 active:bg-yellow-700',
-      !disabled && 'shadow-yellow-200 hover:shadow-yellow-300',
-    ],
-    variant === 'info' && [
-      disabled ? 'bg-gray-300 text-gray-500' : 'bg-cyan-600 text-white',
-      !disabled && 'hover:bg-cyan-700 active:bg-cyan-800',
-      !disabled && 'shadow-cyan-200 hover:shadow-cyan-300',
-    ],
+    // Color variant (registry lookup; values are full literal strings for Tailwind JIT)
+    disabled ? DISABLED_VARIANT_CLASSES : variantClasses.base,
+    !disabled && variantClasses.hover,
+    !disabled && variantClasses.shadow,
     
     // Active state
     active && !disabled && 'translate-y-0.5 shadow-md',

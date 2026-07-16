@@ -14,6 +14,7 @@
 
 import { IGameStateManager, GameState } from './GameManagerTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { StateManager } from '@/shared/utils/StateManager';
 
 export class GameStateManager implements IGameStateManager {
@@ -36,8 +37,8 @@ export class GameStateManager implements IGameStateManager {
     // Subscribe to state changes for logging
     if (DEBUG_CONFIG.logEventFlow) {
       this.stateManager.subscribeAll((changes, state) => {
-        console.log('[GameStateManager] State changes:', changes);
-        console.log('[GameStateManager] New state:', state);
+        DebugLogger.logEvent('[GameStateManager] State changes:', changes);
+        DebugLogger.logEvent('[GameStateManager] New state:', state);
       });
     }
   }
@@ -151,15 +152,11 @@ export class GameStateManager implements IGameStateManager {
         currentLevel,
         totalScore
       });
-      
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`[GameStateManager] State reset preserving level ${currentLevel} and total score ${totalScore}`);
-      }
+
+      DebugLogger.logEvent(`[GameStateManager] State reset preserving level ${currentLevel} and total score ${totalScore}`);
     } else {
       this.stateManager.reset();
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('[GameStateManager] State reset to initial values');
-      }
+      DebugLogger.logEvent('[GameStateManager] State reset to initial values');
     }
   }
 
@@ -258,7 +255,7 @@ export class GameStateManager implements IGameStateManager {
 
     if (DEBUG_CONFIG.logEventFlow) {
       const state = this.stateManager.getState();
-      console.log(`[GameStateManager] Progress updated - gameStarted: ${state.gameStarted}, gameOver: ${state.gameOver}, levelComplete: ${state.levelComplete}`);
+      DebugLogger.logEvent(`[GameStateManager] Progress updated - gameStarted: ${state.gameStarted}, gameOver: ${state.gameOver}, levelComplete: ${state.levelComplete}`);
     }
   }
 

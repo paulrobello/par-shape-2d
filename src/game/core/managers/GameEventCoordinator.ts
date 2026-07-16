@@ -4,7 +4,8 @@
 
 import { IGameEventCoordinator, ManagerContext } from './GameManagerTypes';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
-import { eventBus } from '@/game/events/EventBus';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+import { EventBus } from '@/game/events/EventBus';
 import { HapticUtils } from '@/shared/utils/HapticUtils';
 import { EventHandlerRegistry } from '@/shared/utils/EventHandlerRegistry';
 
@@ -31,9 +32,10 @@ export class GameEventCoordinator implements IGameEventCoordinator {
   private managers: ManagerContext | null = null;
   private eventRegistry: EventHandlerRegistry | null = null;
   private systemCoordinator: import('../SystemCoordinator').SystemCoordinator | null = null;
+  private readonly eventBus: EventBus;
 
-  constructor() {
-    // Don't extend BaseSystem to avoid initialization issues
+  constructor(eventBus: EventBus) {
+    this.eventBus = eventBus;
   }
 
   setManagers(managers: ManagerContext): void {
@@ -51,7 +53,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     }
 
     // Create event registry with namespace
-    this.eventRegistry = new EventHandlerRegistry(eventBus)
+    this.eventRegistry = new EventHandlerRegistry(this.eventBus)
       .withNamespace('GameEventCoordinator')
       .withDebug(DEBUG_CONFIG.logEventFlow);
 
@@ -83,9 +85,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
       .on('level:started', this.handleLevelStarted.bind(this))
       .on('level:progress:updated', this.handleLevelProgressUpdated.bind(this));
     
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log('[GameEventCoordinator] Subscribing to progress:updated events');
-    }
+    DebugLogger.logEvent('[GameEventCoordinator] Subscribing to progress:updated events');
     this.eventRegistry.on('progress:updated', this.handleProgressUpdated.bind(this));
     
     // Container/holding hole events (to update rendering data)
@@ -112,14 +112,12 @@ export class GameEventCoordinator implements IGameEventCoordinator {
 
   private emit(event: unknown): void {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    eventBus.emit(event as any);
+    this.eventBus.emit(event as any);
   }
 
   routeEvent(eventType: string, data: unknown): void {
     // This method can be used for programmatic event routing if needed
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log(`[GameEventCoordinator] Routing event: ${eventType}`, data);
-    }
+    DebugLogger.logEvent(`[GameEventCoordinator] Routing event: ${eventType}`, data);
   }
 
   // Event Handlers
@@ -130,12 +128,8 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     
     this.managers.stateManager.startGame();
     this.managers.timerManager.clearAllTimers();
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('[GameEventCoordinator] Game started event handled');
-      }
-    }
+
+    DebugLogger.logEvent('[GameEventCoordinator] Game started event handled');
   }
 
   private handleGameOver(event: unknown): void {
@@ -144,47 +138,35 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     
     this.managers.stateManager.endGame();
     this.managers.timerManager.clearAllTimers();
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('[GameEventCoordinator] Game over event handled:', gameOverEvent);
-      }
-    }
+
+    DebugLogger.logEvent('[GameEventCoordinator] Game over event handled:', gameOverEvent);
   }
 
   private handleLevelTransitionCompleted(event: unknown): void {
     const levelTransitionCompletedEvent = event as LevelTransitionCompletedEvent;
     if (!this.managers) return;
     
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log(`🎯 Level ${levelTransitionCompletedEvent.level} won! Starting 6-second delay before showing completion screen`);
-    }
+    DebugLogger.logEvent(`🎯 Level ${levelTransitionCompletedEvent.level} won! Starting 6-second delay before showing completion screen`);
     this.managers.stateManager.completeLevel(levelTransitionCompletedEvent.level, levelTransitionCompletedEvent.score);
-    
+
     // Start 6-second delay before showing level complete screen
     this.managers.timerManager.startLevelCompleteTimer(() => {
       this.managers!.stateManager.showLevelComplete();
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`✨ Showing level complete screen after 6-second delay`);
-      }
+      DebugLogger.logEvent(`✨ Showing level complete screen after 6-second delay`);
     });
   }
 
   private handleLevelWinConditionMet(event: unknown): void {
     const levelWinConditionMetEvent = event as LevelWinConditionMetEvent;
     if (!this.managers) return;
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log(`🎯 Level win condition met! Total screws: ${levelWinConditionMetEvent.totalScrews}, Final progress: ${levelWinConditionMetEvent.finalProgress}% - Starting 6-second delay`);
-    }
+
+    DebugLogger.logEvent(`🎯 Level win condition met! Total screws: ${levelWinConditionMetEvent.totalScrews}, Final progress: ${levelWinConditionMetEvent.finalProgress}% - Starting 6-second delay`);
     this.managers.stateManager.updateGameState({ levelWon: true });
-    
+
     // Start 6-second delay before showing level complete screen
     this.managers.timerManager.startLevelCompleteTimer(() => {
       this.managers!.stateManager.showLevelComplete();
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`✨ Showing level complete screen after 6-second delay`);
-      }
+      DebugLogger.logEvent(`✨ Showing level complete screen after 6-second delay`);
     });
   }
 
@@ -193,22 +175,18 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     void nextLevelEvent; // Acknowledge event parameter
     if (!this.managers || !this.systemCoordinator) return;
     
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log('🚀 Next level requested, progressing to next level');
-    }
-    
+    DebugLogger.logEvent('🚀 Next level requested, progressing to next level');
+
     // Clear level complete state and timers
     this.managers.timerManager.clearLevelCompleteTimerManual();
     this.managers.stateManager.hideLevelComplete();
-    
+
     // Get the GameState system and call nextLevel
     const gameState = this.systemCoordinator.getSystem('GameState');
     if (gameState && 'nextLevel' in gameState && typeof gameState.nextLevel === 'function') {
       gameState.nextLevel();
-      
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('✅ Next level progression completed');
-      }
+
+      DebugLogger.logEvent('✅ Next level progression completed');
     } else {
       console.error('GameState system not found or nextLevel method not available');
     }
@@ -305,7 +283,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
       
       if (DEBUG_CONFIG.logScrewDebug) {
         const animatingScrews = allScrews.filter(s => s.isBeingCollected);
-        console.log(`🎬 [GameEventCoordinator] Animation started - updated render data with ${allScrews.length} screws (${animatingScrews.length} animating)`);
+        DebugLogger.logScrew(`🎬 [GameEventCoordinator] Animation started - updated render data with ${allScrews.length} screws (${animatingScrews.length} animating)`);
       }
     }
   }
@@ -325,7 +303,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
       
       if (DEBUG_CONFIG.logScrewDebug) {
         const shakingScrews = allScrews.filter(s => s.isShaking);
-        console.log(`📳 [GameEventCoordinator] Shake updated - updated render data with ${allScrews.length} screws (${shakingScrews.length} shaking)`);
+        DebugLogger.logScrew(`📳 [GameEventCoordinator] Shake updated - updated render data with ${allScrews.length} screws (${shakingScrews.length} shaking)`);
       }
     }
   }
@@ -345,7 +323,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
       
       if (DEBUG_CONFIG.logScrewDebug) {
         const transferringScrews = allScrews.filter(s => s.isBeingTransferred);
-        console.log(`🔄 [GameEventCoordinator] Transfer started - updated render data with ${allScrews.length} screws (${transferringScrews.length} transferring)`);
+        DebugLogger.logScrew(`🔄 [GameEventCoordinator] Transfer started - updated render data with ${allScrews.length} screws (${transferringScrews.length} transferring)`);
       }
     }
   }
@@ -363,9 +341,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
         allScrews: allScrews
       });
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log(`✅ [GameEventCoordinator] Transfer completed - updated render data with ${allScrews.length} screws`);
-      }
+      DebugLogger.logScrew(`✅ [GameEventCoordinator] Transfer completed - updated render data with ${allScrews.length} screws`);
     }
   }
 
@@ -399,65 +375,45 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     if (!this.managers) return;
     
     // Handle level progress updates if needed
-    if (DEBUG_CONFIG.logEventFlow) {
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log('[GameEventCoordinator] Level progress updated:', event);
-      }
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logEventFlow && DEBUG_CONFIG.logProgressTracking, '[GameEventCoordinator] Level progress updated:', event);
   }
 
   private handleProgressUpdated(event: unknown): void {
     const progressEvent = event as ProgressUpdatedEvent;
     if (!this.managers) return;
     
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`[GameEventCoordinator] Received progress:updated event:`, progressEvent);
-    }
-    
+    DebugLogger.logProgress(`[GameEventCoordinator] Received progress:updated event:`, progressEvent);
+
     this.managers.stateManager.updateProgress(
       progressEvent.totalScrews,
       progressEvent.screwsInContainer,
       progressEvent.progress
     );
-    
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`[GameEventCoordinator] Updated state manager with progress data`);
-    }
-    
+
+    DebugLogger.logProgress(`[GameEventCoordinator] Updated state manager with progress data`);
+
     // Force a render when progress data changes to ensure UI updates immediately
     const gameState = this.managers.stateManager.getGameState();
-    if (DEBUG_CONFIG.logProgressTracking) {
-      console.log(`[GameEventCoordinator] Current game state after progress update:`, gameState);
-    }
-    
+    DebugLogger.logProgress(`[GameEventCoordinator] Current game state after progress update:`, gameState);
+
     if (gameState.gameStarted && !gameState.gameOver) {
       this.managers.renderManager.render();
-      if (DEBUG_CONFIG.logProgressTracking) {
-        console.log(`[GameEventCoordinator] Triggered render after progress update`);
-      }
+      DebugLogger.logProgress(`[GameEventCoordinator] Triggered render after progress update`);
     }
   }
 
   private handleHoldingHoleFilled(event: unknown): void {
     const holeEvent = event as HoldingHoleFilledEvent;
     if (!this.managers) return;
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`[GameEventCoordinator] Holding hole filled:`, holeEvent);
-      }
-    }
+
+    DebugLogger.logEvent(`[GameEventCoordinator] Holding hole filled:`, holeEvent);
   }
 
   private handleContainerFilled(event: unknown): void {
     const containerEvent = event as ContainerFilledEvent;
     if (!this.managers) return;
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`[GameEventCoordinator] Container filled:`, containerEvent);
-      }
-    }
+
+    DebugLogger.logEvent(`[GameEventCoordinator] Container filled:`, containerEvent);
   }
 
   private handleHoldingHolesFull(): void {
@@ -467,10 +423,8 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     
     // Start 5-second countdown to game over
     this.managers.timerManager.startGameOverCountdown(() => {
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log('⏰ 5-second countdown complete - triggering game over');
-      }
-      
+      DebugLogger.logEvent('⏰ 5-second countdown complete - triggering game over');
+
       // Emit game:over event directly - this will trigger the proper game over flow
       this.emit({
         type: 'game:over',
@@ -478,32 +432,26 @@ export class GameEventCoordinator implements IGameEventCoordinator {
         finalScore: this.managers!.stateManager.getScore().total,
         reason: 'holding_holes_full'
       });
-      
+
       // Trigger haptic feedback for game over
       HapticUtils.trigger('game_over');
     });
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log('🔴 All holding holes are full! Starting 5-second countdown to game over');
-    }
+
+    DebugLogger.logEvent('🔴 All holding holes are full! Starting 5-second countdown to game over');
   }
 
   private handleHoldingHolesAvailable(): void {
     if (!this.managers) return;
-    
+
     this.managers.uiManager.setHoldingHolesFull(false);
-    
+
     // Clear the game over countdown timer since holding holes are now available
     this.managers.timerManager.clearGameOverTimer();
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log(`🔄 Game over countdown cleared - holding holes now available`);
-    }
-    
+    DebugLogger.logEvent(`🔄 Game over countdown cleared - holding holes now available`);
+
     // Also clear level complete timer if it's running (shouldn't normally happen but safety first)
     this.managers.timerManager.clearLevelCompleteTimerManual();
-    if (DEBUG_CONFIG.logEventFlow) {
-      console.log(`🔄 Level complete timer cleared during holding holes available`);
-    }
+    DebugLogger.logEvent(`🔄 Level complete timer cleared during holding holes available`);
   }
 
   private handleCollisionDetected(event: unknown): void {
@@ -512,9 +460,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     
     // Throttle collision logging to prevent event loop detection
     if (DEBUG_CONFIG.logPhysicsDebug && this.managers.timerManager.shouldLogCollision()) {
-      if (DEBUG_CONFIG.logPhysicsDebug) {
-        console.log(`🔥 Collision detected between bodies ${collisionEvent.bodyA} and ${collisionEvent.bodyB} with force ${collisionEvent.force.toFixed(2)}`);
-      }
+      DebugLogger.logPhysics(`🔥 Collision detected between bodies ${collisionEvent.bodyA} and ${collisionEvent.bodyB} with force ${collisionEvent.force.toFixed(2)}`);
       this.managers.timerManager.updateCollisionLogTime();
     }
   }
@@ -522,39 +468,31 @@ export class GameEventCoordinator implements IGameEventCoordinator {
   private handleContainerReplaced(event: unknown): void {
     const replacedEvent = event as ContainerReplacedEvent;
     if (!this.managers) return;
-    
-    if (DEBUG_CONFIG.logEventFlow) {
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`[GameEventCoordinator] Container replaced:`, replacedEvent);
-      }
-    }
+
+    DebugLogger.logEvent(`[GameEventCoordinator] Container replaced:`, replacedEvent);
   }
 
   private handleContainerStateUpdated(event: unknown): void {
     if (!this.managers) return;
-    
+
     if (event && typeof event === 'object' && 'containers' in event) {
       const containerEvent = event as { containers: unknown[] };
       this.managers.renderManager.updateRenderData({
         containers: containerEvent.containers as never
       });
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`📦 GameEventCoordinator: Container state updated - ${containerEvent.containers.length} containers`);
-      }
+      DebugLogger.logEvent(`📦 GameEventCoordinator: Container state updated - ${containerEvent.containers.length} containers`);
     }
   }
 
   private handleHoldingHoleStateUpdated(event: unknown): void {
     if (!this.managers) return;
-    
+
     if (event && typeof event === 'object' && 'holdingHoles' in event) {
       const holeEvent = event as { holdingHoles: unknown[] };
       this.managers.renderManager.updateRenderData({
         holdingHoles: holeEvent.holdingHoles as never
       });
-      if (DEBUG_CONFIG.logEventFlow) {
-        console.log(`🕳️ GameEventCoordinator: Holding hole state updated - ${holeEvent.holdingHoles.length} holes`);
-      }
+      DebugLogger.logEvent(`🕳️ GameEventCoordinator: Holding hole state updated - ${holeEvent.holdingHoles.length} holes`);
     }
   }
 

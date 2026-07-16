@@ -4,11 +4,11 @@
  */
 
 import { TypeUtils, ValidationResult } from './TypeUtils';
+import { Vector2 } from '@/types/game';
 
-export interface Vector2 {
-  x: number;
-  y: number;
-}
+// Re-export Vector2 so existing imports from this module keep resolving.
+// The canonical definition lives in @/types/game. (ARC-014)
+export type { Vector2 };
 
 export interface Bounds {
   x: number;

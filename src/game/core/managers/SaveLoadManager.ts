@@ -4,8 +4,11 @@
  */
 
 import { BaseSystem } from '../BaseSystem';
+import { EventBus } from '../../events/EventBus';
 import { GameState as IGameState, Level, Container, HoldingHole, FullGameSave } from '@/types/game';
 import { GAME_CONFIG, DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+import { JsonUtils } from '@/shared/validation/JsonUtils';
 import {
   SaveRequestedEvent,
   RestoreRequestedEvent
@@ -14,8 +17,8 @@ import {
 export class SaveLoadManager extends BaseSystem {
   private isSaving = false;
 
-  constructor() {
-    super('SaveLoadManager');
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'SaveLoadManager');
   }
 
   protected async onInitialize(): Promise<void> {
@@ -30,62 +33,58 @@ export class SaveLoadManager extends BaseSystem {
 
   private handleSaveRequested(event: SaveRequestedEvent): void {
     void event;
-    this.executeIfActive(() => {
-      // Prevent concurrent save operations
-      if (this.isSaving) {
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.warn('SaveLoadManager: Save already in progress, ignoring request');
-        }
-        return;
+    // Prevent concurrent save operations
+    if (this.isSaving) {
+      if (DEBUG_CONFIG.logScrewDebug) {
+        console.warn('SaveLoadManager: Save already in progress, ignoring request');
       }
+      return;
+    }
 
-      try {
-        this.isSaving = true;
-        // Request current state from other managers
-        this.requestCurrentStateAndSave();
-      } catch (error) {
-        this.isSaving = false;
-        this.emit({
-          type: 'save:completed',
-          timestamp: Date.now(),
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
-        });
-      }
-    });
+    try {
+      this.isSaving = true;
+      // Request current state from other managers
+      this.requestCurrentStateAndSave();
+    } catch (error) {
+      this.isSaving = false;
+      this.emit({
+        type: 'save:completed',
+        timestamp: Date.now(),
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
   }
 
   private handleRestoreRequested(event: RestoreRequestedEvent): void {
     void event;
-    this.executeIfActive(() => {
-      try {
-        const success = this.loadState();
-        
+    try {
+      const success = this.loadState();
+
+      this.emit({
+        type: 'restore:completed',
+        timestamp: Date.now(),
+        success
+      });
+
+      if (success) {
         this.emit({
-          type: 'restore:completed',
+          type: 'save:state:changed',
           timestamp: Date.now(),
-          success
+          hasUnsavedChanges: false
         });
 
-        if (success) {
-          this.emit({
-            type: 'save:state:changed',
-            timestamp: Date.now(),
-            hasUnsavedChanges: false
-          });
-
-          // Emit events to notify other systems of restored state
-          this.emitRestoreEvents();
-        }
-      } catch (error) {
-        this.emit({
-          type: 'restore:completed',
-          timestamp: Date.now(),
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
-        });
+        // Emit events to notify other systems of restored state
+        this.emitRestoreEvents();
       }
-    });
+    } catch (error) {
+      this.emit({
+        type: 'restore:completed',
+        timestamp: Date.now(),
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
   }
 
   private requestCurrentStateAndSave(): void {
@@ -150,9 +149,10 @@ export class SaveLoadManager extends BaseSystem {
         hasUnsavedChanges: false
       });
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('SaveLoadManager: Game state saved successfully');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug,
+        'SaveLoadManager: Game state saved successfully'
+      );
     } catch (error) {
       this.emit({
         type: 'save:completed',
@@ -170,7 +170,12 @@ export class SaveLoadManager extends BaseSystem {
       const savedData = localStorage.getItem('par-shape-2d-save');
       if (!savedData) return false;
 
-      const data = JSON.parse(savedData);
+      const parseResult = JsonUtils.safeParse(savedData);
+      if (!parseResult.success || parseResult.data === undefined) {
+        console.error('SaveLoadManager: Failed to parse save data:', parseResult.error);
+        return false;
+      }
+      const data = parseResult.data as FullGameSave;
 
       // Validate save data structure
       if (!this.validateSaveData(data)) {
@@ -183,9 +188,10 @@ export class SaveLoadManager extends BaseSystem {
       this.emitContainerStateRestore(data);
       this.emitHoldingHoleStateRestore(data);
 
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('SaveLoadManager: Game state loaded and restored successfully');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug,
+        'SaveLoadManager: Game state loaded and restored successfully'
+      );
 
       return true;
     } catch (error) {
@@ -242,9 +248,7 @@ export class SaveLoadManager extends BaseSystem {
       // Ensure reservedHoles array exists and is properly sized
       if (!container.reservedHoles || !Array.isArray(container.reservedHoles)) {
         container.reservedHoles = new Array(container.maxHoles || GAME_CONFIG.containers.maxHoles).fill(null);
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔧 Added missing reservedHoles array to container ${container.id}`);
-        }
+        DebugLogger.logContainer(`🔧 Added missing reservedHoles array to container ${container.id}`);
       } else if (container.reservedHoles.length !== (container.maxHoles || GAME_CONFIG.containers.maxHoles)) {
         // Fix mismatched array size
         const targetSize = container.maxHoles || GAME_CONFIG.containers.maxHoles;
@@ -252,9 +256,7 @@ export class SaveLoadManager extends BaseSystem {
         while (container.reservedHoles.length < targetSize) {
           container.reservedHoles.push(null);
         }
-        if (DEBUG_CONFIG.logScrewDebug) {
-          console.log(`🔧 Fixed reservedHoles array size for container ${container.id} to ${targetSize}`);
-        }
+        DebugLogger.logContainer(`🔧 Fixed reservedHoles array size for container ${container.id} to ${targetSize}`);
       }
 
       return container;
@@ -290,9 +292,14 @@ export class SaveLoadManager extends BaseSystem {
     if (!savedData) return false;
 
     try {
-      const data = JSON.parse(savedData);
-      const state = data.gameState || data.state;
-      return state && state.gameStarted && !state.gameOver && !state.levelComplete;
+      const parseResult = JsonUtils.safeParse<Record<string, unknown>>(savedData);
+      if (!parseResult.success || !parseResult.data) {
+        return false;
+      }
+      const state = (parseResult.data.gameState ?? parseResult.data.state) as
+        | { gameStarted?: unknown; gameOver?: unknown; levelComplete?: unknown }
+        | undefined;
+      return Boolean(state?.gameStarted && !state?.gameOver && !state?.levelComplete);
     } catch (error) {
       console.error('SaveLoadManager: Failed to check saved game:', error);
       return false;
@@ -308,9 +315,10 @@ export class SaveLoadManager extends BaseSystem {
       hasUnsavedChanges: false
     });
     
-    if (DEBUG_CONFIG.logScrewDebug) {
-      console.log('SaveLoadManager: Saved game cleared');
-    }
+    DebugLogger.logConditional(
+      DEBUG_CONFIG.logScrewDebug,
+      'SaveLoadManager: Saved game cleared'
+    );
   }
 
   public getSaveDataSize(): number {
@@ -326,7 +334,12 @@ export class SaveLoadManager extends BaseSystem {
   public importSaveData(saveData: string): boolean {
     try {
       // Validate the imported data
-      const data = JSON.parse(saveData);
+      const parseResult = JsonUtils.safeParse(saveData);
+      if (!parseResult.success || parseResult.data === undefined) {
+        console.error('SaveLoadManager: Failed to parse imported save data:', parseResult.error);
+        return false;
+      }
+      const data = parseResult.data;
       if (!this.validateSaveData(data)) {
         return false;
       }
@@ -334,9 +347,10 @@ export class SaveLoadManager extends BaseSystem {
       // Store the imported data
       localStorage.setItem('par-shape-2d-save', saveData);
       
-      if (DEBUG_CONFIG.logScrewDebug) {
-        console.log('SaveLoadManager: Save data imported successfully');
-      }
+      DebugLogger.logConditional(
+        DEBUG_CONFIG.logScrewDebug,
+        'SaveLoadManager: Save data imported successfully'
+      );
       
       return true;
     } catch (error) {

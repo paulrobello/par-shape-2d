@@ -5,16 +5,17 @@
 
 import { BaseSystem } from './BaseSystem';
 import { GameLoop } from './GameLoop';
-import { eventBus } from '../events/EventBus';
-import { DEBUG_CONFIG, UI_CONSTANTS } from '@/shared/utils/Constants';
+import { EventBus } from '../events/EventBus';
+import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
-import { Vector2, Screw } from '@/types/game';
-import { 
+import { Vector2 } from '@/types/game';
+import {
   DebugModeToggledEvent,
   ScrewClickedEvent,
   GameOverEvent,
-  LevelWinConditionMetEvent
+  LevelWinConditionMetEvent,
+  LevelStartedEvent
 } from '../events/EventTypes';
 import { pointInRectangle } from '@/game/utils/MathUtils';
 import { notifyUserClick } from '@/shared/utils/CollisionUtils';
@@ -29,6 +30,9 @@ import {
   GameEventCoordinator,
   ManagerContext
 } from './managers';
+// Collaborators extracted in ARC-017
+import { InputManager, type InputManagerHandlers } from './InputManager';
+import { ScrewPicker } from './ScrewPicker';
 
 // Simplified state for the main GameManager
 interface GameManagerState {
@@ -38,7 +42,7 @@ interface GameManagerState {
 
 export class GameManager extends BaseSystem {
   private state: GameManagerState;
-  
+
   // Manager modules
   private stateManager: GameStateManager;
   private renderManager: GameRenderManager;
@@ -47,25 +51,23 @@ export class GameManager extends BaseSystem {
   private debugManager: GameDebugManager;
   private eventCoordinator: GameEventCoordinator;
 
-  // Store bound event handlers for proper cleanup
-  private readonly boundEventHandlers: {
-    readonly handleClick: (event: MouseEvent) => void;
-    readonly handleTouchStart: (event: TouchEvent) => void;
-    readonly handleTouchEnd: (event: TouchEvent) => void;
-    readonly handleKeyDown: (event: KeyboardEvent) => void;
-    readonly handleKeyUp: (event: KeyboardEvent) => void;
-  };
+  // Collaborators (ARC-017): input plumbing + screw hit-testing
+  private readonly screwPicker: ScrewPicker;
+  private readonly inputManager: InputManager;
 
-  constructor() {
-    super('GameManager');
-    
+  // Store bound event handlers for proper cleanup
+  private readonly boundEventHandlers: InputManagerHandlers;
+
+  constructor(eventBus: EventBus) {
+    super(eventBus, 'GameManager');
+
     // Initialize all manager modules
     this.stateManager = new GameStateManager();
     this.renderManager = new GameRenderManager();
     this.uiManager = new GameUIManager();
     this.timerManager = new GameTimerManager();
     this.debugManager = new GameDebugManager();
-    this.eventCoordinator = new GameEventCoordinator();
+    this.eventCoordinator = new GameEventCoordinator(this.eventBus);
 
     // Bind event handlers once for proper cleanup
     this.boundEventHandlers = {
@@ -84,6 +86,19 @@ export class GameManager extends BaseSystem {
       gameLoop: new GameLoop(60, this.update.bind(this), this.renderFrame.bind(this)),
       systemCoordinator: null
     };
+
+    // Collaborators (ARC-017). Deps are provider callbacks so values wired after
+    // construction (SystemCoordinator) resolve at call time and neither
+    // collaborator holds a parent reference.
+    this.inputManager = new InputManager({
+      getRenderState: () => this.renderManager.getRenderState()
+    });
+    this.screwPicker = new ScrewPicker({
+      getRenderState: () => this.renderManager.getRenderState(),
+      getScrewManager: () => this.state.systemCoordinator?.getScrewManager(),
+      getAvailableHolesByColor: () =>
+        this.state.systemCoordinator?.getGameState()?.getAvailableHolesByColor() ?? new Map<string, number>()
+    });
   }
 
   private setupManagerDependencies(): void {
@@ -107,65 +122,86 @@ export class GameManager extends BaseSystem {
     this.eventCoordinator.setManagers(managerContext);
   }
 
+  /**
+   * Lifecycle hook (BaseSystem). Wires the GameEventCoordinator's event
+   * handlers and emits the `system:initialized` event used by the
+   * EventFlowValidator to confirm boot order.
+   */
   protected async onInitialize(): Promise<void> {
     this.eventCoordinator.setupEventHandlers();
-    
+
     // Emit initialization event for EventFlowValidator
-    EventEmissionUtils.emitSystemInitialized(eventBus, 'GameManager');
+    EventEmissionUtils.emitSystemInitialized(this.eventBus, 'GameManager');
   }
 
-  // Public API methods (maintaining compatibility)
-
+  /**
+   * Injects the SystemCoordinator that owns the game's subsystems (ScrewManager,
+   * GameState, etc.). Must be called before {@link initializeCanvas} so the
+   * coordinator is available to the render and event-coordination sub-managers
+   * and to the {@link ScrewPicker} lookup providers.
+   */
   public setSystemCoordinator(coordinator: import('./SystemCoordinator').SystemCoordinator): void {
     this.state.systemCoordinator = coordinator;
     this.eventCoordinator.setSystemCoordinator(coordinator);
     this.renderManager.setSystemCoordinator(coordinator);
   }
 
+  /**
+   * Binds the game to a canvas: initializes the render manager, registers DOM
+   * input listeners (via {@link InputManager}), emits the initial bounds-changed
+   * event, and requests state restoration. Throws if canvas initialization fails.
+   * No-op unless this system is active.
+   */
   public initializeCanvas(canvas: HTMLCanvasElement): void {
-    this.executeIfActive(() => {
-      const success = this.renderManager.initializeCanvas(canvas);
-      
-      if (!success) {
-        throw new Error('Unable to initialize canvas');
-      }
+    if (this.getIsDestroyed()) return;
+    const success = this.renderManager.initializeCanvas(canvas);
 
-      DebugLogger.logInfo(`GameManager initialized: Canvas ${canvas.width}x${canvas.height}`);
+    if (!success) {
+      throw new Error('Unable to initialize canvas');
+    }
 
-      // Set up event listeners
-      this.setupInputEventListeners(canvas);
+    DebugLogger.logGame(`GameManager initialized: Canvas ${canvas.width}x${canvas.height}`);
 
-      // Emit bounds changed event
-      this.emitBoundsChanged();
+    // Set up event listeners (delegated to InputManager — ARC-017)
+    this.inputManager.attach(canvas, this.boundEventHandlers);
 
-      // Try to restore game state
-      EventEmissionUtils.emit(eventBus, 'restore:requested');
-    });
+    // Emit bounds changed event
+    this.emitBoundsChanged();
+
+    // Try to restore game state
+    EventEmissionUtils.emit(this.eventBus, 'restore:requested');
   }
 
+  /** Starts the fixed-step game loop (60 Hz). No-op unless this system is active. */
   public start(): void {
-    this.executeIfActive(() => {
-      this.state.gameLoop.start();
-      DebugLogger.logInfo('Game loop started');
-    });
+    if (this.getIsDestroyed()) return;
+    this.state.gameLoop.start();
+    DebugLogger.logGame('Game loop started');
   }
 
+  /** Stops the game loop. No-op unless this system is active. */
   public stop(): void {
-    this.executeIfActive(() => {
-      this.state.gameLoop.stop();
-      DebugLogger.logInfo('Game loop stopped');
-    });
+    if (this.getIsDestroyed()) return;
+    this.state.gameLoop.stop();
+    DebugLogger.logGame('Game loop stopped');
   }
 
-  public updateCanvasSize(width: number, height: number): void {
-    void width;
-    void height;
-    this.executeIfActive(() => {
-      this.renderManager.updateCanvasSize();
-      this.emitBoundsChanged();
-    });
+  /**
+   * Recomputes canvas size and scaling in the render manager, then re-emits the
+   * bounds-changed event so dependent systems pick up the new viewport. Call
+   * after the canvas element is resized by the host (e.g. on window resize).
+   */
+  public updateCanvasSize(): void {
+    if (this.getIsDestroyed()) return;
+    this.renderManager.updateCanvasSize();
+    this.emitBoundsChanged();
   }
 
+  /**
+   * BaseSystem render override — intentionally a no-op. GameManager renders
+   * through its own {@link GameLoop} -> {@link renderFrame} path rather than the
+   * BaseSystem render traversal; the `context` argument is therefore unused.
+   */
   // BaseSystem render method - override required
   public render(context: CanvasRenderingContext2D): void {
     void context; // We use our own context from render manager
@@ -173,44 +209,30 @@ export class GameManager extends BaseSystem {
     // It renders through the GameLoop instead
   }
 
+  /**
+   * Per-frame update invoked by the {@link GameLoop}. Forwards the delta time to
+   * the SystemCoordinator, which drives every game subsystem's update. No-op
+   * unless this system is active and a coordinator is wired.
+   */
   // GameLoop methods
-
   public update(deltaTime: number): void {
+    if (this.getIsDestroyed()) return;
     // Update all systems through SystemCoordinator
-    this.executeIfActive(() => {
-      if (this.state.systemCoordinator) {
-        this.state.systemCoordinator.update(deltaTime);
-      }
-    });
+    if (this.state.systemCoordinator) {
+      this.state.systemCoordinator.update(deltaTime);
+    }
   }
 
   // GameLoop render method
   private renderFrame(): void {
-    this.executeIfActive(() => {
-      this.renderManager.render();
-    });
+    this.renderManager.render();
   }
 
   // Input event handling
 
-  private setupInputEventListeners(canvas: HTMLCanvasElement): void {
-    // Mouse events (desktop)
-    canvas.addEventListener('click', this.boundEventHandlers.handleClick);
-
-    // Touch events (mobile)
-    canvas.addEventListener('touchstart', this.boundEventHandlers.handleTouchStart, { passive: false });
-    canvas.addEventListener('touchend', this.boundEventHandlers.handleTouchEnd, { passive: false });
-
-    // Keyboard events for debug
-    window.addEventListener('keydown', this.boundEventHandlers.handleKeyDown);
-    window.addEventListener('keyup', this.boundEventHandlers.handleKeyUp);
-  }
-
   private handleClick(event: MouseEvent): void {
-    this.executeIfActive(() => {
-      const point = this.getPointFromMouseEvent(event);
-      this.handleGameInput(point, 'mouse');
-    });
+    const point = this.inputManager.mouseEventToPoint(event);
+    this.handleGameInput(point, 'mouse');
   }
 
   private handleTouchStart(event: TouchEvent): void {
@@ -218,64 +240,53 @@ export class GameManager extends BaseSystem {
   }
 
   private handleTouchEnd(event: TouchEvent): void {
-    this.executeIfActive(() => {
-      event.preventDefault();
-      const point = this.getPointFromTouchEvent(event);
-      this.handleGameInput(point, 'touch');
-    });
+    event.preventDefault();
+    const point = this.inputManager.touchEventToPoint(event);
+    this.handleGameInput(point, 'touch');
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    this.executeIfActive(() => {
-      // Track Shift key state for debug bypass
-      if (event.key === 'Shift') {
-        this.debugManager.setShiftKeyPressed(true);
-      }
-      
-      switch (event.key.toLowerCase()) {
-        case 'd':
-          // Toggle debug mode
-          const newDebugMode = this.debugManager.toggleDebugMode();
-          // Emit the event for other systems
-          EventEmissionUtils.emit<DebugModeToggledEvent>(eventBus, 'debug:mode:toggled', {
-            enabled: newDebugMode
-          });
-          break;
-        case 'r':
-          this.handleRestartGame();
-          break;
-        case 'g':
-          this.handleGameOver();
-          break;
-        case 'c':
-          // Debug: trigger level complete sequence (only in debug mode)
-          if (this.debugManager.isDebugMode()) {
-            this.handleDebugLevelComplete();
-          }
-          break;
-        case ' ':
-          this.handleSpaceKey();
-          break;
-        case 'escape':
-          this.hideMenuOverlayWithResume();
-          break;
-      }
-    });
+    // Track Shift key state for debug bypass
+    if (event.key === 'Shift') {
+      this.debugManager.setShiftKeyPressed(true);
+    }
+
+    switch (event.key.toLowerCase()) {
+      case 'd':
+        this.toggleDebug();
+        break;
+      case 'r':
+        this.restart();
+        break;
+      case 'g':
+        this.handleGameOver();
+        break;
+      case 'c':
+        // Debug: trigger level complete sequence (only in debug mode)
+        if (this.debugManager.isDebugMode()) {
+          this.handleDebugLevelComplete();
+        }
+        break;
+      case ' ':
+        this.handleSpaceKey();
+        break;
+      case 'escape':
+        this.hideMenuOverlayWithResume();
+        break;
+    }
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
-    this.executeIfActive(() => {
-      // Track Shift key release
-      if (event.key === 'Shift') {
-        this.debugManager.setShiftKeyPressed(false);
-      }
-    });
+    // Track Shift key release
+    if (event.key === 'Shift') {
+      this.debugManager.setShiftKeyPressed(false);
+    }
   }
 
   private handleGameInput(point: Vector2, inputType: 'mouse' | 'touch'): void {
     // Notify collision system of user interaction for debug logging
     notifyUserClick();
-    
+
     const gameState = this.stateManager.getGameState();
     const uiState = this.uiManager.getUIState();
 
@@ -294,7 +305,7 @@ export class GameManager extends BaseSystem {
       if (DEBUG_CONFIG.logSystemLifecycle) {
         DebugLogger.logGame('Level complete screen clicked, requesting next level');
       }
-      EventEmissionUtils.emit(eventBus, 'next:level:requested');
+      EventEmissionUtils.emit(this.eventBus, 'next:level:requested');
       return;
     }
 
@@ -303,7 +314,7 @@ export class GameManager extends BaseSystem {
       if (DEBUG_CONFIG.logSystemLifecycle) {
         DebugLogger.logGame('Game over restart clicked');
       }
-      this.handleRestartGame();
+      this.restart();
       return;
     }
 
@@ -320,107 +331,15 @@ export class GameManager extends BaseSystem {
       return;
     }
 
-    // Handle screw interaction
-    const screw = this.findScrewAtPoint(point, inputType);
+    // Handle screw interaction (delegated to ScrewPicker — ARC-017)
+    const screw = this.screwPicker.findScrewAtPoint(point, inputType);
     if (screw) {
-      EventEmissionUtils.emit<ScrewClickedEvent>(eventBus, 'screw:clicked', {
+      EventEmissionUtils.emit<ScrewClickedEvent>(this.eventBus, 'screw:clicked', {
         screw: screw,
         position: point,
         forceRemoval: this.debugManager.isDebugBypassEnabled()
       });
     }
-  }
-
-  /**
-   * Finds the best screw within interaction radius using proximity-based collision detection.
-   * Selects closest screw, with slight preference for non-blocked screws when distances are similar.
-   * 
-   * Algorithm:
-   * 1. Retrieves all screws from current render state
-   * 2. Calculates Euclidean distance from point to each screw center
-   * 3. Tracks both closest screw overall and closest non-blocked screw
-   * 4. Applies intelligent selection with distance threshold
-   * 5. Handles edge cases (no screws, all outside range)
-   * 
-   * Selection Priority:
-   * 1. Closest screw gets selected (blocked or not) for consistent interaction
-   * 2. Non-blocked screw preferred only if within 5px of blocked screw distance
-   * 3. Ensures blocked screws maintain full interaction radius for shake feedback
-   * 
-   * Performance: O(n) where n = total screws in visible layers
-   * 
-   * Touch vs Mouse Interaction:
-   * - Touch: 30px radius for comfortable finger interaction
-   * - Mouse: 15px radius for precise cursor targeting
-   * 
-   * @param point - Interaction point in game coordinates (not screen coordinates)
-   * @param inputType - Input method determines interaction radius
-   * @returns Best screw within range or null if none found
-   */
-  private findScrewAtPoint(point: Vector2, inputType: 'mouse' | 'touch'): Screw | null {
-    const maxDistance = inputType === 'touch' ? UI_CONSTANTS.input.touchRadius : UI_CONSTANTS.input.mouseRadius;
-    const renderState = this.renderManager.getRenderState();
-    const screwManager = this.state.systemCoordinator?.getScrewManager();
-    const availableByColor = (this.state.systemCoordinator?.getSystem<import('./GameState').GameState>('GameState')?.getAvailableHolesByColor()) ?? new Map<string, number>();
-    
-    if (DEBUG_CONFIG.logCollisionDetection) {
-      DebugLogger.logCollision(`findScrewAtPoint: Searching ${renderState.allScrews.length} screws for point (${point.x.toFixed(1)}, ${point.y.toFixed(1)}), maxDistance: ${maxDistance}`);
-    }
-    
-    // Build candidate list within interaction radius, annotated with block/capacity state
-    type Candidate = { screw: Screw; distance: number; isBlocked: boolean; hasCapacity: boolean };
-    const candidates: Candidate[] = [];
-
-    renderState.allScrews.forEach(screw => {
-      const distance = Math.hypot(screw.position.x - point.x, screw.position.y - point.y);
-      if (distance <= maxDistance) {
-        const isBlocked = screwManager?.isScrewBlocked?.(screw.id) ?? false;
-        const hasCapacity = (availableByColor.get(screw.color) || 0) > 0;
-        if (DEBUG_CONFIG.logCollisionDetection) {
-          DebugLogger.logCollision(`Screw ${screw.id} at (${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)}), dist: ${distance.toFixed(1)}, blocked: ${isBlocked}, capacity: ${hasCapacity}`);
-        }
-        candidates.push({ screw, distance, isBlocked, hasCapacity });
-      }
-    });
-
-    const pickBest = (list: Candidate[]): { screw: Screw | null; distance: number; wasBlocked: boolean } => {
-      let closestAny: Candidate | null = null;
-      let closestNonBlocked: Candidate | null = null;
-      for (const c of list) {
-        if (!closestAny || c.distance <= closestAny.distance) closestAny = c;
-        if (!c.isBlocked && (!closestNonBlocked || c.distance <= closestNonBlocked.distance)) closestNonBlocked = c;
-      }
-      if (!closestAny && !closestNonBlocked) return { screw: null, distance: maxDistance, wasBlocked: false };
-      if (closestAny && closestNonBlocked) {
-        const threshold = 5; // px tolerance to prefer non-blocked
-        if (closestNonBlocked.distance <= closestAny.distance + threshold) {
-          return { screw: closestNonBlocked.screw, distance: closestNonBlocked.distance, wasBlocked: false };
-        }
-        return { screw: closestAny.screw, distance: closestAny.distance, wasBlocked: closestAny.isBlocked };
-      }
-      const chosen = closestAny || closestNonBlocked!;
-      return { screw: chosen.screw, distance: chosen.distance, wasBlocked: chosen.isBlocked };
-    };
-
-    // Prefer screws whose colors have available container holes
-    const availableCandidates = candidates.filter(c => c.hasCapacity);
-    const { screw: selectedAvail, distance: distAvail, wasBlocked: wasBlockedAvail } = pickBest(availableCandidates);
-    const { screw: selectedAny, distance: distAny, wasBlocked: wasBlockedAny } = pickBest(candidates);
-
-    const selectedScrew = selectedAvail ?? selectedAny;
-    const selectedDistance = selectedAvail ? distAvail : distAny;
-    const wasBlocked = selectedAvail ? wasBlockedAvail : wasBlockedAny;
-
-    if (DEBUG_CONFIG.logCollisionDetection) {
-      if (selectedScrew) {
-        const screwType = wasBlocked ? 'blocked' : 'non-blocked';
-        DebugLogger.logCollision(`Selected screw ${selectedScrew.id} at ${selectedDistance.toFixed(1)} (${screwType}) [capacityFirst=${!!selectedAvail}]`);
-      } else {
-        console.log('🎯 Found screw: none');
-      }
-    }
-
-    return selectedScrew ?? null;
   }
 
   private isMenuButtonClicked(point: Vector2): boolean {
@@ -429,102 +348,77 @@ export class GameManager extends BaseSystem {
     const buttonX = renderState.virtualGameWidth - 50;
     const buttonY = 15;
     const buttonSize = 30;
-    
-    const buttonRect = { 
-      x: buttonX, 
-      y: buttonY, 
-      width: buttonSize, 
-      height: buttonSize 
+
+    const buttonRect = {
+      x: buttonX,
+      y: buttonY,
+      width: buttonSize,
+      height: buttonSize
     };
-    
+
     const isClicked = pointInRectangle(point, buttonRect);
-    
-    if (DEBUG_CONFIG.logSystemLifecycle && isClicked) {
-      console.log('🎯 Menu button hit test passed:', { 
-        clickPoint: point, 
-        buttonRect: buttonRect 
-      });
-    }
-    
+
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle && isClicked, '🎯 Menu button hit test passed:', {
+      clickPoint: point,
+      buttonRect: buttonRect
+    });
+
     return isClicked;
   }
 
   /**
-   * Converts mouse event screen coordinates to normalized game world coordinates.
-   * 
-   * Coordinate Transformation Pipeline:
-   * 1. Extract screen coordinates from mouse event (clientX, clientY)
-   * 2. Subtract canvas bounding rect offset (handles viewport positioning)
-   * 3. Subtract canvas rendering offset (handles canvas centering)
-   * 4. Divide by canvas scale factor (handles responsive scaling/zoom)
-   * 
-   * Result: Normalized game coordinates independent of screen size and canvas scaling
-   * 
-   * @param event - Mouse event containing screen coordinates
-   * @returns Normalized game coordinates for collision detection and interaction
+   * Marks the game as started on the underlying GameState (transitions out of
+   * the start screen). Bound as the direct `handleStart` entry point from React
+   * (ARC-002). No-op unless this system is active.
    */
-  private getPointFromMouseEvent(event: MouseEvent): Vector2 {
-    const renderState = this.renderManager.getRenderState();
-    const rect = renderState.canvas?.getBoundingClientRect();
-    
-    if (!rect) return { x: 0, y: 0 };
-
-    // Convert from screen coordinates to game coordinates
-    const x = (event.clientX - rect.left - renderState.canvasOffset.x) / renderState.canvasScale;
-    const y = (event.clientY - rect.top - renderState.canvasOffset.y) / renderState.canvasScale;
-    
-    return { x, y };
+  // Game control handlers
+  public startGame(): void {
+    if (this.getIsDestroyed()) return;
+    const gameState = this.state.systemCoordinator?.getGameState();
+    gameState?.startGame();
   }
 
   /**
-   * Converts touch event screen coordinates to normalized game world coordinates.
-   * 
-   * Touch-Specific Handling:
-   * 1. Uses changedTouches[0] to get primary touch point
-   * 2. Applies same coordinate transformation as mouse events
-   * 3. Handles multi-touch by using first touch point only
-   * 4. Guards against touch events with no touch data
-   * 
-   * Mobile Considerations:
-   * - Touch coordinates include viewport scaling effects
-   * - Handles device pixel ratio and zoom levels automatically
-   * - Compatible with preventDefault() touch behavior prevention
-   * 
-   * @param event - Touch event containing screen coordinates
-   * @returns Normalized game coordinates for mobile interaction
+   * Restarts the current level: clears pending timers, resets UI and game state
+   * (preserving level number and total score), and emits `game:started` so every
+   * subsystem re-initializes. Bound as the direct `handleRestart` entry point
+   * from React (ARC-002). No-op unless this system is active.
    */
-  private getPointFromTouchEvent(event: TouchEvent): Vector2 {
-    const renderState = this.renderManager.getRenderState();
-    const rect = renderState.canvas?.getBoundingClientRect();
-    
-    if (!rect || event.changedTouches.length === 0) return { x: 0, y: 0 };
-
-    const touch = event.changedTouches[0];
-    
-    // Convert from screen coordinates to game coordinates
-    const x = (touch.clientX - rect.left - renderState.canvasOffset.x) / renderState.canvasScale;
-    const y = (touch.clientY - rect.top - renderState.canvasOffset.y) / renderState.canvasScale;
-    
-    return { x, y };
-  }
-
-  // Game control handlers
-
-  private handleRestartGame(): void {
-    console.log('🔄 Restart requested');
+  public restart(): void {
+    if (this.getIsDestroyed()) return;
+    DebugLogger.logGame('🔄 Restart requested');
     this.timerManager.clearAllTimers();
     this.uiManager.resetUIState();
     this.stateManager.resetGameState(true); // Preserve level and total score
 
     // Reset all game systems by emitting game started event
     if (this.state.systemCoordinator) {
-      EventEmissionUtils.emit(eventBus, 'game:started');
+      EventEmissionUtils.emit(this.eventBus, 'game:started');
+      // Regenerate the level: `game:started` only re-sets the gameStarted flag;
+      // LayerManager rebuilds the layers on `level:started`. Without it, restart
+      // leaves the old level on screen (a visual no-op).
+      EventEmissionUtils.emit<LevelStartedEvent>(this.eventBus, 'level:started', {
+        level: this.stateManager.getCurrentLevel()
+      });
     }
   }
 
+  /**
+   * Flips debug mode on the debug sub-manager and emits `debug:mode:toggled`.
+   * Returns the new debug-mode state, or `false` if this system is not active.
+   */
+  public toggleDebug(): boolean {
+    if (this.getIsDestroyed()) return false;
+    const newDebugMode = this.debugManager.toggleDebugMode();
+    EventEmissionUtils.emit<DebugModeToggledEvent>(this.eventBus, 'debug:mode:toggled', {
+      enabled: newDebugMode
+    });
+    return newDebugMode;
+  }
+
   private handleGameOver(): void {
-    console.log('🚨 Game over triggered manually');
-    EventEmissionUtils.emit<GameOverEvent>(eventBus, 'game:over', {
+    DebugLogger.logGame('🚨 Game over triggered manually');
+    EventEmissionUtils.emit<GameOverEvent>(this.eventBus, 'game:over', {
       finalScore: this.stateManager.getScore().total,
       reason: 'user_triggered'
     });
@@ -532,7 +426,7 @@ export class GameManager extends BaseSystem {
 
   private handleSpaceKey(): void {
     const uiState = this.uiManager.getUIState();
-    
+
     if (uiState.showMenuOverlay) {
       this.hideMenuOverlayWithResume();
     } else {
@@ -542,7 +436,7 @@ export class GameManager extends BaseSystem {
 
   private toggleMenuOverlayWithPause(): void {
     const uiState = this.uiManager.getUIState();
-    
+
     if (uiState.showMenuOverlay) {
       this.hideMenuOverlayWithResume();
     } else {
@@ -552,34 +446,28 @@ export class GameManager extends BaseSystem {
 
   private showMenuOverlayWithPause(): void {
     this.uiManager.showMenuOverlay();
-    
-    // Pause physics when menu is shown
-    EventEmissionUtils.emit(eventBus, 'game:paused');
 
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log('🔋 Game paused: Menu overlay shown');
-    }
+    // Pause physics when menu is shown
+    EventEmissionUtils.emit(this.eventBus, 'game:paused');
+
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, '🔋 Game paused: Menu overlay shown');
   }
 
   private hideMenuOverlayWithResume(): void {
     this.uiManager.hideMenuOverlay();
-    
-    // Resume physics when menu is hidden
-    EventEmissionUtils.emit(eventBus, 'game:resumed');
 
-    if (DEBUG_CONFIG.logSystemLifecycle) {
-      console.log('▶️ Game resumed: Menu overlay hidden');
-    }
+    // Resume physics when menu is hidden
+    EventEmissionUtils.emit(this.eventBus, 'game:resumed');
+
+    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, '▶️ Game resumed: Menu overlay hidden');
   }
 
   private handleDebugLevelComplete(): void {
-    if (DEBUG_CONFIG.logLevelCompletionEffects) {
-      console.log('🎆 Debug: Triggering level complete sequence');
-    }
+    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Debug: Triggering level complete sequence');
 
     // Get the GameState system and trigger the burst effect manually
     if (this.state.systemCoordinator) {
-      const gameState = this.state.systemCoordinator.getSystem<import('./GameState').GameState>('GameState');
+      const gameState = this.state.systemCoordinator.getGameState();
       if (gameState) {
         const containerManager = gameState.getContainerManager();
         if (containerManager) {
@@ -589,15 +477,19 @@ export class GameManager extends BaseSystem {
     }
 
     // Emit level win condition met event to trigger level completion
-    EventEmissionUtils.emit<LevelWinConditionMetEvent>(eventBus, 'level:win:condition:met', {
+    EventEmissionUtils.emit<LevelWinConditionMetEvent>(this.eventBus, 'level:win:condition:met', {
       totalScrews: 100, // Dummy values for debug
       finalProgress: 100
     });
   }
 
+  /**
+   * Snapshot of the game-facing state consumed by the React HUD/overlays:
+   * progress data (total screws, screws collected, progress), plus the
+   * `gameOver` / `gameStarted` / `levelComplete` flags.
+   */
   // Backward compatibility methods
-
-  public getState(): { 
+  public getState(): {
     progressData: { totalScrews: number; screwsInContainer: number; progress: number };
     gameOver: boolean;
     gameStarted: boolean;
@@ -612,6 +504,7 @@ export class GameManager extends BaseSystem {
     };
   }
 
+  /** Returns whether debug mode is currently enabled. */
   public getDebugMode(): boolean {
     return this.debugManager.isDebugMode();
   }
@@ -628,38 +521,33 @@ export class GameManager extends BaseSystem {
       const height = renderState.virtualGameHeight;
 
       EventEmissionUtils.emitBoundsChanged(
-        eventBus,
+        this.eventBus,
         width,
         height,
         renderState.canvasScale || 1,
         this.renderManager.getShapeAreaStartY()
       );
 
-      if (DEBUG_CONFIG.logBoundsOperations) {
-        console.log(`🔄 Bounds changed event emitted: ${width}x${height} (virtual), canvas: ${renderState.canvas.width}x${renderState.canvas.height} (scale: ${renderState.canvasScale || 1})`);
-      }
+      DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `🔄 Bounds changed event emitted: ${width}x${height} (virtual), canvas: ${renderState.canvas.width}x${renderState.canvas.height} (scale: ${renderState.canvasScale || 1})`);
     }
   }
 
+  /**
+   * Lifecycle hook (BaseSystem). Tears everything down in order: stops the game
+   * loop, clears timers, cleans up the event coordinator and render manager, and
+   * detaches all DOM input listeners via {@link InputManager.detach}. Must be
+   * balanced with {@link onInitialize} / {@link initializeCanvas}.
+   */
   // Cleanup
-
   protected onDestroy(): void {
     // Stop the game loop first to prevent further updates
     this.state.gameLoop.stop();
-    
+
     this.timerManager.clearAllTimers();
     this.eventCoordinator.cleanup();
     this.renderManager.cleanup();
-    
-    // Remove event listeners using the same bound functions that were added
-    const renderState = this.renderManager.getRenderState();
-    if (renderState.canvas) {
-      renderState.canvas.removeEventListener('click', this.boundEventHandlers.handleClick);
-      renderState.canvas.removeEventListener('touchstart', this.boundEventHandlers.handleTouchStart);
-      renderState.canvas.removeEventListener('touchend', this.boundEventHandlers.handleTouchEnd);
-    }
-    
-    window.removeEventListener('keydown', this.boundEventHandlers.handleKeyDown);
-    window.removeEventListener('keyup', this.boundEventHandlers.handleKeyUp);
+
+    // Remove DOM input listeners (delegated to InputManager — ARC-017)
+    this.inputManager.detach();
   }
 }

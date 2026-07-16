@@ -1,6 +1,25 @@
+import { Body } from 'matter-js';
 import { Layer as ILayer, Rectangle } from '@/types/game';
 import { Shape } from '@/game/entities/Shape';
-import {GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG} from '@/shared/utils/Constants';
+import {GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS} from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+
+/**
+ * Initialization parameters for a {@link Layer}.
+ *
+ * Replaces the prior 7-positional-argument constructor: the two trailing
+ * booleans (`startFadeIn`, `isRestored`) were easy to swap, so they are now
+ * named fields. Both default to `false` when omitted.
+ */
+export interface LayerInit {
+  id: string;
+  index: number;
+  depthIndex: number;
+  physicsLayerGroup: number;
+  colorIndex: number;
+  startFadeIn?: boolean;
+  isRestored?: boolean;
+}
 
 export class Layer implements ILayer {
   public id: string;
@@ -19,7 +38,11 @@ export class Layer implements ILayer {
   public clearingStartTime: number = 0; // When layer clearing started
   public clearingDelay: number = 3000; // 3 seconds delay for shapes to fall
 
-  constructor(id: string, index: number, depthIndex: number, physicsLayerGroup: number, colorIndex: number, startFadeIn: boolean = false, isRestored: boolean = false) {
+  constructor(init: LayerInit) {
+    const { id, index, depthIndex, physicsLayerGroup, colorIndex } = init;
+    const startFadeIn = init.startFadeIn ?? false;
+    const isRestored = init.isRestored ?? false;
+
     this.id = id;
     this.index = index;
     this.depthIndex = depthIndex;
@@ -40,16 +63,12 @@ export class Layer implements ILayer {
       // Restored layers are always fully visible and never fade
       this.fadeOpacity = 1.0;
       this.fadeStartTime = 0;
-      if (DEBUG_CONFIG.logLayerDebug) {
-        console.log(`Layer ${this.id} created as restored - no fade-in`);
-      }
+      DebugLogger.logLayer(`Layer ${this.id} created as restored - no fade-in`);
     } else if (startFadeIn) {
       // Layer will fade in when made visible - start with opacity 0
       this.fadeOpacity = 0;
       this.fadeStartTime = 0;
-      if (DEBUG_CONFIG.logLayerDebug) {
-        console.log(`Layer ${this.id} created with fade-in capability - fadeOpacity set to 0`);
-      }
+      DebugLogger.logLayer(`Layer ${this.id} created with fade-in capability - fadeOpacity set to 0`);
     } else {
       this.fadeOpacity = 1; // Fully visible by default
     }
@@ -74,9 +93,7 @@ export class Layer implements ILayer {
       ? 2 * progress * progress 
       : 1 - Math.pow(-2 * progress + 2, 3) / 2;
       
-    if (DEBUG_CONFIG.logLayerDebug) {
-      console.log(`Layer ${this.id} fade animation: opacity=${this.fadeOpacity.toFixed(2)}, progress=${progress.toFixed(2)}`);
-    }
+    DebugLogger.logLayer(`Layer ${this.id} fade animation: opacity=${this.fadeOpacity.toFixed(2)}, progress=${progress.toFixed(2)}`);
   }
 
   public getFadeOpacity(): number {
@@ -134,18 +151,18 @@ export class Layer implements ILayer {
    */
   public makeVisible(withFadeIn: boolean = true): void {
     if (!this.isVisible) {
-      console.log(`[Layer ${this.id}] makeVisible called: withFadeIn=${withFadeIn}, current fadeOpacity=${this.fadeOpacity}`);
+      DebugLogger.logInfo(`[Layer ${this.id}] makeVisible called: withFadeIn=${withFadeIn}, current fadeOpacity=${this.fadeOpacity}`);
       this.isVisible = true;
       if (withFadeIn) {
         this.startFadeIn();
-        console.log(`[Layer ${this.id}] Made visible with fade-in animation - fadeOpacity set to 0, fadeStartTime=${this.fadeStartTime}`);
+        DebugLogger.logInfo(`[Layer ${this.id}] Made visible with fade-in animation - fadeOpacity set to 0, fadeStartTime=${this.fadeStartTime}`);
       } else {
         this.fadeOpacity = 1.0;
         this.fadeStartTime = 0;
-        console.log(`[Layer ${this.id}] Made visible immediately (no fade-in) - fadeOpacity set to 1.0`);
+        DebugLogger.logInfo(`[Layer ${this.id}] Made visible immediately (no fade-in) - fadeOpacity set to 1.0`);
       }
     } else {
-      console.log(`[Layer ${this.id}] makeVisible called but layer already visible (fadeOpacity=${this.fadeOpacity})`);
+      DebugLogger.logInfo(`[Layer ${this.id}] makeVisible called but layer already visible (fadeOpacity=${this.fadeOpacity})`);
     }
   }
 
@@ -155,9 +172,7 @@ export class Layer implements ILayer {
   public makeHidden(): void {
     this.isVisible = false;
     this.fadeOpacity = 0;
-    if (DEBUG_CONFIG.logLayerDebug) {
-      console.log(`Layer ${this.id} made hidden`);
-    }
+    DebugLogger.logLayer(`Layer ${this.id} made hidden`);
   }
 
   public isCleared(): boolean {
@@ -170,18 +185,14 @@ export class Layer implements ILayer {
     if (!this.hasShapesWithScrews()) {
       if (this.clearingStartTime === 0) {
         this.clearingStartTime = Date.now();
-        if (DEBUG_CONFIG.logLayerDebug) {
-          console.log(`Layer ${this.id} has no shapes with screws, starting clearing timer`);
-        }
+        DebugLogger.logLayer(`Layer ${this.id} has no shapes with screws, starting clearing timer`);
         return false; // Not cleared yet, allow shapes to fall
       }
 
       // Check if enough time has passed for shapes to fall out of view
       const elapsed = Date.now() - this.clearingStartTime;
       if (elapsed >= this.clearingDelay) {
-        if (DEBUG_CONFIG.logLayerDebug) {
-          console.log(`Layer ${this.id} clearing delay expired, layer can be cleared`);
-        }
+        DebugLogger.logLayer(`Layer ${this.id} clearing delay expired, layer can be cleared`);
         return true;
       }
 
@@ -205,9 +216,7 @@ export class Layer implements ILayer {
   public updateBounds(newBounds: Rectangle, skipRedistribution: boolean = false): void {
     const oldBounds = { ...this.bounds };
     this.bounds = { ...newBounds };
-    if (DEBUG_CONFIG.logLayerDebug) {
-      console.log(`Layer ${this.id} bounds updated from (${oldBounds.x}, ${oldBounds.y}, ${oldBounds.width.toFixed(0)}, ${oldBounds.height.toFixed(0)}) to (${this.bounds.x}, ${this.bounds.y}, ${this.bounds.width.toFixed(0)}, ${this.bounds.height.toFixed(0)})`);
-    }
+    DebugLogger.logLayer(`Layer ${this.id} bounds updated from (${oldBounds.x}, ${oldBounds.y}, ${oldBounds.width.toFixed(0)}, ${oldBounds.height.toFixed(0)}) to (${this.bounds.x}, ${this.bounds.y}, ${this.bounds.width.toFixed(0)}, ${this.bounds.height.toFixed(0)})`);
 
     // If bounds changed significantly, redistribute existing shapes to use the new space
     // Skip redistribution if explicitly requested (e.g., during game restoration)
@@ -216,15 +225,11 @@ export class Layer implements ILayer {
       const widthChanged = Math.abs(newBounds.width - oldBounds.width) > 50;
 
       if ((heightChanged || widthChanged) && this.shapes.length > 0) {
-        if (DEBUG_CONFIG.logLayerDebug) {
-          console.log(`Layer ${this.id} bounds changed significantly, redistributing ${this.shapes.length} shapes`);
-        }
+        DebugLogger.logLayer(`Layer ${this.id} bounds changed significantly, redistributing ${this.shapes.length} shapes`);
         this.redistributeShapes();
       }
     } else {
-      if (DEBUG_CONFIG.logLayerDebug) {
-        console.log(`Layer ${this.id} bounds updated without redistribution (restoration mode)`);
-      }
+      DebugLogger.logLayer(`Layer ${this.id} bounds updated without redistribution (restoration mode)`);
     }
   }
 
@@ -264,12 +269,9 @@ export class Layer implements ILayer {
         y: this.bounds.y + margin + relativeY * usableHeight,
       };
 
-      if (DEBUG_CONFIG.logLayerDebug) {
-        console.log(`Redistributing shape ${shape.id} from (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)}) to (${newPosition.x.toFixed(1)}, ${newPosition.y.toFixed(1)}) - maintaining relative position`);
-      }
+      DebugLogger.logLayer(`Redistributing shape ${shape.id} from (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)}) to (${newPosition.x.toFixed(1)}, ${newPosition.y.toFixed(1)}) - maintaining relative position`);
 
       // Update physics body position
-      const { Body } = require('matter-js'); // eslint-disable-line @typescript-eslint/no-require-imports
       Body.setPosition(shape.body, newPosition);
       shape.updateFromBody();
     });
