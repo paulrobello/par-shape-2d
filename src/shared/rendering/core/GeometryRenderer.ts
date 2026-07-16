@@ -6,6 +6,7 @@
 import { withContext, setFillAndStroke } from './CanvasContext';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
+import { describeRoundedPolygonPath } from '@/shared/rendering/RoundedPolygonPathDescriptor';
 
 export interface CircleOptions {
   x: number;
@@ -323,23 +324,16 @@ export class GeometryRenderer {
   }
 
   /**
-   * Creates a rounded polygon using Path2D with quadratic curves for smooth corners.
-   * 
-   * Algorithm:
-   * 1. For each vertex, calculate the angle between incoming and outgoing edges
-   * 2. Determine a safe radius that won't exceed half of either adjacent edge
-   * 3. Calculate tangent points on both edges at the safe radius distance
-   * 4. Draw straight lines between tangent points
-   * 5. Use quadratic curves through the original vertex to create smooth corners
-   * 
-   * Mathematical approach:
-   * - Edge vectors: v1 = current - previous, v2 = next - current
-   * - Unit vectors: u1 = v1/|v1|, u2 = v2/|v2|
-   * - Tangent points: current - u1*radius, current + u2*radius
-   * - Quadratic curve: control point at original vertex for natural curve
-   * 
+   * Creates a rounded polygon as a Path2D with quadratic-curve corners.
+   *
+   * The corner-rounding geometry (edge vectors, safe-radius clamp, the
+   * `Math.max(3, cornerRadius)` floor, and closed/open/degenerate handling)
+   * lives in the pure {@link describeRoundedPolygonPath} descriptor; this
+   * method replays those operations into a Path2D. Debug-logs the call when
+   * DEBUG_CONFIG.logPolygonRounding is set.
+   *
    * @param points Array of vertices defining the polygon
-   * @param cornerRadius Desired radius for corners (will be clamped to safe values)
+   * @param cornerRadius Desired radius for corners (clamped to safe values)
    * @param closed Whether to close the path (default: true)
    * @returns Path2D object with rounded corners
    */
@@ -349,130 +343,27 @@ export class GeometryRenderer {
     closed: boolean = true
   ): Path2D {
     const path = new Path2D();
-    
     if (points.length < 2) return path;
-    
-    // Ensure we have a meaningful radius (minimum 3px to avoid invisible corners)
+
     const radius = Math.max(3, cornerRadius);
-    
-    // Debug logging to check if method is being called
     DebugLogger.logConditional(DEBUG_CONFIG.logPolygonRounding && radius > 0, `🔷 Creating rounded polygon Path2D: ${points.length} points, radius: ${radius}`);
-    
-    if (radius <= 0 || points.length < 3) {
-      // No rounding or insufficient points, draw regular polygon
-      path.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) {
-        path.lineTo(points[i].x, points[i].y);
+
+    for (const step of describeRoundedPolygonPath(points, cornerRadius, closed)) {
+      switch (step.op) {
+        case 'moveTo':
+          path.moveTo(step.x, step.y);
+          break;
+        case 'lineTo':
+          path.lineTo(step.x, step.y);
+          break;
+        case 'quadraticCurveTo':
+          path.quadraticCurveTo(step.cpx, step.cpy, step.x, step.y);
+          break;
+        case 'closePath':
+          path.closePath();
+          break;
       }
-      if (closed) {
-        path.closePath();
-      }
-      return path;
     }
-    
-    if (closed) {
-      // For closed polygons, process all corners
-      for (let i = 0; i < points.length; i++) {
-        const current = points[i];
-        const next = points[(i + 1) % points.length];
-        const prev = points[(i - 1 + points.length) % points.length];
-        
-        // Calculate edge vectors
-        const edge1x = current.x - prev.x;
-        const edge1y = current.y - prev.y;
-        const edge2x = next.x - current.x;
-        const edge2y = next.y - current.y;
-        
-        // Calculate edge lengths
-        const len1 = Math.sqrt(edge1x * edge1x + edge1y * edge1y);
-        const len2 = Math.sqrt(edge2x * edge2x + edge2y * edge2y);
-        
-        if (len1 > 0 && len2 > 0) {
-          // Calculate safe radius (can't be more than half of either edge)
-          const safeRadius = Math.min(radius, len1 / 2, len2 / 2);
-          
-          // Calculate unit vectors
-          const u1x = edge1x / len1;
-          const u1y = edge1y / len1;
-          const u2x = edge2x / len2;
-          const u2y = edge2y / len2;
-          
-          // Calculate corner start and end points
-          const cornerStartX = current.x - u1x * safeRadius;
-          const cornerStartY = current.y - u1y * safeRadius;
-          const cornerEndX = current.x + u2x * safeRadius;
-          const cornerEndY = current.y + u2y * safeRadius;
-          
-          if (i === 0) {
-            // Start the path at the first corner start
-            path.moveTo(cornerStartX, cornerStartY);
-          } else {
-            // Draw line to this corner's start
-            path.lineTo(cornerStartX, cornerStartY);
-          }
-          
-          // Draw the rounded corner using quadratic curve
-          path.quadraticCurveTo(current.x, current.y, cornerEndX, cornerEndY);
-        } else {
-          // Degenerate edge, just draw to the point
-          if (i === 0) {
-            path.moveTo(current.x, current.y);
-          } else {
-            path.lineTo(current.x, current.y);
-          }
-        }
-      }
-      
-      path.closePath();
-    } else {
-      // For open paths, start at first point
-      path.moveTo(points[0].x, points[0].y);
-      
-      // Process middle points only (skip first and last)
-      for (let i = 1; i < points.length - 1; i++) {
-        const current = points[i];
-        const next = points[i + 1];
-        const prev = points[i - 1];
-        
-        // Calculate edge vectors
-        const edge1x = current.x - prev.x;
-        const edge1y = current.y - prev.y;
-        const edge2x = next.x - current.x;
-        const edge2y = next.y - current.y;
-        
-        // Calculate edge lengths
-        const len1 = Math.sqrt(edge1x * edge1x + edge1y * edge1y);
-        const len2 = Math.sqrt(edge2x * edge2x + edge2y * edge2y);
-        
-        if (len1 > 0 && len2 > 0) {
-          // Calculate safe radius
-          const safeRadius = Math.min(radius, len1 / 2, len2 / 2);
-          
-          // Calculate unit vectors
-          const u1x = edge1x / len1;
-          const u1y = edge1y / len1;
-          const u2x = edge2x / len2;
-          const u2y = edge2y / len2;
-          
-          // Calculate corner points
-          const cornerStartX = current.x - u1x * safeRadius;
-          const cornerStartY = current.y - u1y * safeRadius;
-          const cornerEndX = current.x + u2x * safeRadius;
-          const cornerEndY = current.y + u2y * safeRadius;
-          
-          // Draw to corner start, then curve around corner
-          path.lineTo(cornerStartX, cornerStartY);
-          path.quadraticCurveTo(current.x, current.y, cornerEndX, cornerEndY);
-        } else {
-          // Degenerate edge, just draw to the point
-          path.lineTo(current.x, current.y);
-        }
-      }
-      
-      // Draw to final point
-      path.lineTo(points[points.length - 1].x, points[points.length - 1].y);
-    }
-    
     return path;
   }
 
@@ -486,128 +377,23 @@ export class GeometryRenderer {
     closed: boolean
   ): void {
     if (points.length < 2) return;
-    
-    // Ensure we have a meaningful radius
-    const radius = Math.max(3, cornerRadius);
-    
-    // Create rounded corners for polished appearance
-    
-    if (radius <= 0 || points.length < 3) {
-      // No rounding or insufficient points, draw regular polygon
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) {
-        ctx.lineTo(points[i].x, points[i].y);
-      }
-      if (closed) {
-        ctx.closePath();
-      }
-      return;
-    }
 
     ctx.beginPath();
-    
-    if (closed) {
-      // For closed polygons, process all corners
-      for (let i = 0; i < points.length; i++) {
-        const current = points[i];
-        const next = points[(i + 1) % points.length];
-        const prev = points[(i - 1 + points.length) % points.length];
-        
-        // Calculate edge vectors
-        const edge1x = current.x - prev.x;
-        const edge1y = current.y - prev.y;
-        const edge2x = next.x - current.x;
-        const edge2y = next.y - current.y;
-        
-        // Calculate edge lengths
-        const len1 = Math.sqrt(edge1x * edge1x + edge1y * edge1y);
-        const len2 = Math.sqrt(edge2x * edge2x + edge2y * edge2y);
-        
-        if (len1 > 0 && len2 > 0) {
-          // Calculate safe radius (can't be more than half of either edge)
-          const safeRadius = Math.min(radius, len1 / 2, len2 / 2);
-          
-          // Calculate unit vectors
-          const u1x = edge1x / len1;
-          const u1y = edge1y / len1;
-          const u2x = edge2x / len2;
-          const u2y = edge2y / len2;
-          
-          // Calculate corner start and end points
-          const cornerStartX = current.x - u1x * safeRadius;
-          const cornerStartY = current.y - u1y * safeRadius;
-          const cornerEndX = current.x + u2x * safeRadius;
-          const cornerEndY = current.y + u2y * safeRadius;
-          
-          if (i === 0) {
-            // Start the path at the first corner start
-            ctx.moveTo(cornerStartX, cornerStartY);
-          } else {
-            // Draw line to this corner's start
-            ctx.lineTo(cornerStartX, cornerStartY);
-          }
-          
-          // Draw the rounded corner using quadratic curve
-          ctx.quadraticCurveTo(current.x, current.y, cornerEndX, cornerEndY);
-        } else {
-          // Degenerate edge, just draw to the point
-          if (i === 0) {
-            ctx.moveTo(current.x, current.y);
-          } else {
-            ctx.lineTo(current.x, current.y);
-          }
-        }
+    for (const step of describeRoundedPolygonPath(points, cornerRadius, closed)) {
+      switch (step.op) {
+        case 'moveTo':
+          ctx.moveTo(step.x, step.y);
+          break;
+        case 'lineTo':
+          ctx.lineTo(step.x, step.y);
+          break;
+        case 'quadraticCurveTo':
+          ctx.quadraticCurveTo(step.cpx, step.cpy, step.x, step.y);
+          break;
+        case 'closePath':
+          ctx.closePath();
+          break;
       }
-      
-      ctx.closePath();
-    } else {
-      // For open paths, start at first point
-      ctx.moveTo(points[0].x, points[0].y);
-      
-      // Process middle points only (skip first and last)
-      for (let i = 1; i < points.length - 1; i++) {
-        const current = points[i];
-        const next = points[i + 1];
-        const prev = points[i - 1];
-        
-        // Calculate edge vectors
-        const edge1x = current.x - prev.x;
-        const edge1y = current.y - prev.y;
-        const edge2x = next.x - current.x;
-        const edge2y = next.y - current.y;
-        
-        // Calculate edge lengths
-        const len1 = Math.sqrt(edge1x * edge1x + edge1y * edge1y);
-        const len2 = Math.sqrt(edge2x * edge2x + edge2y * edge2y);
-        
-        if (len1 > 0 && len2 > 0) {
-          // Calculate safe radius
-          const safeRadius = Math.min(radius, len1 / 2, len2 / 2);
-          
-          // Calculate unit vectors
-          const u1x = edge1x / len1;
-          const u1y = edge1y / len1;
-          const u2x = edge2x / len2;
-          const u2y = edge2y / len2;
-          
-          // Calculate corner points
-          const cornerStartX = current.x - u1x * safeRadius;
-          const cornerStartY = current.y - u1y * safeRadius;
-          const cornerEndX = current.x + u2x * safeRadius;
-          const cornerEndY = current.y + u2y * safeRadius;
-          
-          // Draw to corner start, then curve around corner
-          ctx.lineTo(cornerStartX, cornerStartY);
-          ctx.quadraticCurveTo(current.x, current.y, cornerEndX, cornerEndY);
-        } else {
-          // Degenerate edge, just draw to the point
-          ctx.lineTo(current.x, current.y);
-        }
-      }
-      
-      // Draw to final point
-      ctx.lineTo(points[points.length - 1].x, points[points.length - 1].y);
     }
   }
 
