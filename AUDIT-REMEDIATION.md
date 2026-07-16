@@ -3,13 +3,14 @@
 > **Project**: par-shape-2d (2D physics puzzle game + shape editor)
 > **Audit Date**: 2026-07-15 · **Remediation Date**: 2026-07-15
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
-> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **180/180 tests**, build success)
+> **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **203/203 tests**, build success)
 
 ## Commits (31 refactor + this doc)
 **Initial + extended pass (11):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
 **Tier-D execution pass (8):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation · `485cbb5` report update · `fccf47c` QA-006 (LayerScrewReadinessTracker extraction) · `20b25a0` QA-003 (ButtonStyles strategy registry).
 **QA-003 hotspot pass (3):** `4c7c68a` generateDimensions (cc 36→≤20, category registry) · `65b1b01` getPerimeterPoints (cc 30→≤20, pure fns) · `b711f19` isCircleIntersectingShape (cc 29→16, debug-gate hoist + Set).
 **QA-003 hotspot pass 2 (5):** `65aa430` createShape (cc 28→≤20, body-builder registry) · `19298dd` validateStrategySpecificFields (cc 23→≤20, strategy validator registry) · `44ffac5` validateProperty (cc 24→≤20, rule-validator pipeline) · `5e0b9af` validateShapeDefinition (cc 22→≤20, section-merge helper) · `6aa2d8e` handleRemainingScrewCountsRequested (cc 27→≤20, pure RemainingScrewCounter).
+**QA-003 hotspot pass 3 (6):** `2a92c61` computeRemainingScrewCounts (cc 21→≤20, per-phase helpers — fixed a regression pass 2 introduced) · `fd1d146` getShapePath (cc 23→≤20, pure `describeShapePath` descriptor + 23 tests) · `601c4c4` renderBodyDebug (cc 22→≤20, per-overlay helpers) · `ef4944a` updateScrewPositions (cc 21→≤20, diagnostic block → helper) · `f8667ca` removeConstraintOnly (cc 21→≤20, post-removal dynamics → helper) · `4923fa5` handlePhysicsBodyAdded (cc 23→≤20, trace + source-filter guard → helpers). **Closes QA-003 for all code outside the QA-004-deferred `PropertyPanel.tsx`.**
 **Report updates (5):** `a940658` · `9e84845` · `7fb2984` · `8dfa78e` · this commit (inter-pass status snapshots).
 
 ---
@@ -36,11 +37,11 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 | Tier-D — ARC-022 start-screen SoT | ✅ | ARC-022 |
 | Tier-D — ARC-021 inline styles → tokens | ◑ partial | ARC-021 (GameCanvas color palette done; Tailwind migration + PropertyPanel remain) |
 | Tier-D — QA-006 manager split | ◑ partial | QA-006 (LayerScrewReadinessTracker extracted from LayerManager; other managers/responsibilities remain) |
-| Tier-D — QA-003 strategy registries | ◑ partial | QA-003 (9 of 15 hotspots done — ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape, createShape, validateStrategySpecificFields, validateProperty, validateShapeDefinition, handleRemainingScrewCountsRequested; all ≤ cc 20; 6 remain) |
+| Tier-D — QA-003 strategy registries | ✅ | QA-003 (all functions ≤ cc 20 outside the QA-004-deferred `PropertyPanel.tsx`; full-codebase `complexity` sweep returns 0 non-PropertyPanel violations) |
 | Restart level-regen bug | ✅ | pre-existing; fixed + made deterministic |
 | SEC-002 npm audit | ◑ partial | 3/5 vulns fixed (2 blocked on next release) |
 
-**Overall: 64 of 69 issues fully resolved**. In progress/partial: QA-006 (1 collaborator extracted), QA-003 (9 of 15 hotspots done, all ≤ cc 20), ARC-009 (core done, rule deferred), ARC-021 (palette done, Tailwind remains). Still fully deferred: QA-004 (`PropertyPanel` split). SEC-002 partial (externally blocked). All gates green; 180 tests.
+**Overall: 64 of 69 issues fully resolved**. In progress/partial: QA-006 (1 collaborator extracted), ARC-009 (core done, rule deferred), ARC-021 (palette done, Tailwind remains). QA-003 is now complete for every function outside `PropertyPanel.tsx` (the only remaining cc>20 — 3 arrows at cc 21/37/37 — lives inside the QA-004 God component). Still fully deferred: QA-004 (`PropertyPanel` split, which owns the last cc>20). SEC-002 partial (externally blocked). All gates green; 203 tests.
 
 ---
 
@@ -52,7 +53,7 @@ The remediation ran in three stages: the **initial `/fix-audit` pass** (Phases 1
 - **[ARC-021] (partial)** Extracted `GameCanvas`'s ~29 inline hex literals into a named `GAME_OVERLAY_COLORS` palette in `ColorTheme.ts` (new `GameOverlayColorScheme`). Zero visual change — value-identical. Did NOT reuse `UIColorScheme` (its slots resolve to the Bootstrap palette, different values). **Deferred:** the broader `style={{}}` → Tailwind migration and the ~20 `PropertyPanel` inline styles.
 - **Restart fix + deterministic generation (not audit items; user-directed).** `restart()` previously emitted only `game:started` (re-sets the flag) and never `level:started`, so LayerManager never rebuilt — the button was a no-op (pre-existing since ARC-017). Fixed to regenerate. User then chose **deterministic per-level** generation: a mulberry32 PRNG seeded with the level number is active for the duration of `initializeLevel`, and every generation-path random call (shape type, screw count, positions, colors, screw-position shuffle) routes through it. Level N is now always the same layout across restart and new games. Runtime randomness (physics jitter, fireworks, subscription IDs) is untouched.
 - **[QA-006] (partial)** Extracted the screw-readiness tracking responsibility out of `LayerManager` into a new `LayerScrewReadinessTracker` (the audit's suggested collaborator) — owns the 6 bookkeeping fields, independently unit-tested (13 tests). Behavior-preserving (every emission/log/equality verified identical). **Remaining:** LayerManager still mixes layer lifecycle, shape generation, visibility; plus ScrewManager (903), ContainerManager (893), GeometryRenderer (894) splits.
-- **[QA-003] (partial)** `ButtonStyles.getButtonClasses` (cc 34) → ~8 via a `BUTTON_VARIANT_CLASSES` / `BUTTON_SIZE_CLASSES` registry (Tailwind-safe: full literal class strings, since JIT only detects literal classes). 14-case characterization test. (The next three hotspots — `generateDimensions`, `getPerimeterPoints`, `isCircleIntersectingShape` — were closed in the QA-003 hotspot pass below; 6 remain.)
+- **[QA-003] (partial → ✅)** `ButtonStyles.getButtonClasses` (cc 34) → ~8 via a `BUTTON_VARIANT_CLASSES` / `BUTTON_SIZE_CLASSES` registry (Tailwind-safe: full literal class strings, since JIT only detects literal classes). 14-case characterization test. (The next three hotspots — `generateDimensions`, `getPerimeterPoints`, `isCircleIntersectingShape` — were closed in hotspot passes 1–2; the final six were closed in hotspot pass 3. QA-003 is now complete outside `PropertyPanel.tsx`.)
 
 ---
 
@@ -78,6 +79,27 @@ Closed four more complexity hotspots, each behavior-preserving and pinned by a f
 
 ---
 
+## Resolved in the QA-003 hotspot pass 3
+
+Before this pass the report's per-method cc numbers were **stale**: re-measuring with eslint's `complexity` rule (which is *not* in the project's eslint config — the audit enforces cc ≤ 20 externally; `npm run lint` is 0/0 regardless) showed the real remaining set was smaller and different than recorded. Ground truth across `src/`:
+
+- `handleScrewClicked` — reported cc 27 ("highest-risk hotspot"); **actually cc 20, already compliant.** Never a target.
+- `computeRemainingScrewCounts` — pass 2 claimed "≤ cc 20"; **actually cc 21, a regression pass 2 introduced** (the extracted pure counter traded a cc-27 handler for a cc-21 function).
+- The genuine remaining cc>20 was **6 functions** (all cc 21–23): `getShapePath` (23), `handlePhysicsBodyAdded` (23), `renderBodyDebug` (22), `updateScrewPositions` (21), `removeConstraintOnly` (21), `computeRemainingScrewCounts` (21) — plus **3 anonymous arrows in `PropertyPanel.tsx`** (cc 21/37/37), which belong to the QA-004 God-component split and stay deferred.
+
+All six were closed this pass, each behavior-preserving and gated:
+
+- **[RemainingScrewCounter.computeRemainingScrewCounts] (cc 21 → ≤20)** Split the three inlined counting phases (container occupancy / shape screws / holding-hole screws) into module-private pure helpers sharing one `ScrewCountAccumulators`. The 13 existing characterization tests pin the aggregate output.
+- **[ShapeRenderer.getShapePath] (cc 23 → ≤20)** Extracted the per-type dispatch into a pure, unit-testable `describeShapePath(shape) → ShapePathDescriptor` (new `src/shared/rendering/ShapePathDescriptor.ts`) that captures the geometry decision, the origin-relative vertex math, and the corner radii (12 polygon family / 8 custom ≥3-vertex) **without touching `Path2D`** (unavailable in the `node` vitest env). `getShapePath` now delegates to the descriptor + a thin `buildShapePath2D` whose Path2D calls are byte-identical to the original. 23 new characterization tests.
+- **[DebugRenderer.renderBodyDebug] (cc 22 → ≤20)** Six independent `if(showX)` overlay blocks (bounds / center-of-mass / velocity / angle / axes / labels) → one private helper each; the method is now a plain toggle-dispatch. Debug-only rendering.
+- **[ScrewPhysicsService.updateScrewPositions] (cc 21 → ≤20)** Moved the trailing diagnostic-only single-screw-composite logging block verbatim into `logSingleScrewCompositeBodies()`. No positioning result-path change.
+- **[ScrewPhysicsService.removeConstraintOnly] (cc 21 → ≤20)** Moved the self-contained post-removal shape-dynamics block (0 screws → fully dynamic, 1 → partially dynamic + re-anchor, else static; with its 7 gated log calls whose `&&` chains drove the cc) verbatim into `applyPostRemovalDynamics(shape, screw, screwId)`.
+- **[ScrewEventHandler.handlePhysicsBodyAdded] (cc 23 → ≤20)** Split the source-filter guard into `shouldProcessBody(event)` and the gated trace-logging block into `logPhysicsBodyAddedTrace(event)` (whose `willProcess` field now reads the predicate). Gameplay path unchanged; `shape` narrowed via `!` since the guard moved into a predicate.
+
+After this pass, a full-codebase `complexity` sweep returns **0 functions over cc 20 outside `PropertyPanel.tsx`**. QA-003 is complete except for the three arrows owned by QA-004.
+
+---
+
 ## Behavioral changes to verify before merge 🔧
 
 Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key `d` + button), restart (replays the identical layout), full level start incl. QA-006 screw-ready flow.
@@ -92,14 +114,15 @@ Play-tested and confirmed working (2026-07-15): start screen, debug toggle (key 
 8. **QA-003 — getPerimeterPoints** — screw-perimeter math moved to pure functions in `PerimeterPoints.ts`; two private helpers left `Shape`. Behavior-preserving, 12 tests. Verify: screws place on shape edges as before (watch capsules + path shapes: arrow/chevron/star/horseshoe).
 9. **QA-003 — isCircleIntersectingShape** — collision dispatcher refactored (debug-gate hoist + concave-type `Set`); **no result-path change**. Verify: screw blocking / overlap detection unchanged.
 10. **QA-003 hotspot pass 2** (createShape, validateStrategySpecificFields, validateProperty, validateShapeDefinition, handleRemainingScrewCountsRequested) — all five are **pure-logic** extractions (verbatim port into pure functions / a DRY helper), pinned by 66 new characterization tests plus the existing suite. No rendering/physics/event behavior changed; verified by the gate (180/180), no play-test required. The one thing worth an eyeball at merge: the editor shape preview still renders circle/polygon/path/capsule/rectangle bodies at the right size — but the `Bodies`/`Body`/`Vertices` construction calls in `createShape` are byte-identical to before (moved, not changed). `handleRemainingScrewCountsRequested` only recomputes container-planning counts the same way (the callback output and the gated debug logs read identical values in the same order).
+11. **QA-003 hotspot pass 3** (6 functions, cc 21–23 → ≤20). Three are pure/diagnostic-only and need no play-test: `computeRemainingScrewCounts` (per-phase split, 13 existing tests), `updateScrewPositions` (only debug logging moved), `renderBodyDebug` (debug-only overlays, each block moved verbatim). Three touch rendering/physics and deserve a merge-time eyeball, though each is a verbatim move: **`getShapePath`** — shape fill/outline should render identically across circle/rectangle/polygon-family/capsule/custom path shapes (the `Path2D` construction calls are byte-identical; the decision logic is pinned by 23 new descriptor tests); **`removeConstraintOnly`** — removing the last screw should still drop a shape fully dynamic, removing the second-to-last should make it partially dynamic / swing on the remaining screw; **`handlePhysicsBodyAdded`** — screws should still generate when a physics body is added from another source (and not double-generate for shapes that already carry screws).
 
 ---
 
-## Still requires manual intervention (1 deferred + 5 partial)
+## Still requires manual intervention (1 deferred + 4 partial)
 
 The genuinely large refactors the audit classified as long-term; they need characterization **and** system tests first:
 
-- **[QA-003] (9/15 done)** ButtonStyles, generateDimensions, getPerimeterPoints, isCircleIntersectingShape, createShape, validateStrategySpecificFields, validateProperty, validateShapeDefinition, handleRemainingScrewCountsRequested all ≤ cc 20. 6 hotspots remain — the hard set: `ScrewManager.handleScrewClicked` (27, behavior-sensitive gameplay pipeline — emit/haptic/physics, high regression risk), `ShapeRenderer.getShapePath` (23, **`Path2D` is NOT available in the `node` vitest env** — needs a jsdom/happy-dom file-scoped env or extract only the testable pure helper (`relativeVertices`) + verify geometry via play-test), `ScrewPhysicsService.updateScrewPositions` (22, physics/stateful). `ScrewPhysicsService.removeConstraintOnly` (20) is at/under threshold. ~2 more not in the top-offender list.
+- **[QA-003] ✅ done outside `PropertyPanel.tsx`.** Every function in `src/` is now ≤ cc 20 (verified by a full-codebase `complexity` sweep) except the 3 anonymous arrows inside `PropertyPanel.tsx` (cc 21/37/37), which are owned by QA-004 below. Note for the record: the earlier "6 remaining / `handleScrewClicked` cc 27" framing was stale — `handleScrewClicked` measures cc 20 (compliant); the true remaining set was the 6 functions closed in hotspot pass 3.
 - **[QA-004]** Fix `ShapeDefinition` typing, split the 880-line `PropertyPanel` God component. Large. (Also unblocks the ARC-009 eslint rule re-enable.)
 - **[QA-006] (1 collaborator done)** `LayerScrewReadinessTracker` extracted from LayerManager. Remaining: LayerManager's other responsibilities + ScrewManager (903), ContainerManager (893), GeometryRenderer (894).
 - **[ARC-009] (partial)** — `react-hooks/set-state-in-effect` re-enable blocked on 4 editor-file violations.
@@ -111,7 +134,7 @@ The genuinely large refactors the audit classified as long-term; they need chara
 ## Verification Results
 
 - **Build**: ✅ `next build` compiles, TS clean, all routes prerendered.
-- **Tests**: ✅ 16 files, **180/180** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), **EditorShapeBodyBuilder 13** (QA-003), **StrategyFieldValidators 19** (QA-003), **PropertyRuleValidators 21** (QA-003), **RemainingScrewCounter 13** (QA-003).
+- **Tests**: ✅ 17 files, **203/203** — StateManager 12, SharedEventBus 7 + DI 3, CollisionUtils 10, ShapeValidator 7, BaseSystem.liveness 5 (ARC-007), gameStore 8 (ARC-009/022), SeededRandom 7 (deterministic gen), LayerScrewReadinessTracker 13 (QA-006), ButtonStyles 14 (QA-003), DimensionGenerator 16 (QA-003), PerimeterPoints 12 (QA-003), EditorShapeBodyBuilder 13 (QA-003), StrategyFieldValidators 19 (QA-003), PropertyRuleValidators 21 (QA-003), RemainingScrewCounter 13 (QA-003), **ShapePathDescriptor 23** (QA-003 pass 3).
 - **Lint**: ✅ **0 errors, 0 warnings** (`no-console` enforced).
 - **Type Check**: ✅ `tsc --noEmit` clean.
 
@@ -119,6 +142,6 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 ## Next Steps
 
-1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (33 commits, 133 files changed) is ready to review/merge — **not pushed** (awaiting confirmation). This session's QA-003 refactor (`handleRemainingScrewCountsRequested`) is behavior-preserving and characterization-test-pinned (pure-logic, no play-test required); add the prior behavioral changes to the merge-time play-test.
-2. **Resume Tier-D** (fresh session, per user): QA-003 (6 hotspots left — the easy switch-on-type set is done; the remainder is the hard set). Next, in rough risk order: `ScrewManager.handleScrewClicked` (27 — guard pipeline, behavior-sensitive: emit/haptic/physics, high regression risk, characterize before touching), `ScrewPhysicsService.updateScrewPositions` (22 — inspect first; physics/stateful), `ShapeRenderer.getShapePath` (23 — clean switch-on-type BUT `Path2D` is unavailable in the `node` vitest env, so either add a jsdom/happy-dom file-scoped env or extract only the testable `relativeVertices` helper + verify geometry via play-test). Then QA-006 (remaining manager splits), QA-004 (`PropertyPanel` — also unblocks the ARC-009 eslint rule). Pattern that worked: characterization test up front → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes.
+1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (39 commits, 135 files changed) is ready to review/merge — **not pushed** (awaiting confirmation). This session's QA-003 pass-3 refactors are behavior-preserving and (for the pure/diagnostic ones) characterization-test-pinned; add `getShapePath`, `removeConstraintOnly`, and `handlePhysicsBodyAdded` to the merge-time play-test (item 11 above).
+2. **QA-003 is now complete outside `PropertyPanel.tsx`.** Remaining Tier-D work, in rough value order: **QA-004** (split the 880-line `PropertyPanel` God component + fix `ShapeDefinition` typing) — this owns the **last 3 cc>20 functions** (the arrows at cc 21/37/37) **and unblocks the ARC-009 `react-hooks/set-state-in-effect` eslint rule** (whose 4 violations are all in editor files); then **QA-006** (the remaining manager splits — ScrewManager 903, ContainerManager 893, GeometryRenderer 894, and LayerManager's residual responsibilities); then **ARC-021** (`style={{}}` → Tailwind + the ~20 `PropertyPanel` inline styles, which folds into QA-004). Pattern that worked across all three QA-003 passes: characterize first → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
