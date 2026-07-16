@@ -8,6 +8,7 @@ import { EventBus } from '../events/EventBus';
 import { Layer } from '@/game/entities/Layer';
 import { Shape } from '@/game/entities/Shape';
 import { ShapeFactory } from '@/game/systems/ShapeFactory';
+import { LayerScrewReadinessTracker } from '@/game/systems/LayerScrewReadinessTracker';
 import { GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { ScrewColor } from '@/types/game';
@@ -35,22 +36,17 @@ interface LayerManagerState {
   currentBounds: { x: number; y: number; width: number; height: number } | null;
   containerColors: string[];
   isRestoringFlag: boolean;
-  shapesWithScrewsReady: Map<string, Set<string>>; // layerId -> Set of shapeIds that have screws ready
-  layersWithScrewsReady: Set<string>; // Set of layerIds that have completed screw generation
-  allLayersScrewsReadyEmitted: boolean; // Flag to prevent multiple emissions
-  expectedShapesPerLayer: Map<string, number>; // layerId -> expected number of shapes
-  screwCountsByShape?: Map<string, number>; // shapeId -> number of screws (from event)
-  screwsByShape?: Map<string, { id: string; color: ScrewColor }[]>; // shapeId -> screws data from event
   virtualGameWidth?: number;
   virtualGameHeight?: number;
 }
 
 export class LayerManager extends BaseSystem {
   private state: LayerManagerState;
+  private readonly screwReadinessTracker = new LayerScrewReadinessTracker();
 
   constructor(eventBus: EventBus, maxLayers: number = 10) {
     super(eventBus, 'LayerManager');
-    
+
     this.state = {
       layers: [],
       layerCounter: 0,
@@ -62,12 +58,6 @@ export class LayerManager extends BaseSystem {
       currentBounds: null,
       containerColors: [],
       isRestoringFlag: false,
-      shapesWithScrewsReady: new Map(),
-      layersWithScrewsReady: new Set(),
-      allLayersScrewsReadyEmitted: false,
-      screwCountsByShape: new Map(),
-      screwsByShape: new Map(),
-      expectedShapesPerLayer: new Map(),
     };
   }
 
@@ -192,45 +182,21 @@ export class LayerManager extends BaseSystem {
       return;
     }
 
-    // Track that this shape has screws ready
-    if (!this.state.shapesWithScrewsReady.has(layer.id)) {
-      this.state.shapesWithScrewsReady.set(layer.id, new Set());
-    }
-    this.state.shapesWithScrewsReady.get(layer.id)!.add(shape.id);
-
-    // Track screw counts per shape from the event
-    if (!this.state.screwCountsByShape) {
-      this.state.screwCountsByShape = new Map();
-    }
-    this.state.screwCountsByShape.set(shape.id, screws.length);
-    
-    // Also track the actual screw data from the event
-    if (!this.state.screwsByShape) {
-      this.state.screwsByShape = new Map();
-    }
-    this.state.screwsByShape.set(shape.id, screws.map(s => ({ id: s.id, color: s.color })));
+    // Track that this shape has screws ready (bookkeeping delegated to the tracker)
+    this.screwReadinessTracker.recordShapeReady(layer.id, shape.id, screws.map(s => ({ id: s.id, color: s.color })));
 
     // Check if all shapes in this layer have screws ready
-    const expectedShapeCount = this.state.expectedShapesPerLayer.get(layer.id) || 0;
-    const shapesWithScrewsInLayer = this.state.shapesWithScrewsReady.get(layer.id)!;
+    const expectedShapeCount = this.screwReadinessTracker.getExpectedShapeCount(layer.id);
+    const readyShapeIds = this.screwReadinessTracker.getReadyShapeIds(layer.id);
     const allShapesInLayer = layer.getAllShapes();
-    
-    DebugLogger.logProgress(`🔍 LayerManager: Layer ${layer.id} screw readiness check - ${shapesWithScrewsInLayer.size}/${expectedShapeCount} expected (${allShapesInLayer.length} currently in layer)`);
+
+    DebugLogger.logProgress(`🔍 LayerManager: Layer ${layer.id} screw readiness check - ${readyShapeIds.length}/${expectedShapeCount} expected (${allShapesInLayer.length} currently in layer)`);
     DebugLogger.logProgress(`🔍 All shapes in layer:`, allShapesInLayer.map(s => s.id));
-    DebugLogger.logProgress(`🔍 Shapes with screws ready:`, Array.from(shapesWithScrewsInLayer));
-    
-    if (expectedShapeCount === shapesWithScrewsInLayer.size) {
+    DebugLogger.logProgress(`🔍 Shapes with screws ready:`, readyShapeIds);
+
+    if (this.screwReadinessTracker.isLayerComplete(layer.id)) {
       // All shapes in this layer have screws ready - collect screw colors
-      const screwColors: ScrewColor[] = [];
-      for (const layerShape of allShapesInLayer) {
-        // Use tracked screw data from events instead of shape.getAllScrews()
-        const screwsData = this.state.screwsByShape?.get(layerShape.id) || [];
-        for (const screw of screwsData) {
-          if (!screwColors.includes(screw.color)) {
-            screwColors.push(screw.color);
-          }
-        }
-      }
+      const screwColors: ScrewColor[] = this.screwReadinessTracker.getScrewColorsForShapes(allShapesInLayer.map(s => s.id));
 
       DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && DEBUG_CONFIG.logLayerDebug, `LayerManager: Layer ${layer.id} shapes ready with screw colors:`, screwColors);
 
@@ -241,24 +207,24 @@ export class LayerManager extends BaseSystem {
         layer,
         screwColors
       });
-      
+
       // Track that this layer has completed screw generation
-      this.state.layersWithScrewsReady.add(layer.id);
-      
+      this.screwReadinessTracker.markLayerReady(layer.id);
+
       // Check if ALL layers have completed screw generation
-      if (this.state.layersWithScrewsReady.size === this.state.totalLayersForLevel && !this.state.allLayersScrewsReadyEmitted) {
+      if (this.screwReadinessTracker.allLayersReady(this.state.totalLayersForLevel)) {
         // All layers have completed screw generation
         const totalShapes = this.state.layers.reduce((total, l) => total + l.getAllShapes().length, 0);
-        
+
         // Calculate total screws across all layers for debugging
         const totalScrews = this.state.layers.reduce((total, layer) => {
           return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
             // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
-            const screwCount = this.state.screwCountsByShape?.get(shape.id) ?? shape.getAllScrews().length;
+            const screwCount = this.screwReadinessTracker.getScrewCount(shape.id) ?? shape.getAllScrews().length;
             return shapeTotal + screwCount;
           }, 0);
         }, 0);
-        
+
         // Calculate screws only from initially visible layers for progress tracking
         // Hidden layers will be added to the count when revealed via showNextHiddenLayer()
         const initiallyVisibleScrews = this.state.layers.reduce((total, layer) => {
@@ -266,21 +232,21 @@ export class LayerManager extends BaseSystem {
           if (layer.isVisible) {
             return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
               // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
-              const screwCount = this.state.screwCountsByShape?.get(shape.id) ?? shape.getAllScrews().length;
+              const screwCount = this.screwReadinessTracker.getScrewCount(shape.id) ?? shape.getAllScrews().length;
               return shapeTotal + screwCount;
             }, 0);
           }
           return total;
         }, 0);
-        
+
         DebugLogger.logScrew(`LayerManager: ALL layers have completed screw generation. Total layers: ${this.state.layers.length}, Total shapes: ${totalShapes}, Total screws: ${totalScrews}, Initially visible screws: ${initiallyVisibleScrews}`);
 
         // Always log when emitting total screw count for debugging
         DebugLogger.logProgress(`[LayerManager] Emitting total:screw:count:set with ${initiallyVisibleScrews} screws`);
-        
+
         // Mark as emitted to prevent loops
-        this.state.allLayersScrewsReadyEmitted = true;
-        
+        this.screwReadinessTracker.markAllReadyEmitted();
+
         // Emit all layers screws ready event
         this.emit({
           type: 'all:layers:screws:ready',
@@ -288,7 +254,7 @@ export class LayerManager extends BaseSystem {
           totalLayers: this.state.layers.length,
           totalShapes
         });
-        
+
         // Emit total screw count for progress tracking
         // FIXED: Only include initially visible layers, hidden layers added via total:screw:count:add when revealed
         const totalScrewCountEvent = {
@@ -411,7 +377,7 @@ export class LayerManager extends BaseSystem {
     DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 Will generate ${shapeCount} shapes for layer ${layer.id}`);
 
     // Track expected number of shapes for this layer
-    this.state.expectedShapesPerLayer.set(layer.id, shapeCount);
+    this.screwReadinessTracker.setExpectedShapeCount(layer.id, shapeCount);
     DebugLogger.logProgress(`🎯 LayerManager: Set expected shapes for ${layer.id}: ${shapeCount}`);
     
     // Get existing shapes in the layer to avoid overlap
@@ -1046,12 +1012,7 @@ export class LayerManager extends BaseSystem {
     this.state.physicsGroupCounter = 0;
     this.state.colorCounter = 0;
     this.state.layersGeneratedThisLevel = 0;
-    this.state.shapesWithScrewsReady.clear();
-    this.state.layersWithScrewsReady.clear();
-    this.state.allLayersScrewsReadyEmitted = false;
-    this.state.expectedShapesPerLayer.clear();
-    this.state.screwCountsByShape?.clear();
-    this.state.screwsByShape?.clear();
+    this.screwReadinessTracker.clear();
   }
 
   /**
