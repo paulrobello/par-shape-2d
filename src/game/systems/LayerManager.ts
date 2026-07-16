@@ -19,7 +19,6 @@ import {
   LevelStartedEvent,
   SaveRequestedEvent,
   RestoreRequestedEvent,
-  ContainerColorsUpdatedEvent,
   ShapeFellOffScreenEvent,
   ShapeScrewsReadyEvent,
   LayerIndicesUpdatedEvent
@@ -32,9 +31,7 @@ interface LayerManagerState {
   colorCounter: number;
   totalLayersForLevel: number;
   layersGeneratedThisLevel: number;
-  maxLayers: number;
   currentBounds: { x: number; y: number; width: number; height: number } | null;
-  containerColors: string[];
   isRestoringFlag: boolean;
   virtualGameWidth?: number;
   virtualGameHeight?: number;
@@ -44,7 +41,7 @@ export class LayerManager extends BaseSystem {
   private state: LayerManagerState;
   private readonly screwReadinessTracker = new LayerScrewReadinessTracker();
 
-  constructor(eventBus: EventBus, maxLayers: number = 10) {
+  constructor(eventBus: EventBus) {
     super(eventBus, 'LayerManager');
 
     this.state = {
@@ -54,9 +51,7 @@ export class LayerManager extends BaseSystem {
       colorCounter: 0,
       totalLayersForLevel: 10,
       layersGeneratedThisLevel: 0,
-      maxLayers,
       currentBounds: null,
-      containerColors: [],
       isRestoringFlag: false,
     };
   }
@@ -81,8 +76,7 @@ export class LayerManager extends BaseSystem {
     // Level management events
     this.subscribe('level:started', this.handleLevelStarted.bind(this));
     this.subscribe('bounds:changed', this.handleBoundsChanged.bind(this));
-    this.subscribe('container:colors:updated', this.handleContainerColorsUpdated.bind(this));
-    
+
     // Shape events
     this.subscribe('shape:fell_off_screen', this.handleShapeFellOffScreen.bind(this));
     this.subscribe('shape:screws:ready', this.handleShapeScrewsReady.bind(this));
@@ -146,10 +140,6 @@ export class LayerManager extends BaseSystem {
         });
       }
     });
-  }
-
-  private handleContainerColorsUpdated(event: ContainerColorsUpdatedEvent): void {
-    this.state.containerColors = [...event.colors];
   }
 
   private handleShapeFellOffScreen(event: ShapeFellOffScreenEvent): void {
@@ -484,24 +474,6 @@ export class LayerManager extends BaseSystem {
     return [...this.state.layers];
   }
 
-
-  public getLayersSortedByIndex(): Layer[] {
-    return [...this.state.layers].sort((a, b) => a.index - b.index);
-  }
-
-  public getVisibleLayersSortedByIndex(): Layer[] {
-    return this.getLayersSortedByIndex().filter(layer => layer.isVisible);
-  }
-
-  /** @returns The layer with the given id, or null if no such layer exists. */
-  public getLayer(layerId: string): Layer | null {
-    return this.state.layers.find(layer => layer.id === layerId) || null;
-  }
-
-  public getLayerByIndex(index: number): Layer | null {
-    return this.state.layers[index] || null;
-  }
-
   /**
    * Remove a shape (by id) from whichever layer owns it. Emits
    * `physics:body:removed` (and per-part events for composite shapes) plus a
@@ -550,62 +522,6 @@ export class LayerManager extends BaseSystem {
       }
     }
     return false;
-  }
-
-  /**
-   * Remove a layer and all of its shapes by id. Emits `physics:body:removed`
-   * and `shape:destroyed` for every shape, disposes the layer, splices it from
-   * the list, and re-indexes the remaining layers. Visibility is left for the
-   * caller to refresh.
-   * @returns true if the layer was found and removed.
-   */
-  public removeLayer(layerId: string): boolean {
-    if (this.getIsDestroyed()) return false;
-    const index = this.state.layers.findIndex(layer => layer.id === layerId);
-    if (index === -1) return false;
-    
-    const layer = this.state.layers[index];
-    
-    // Emit physics body removed events for all shapes
-    layer.getAllShapes().forEach(shape => {
-      this.emit({
-        type: 'physics:body:removed',
-        timestamp: Date.now(),
-        bodyId: shape.body.id.toString(),
-        shape
-      });
-      
-      // For composite shapes, also remove parts
-      if (shape.isComposite && shape.parts) {
-        shape.parts.forEach(part => {
-          this.emit({
-            type: 'physics:body:removed',
-            timestamp: Date.now(),
-            bodyId: part.id.toString(),
-            shape
-          });
-        });
-      }
-      
-      // Emit shape destroyed event
-      this.emit({
-        type: 'shape:destroyed',
-        timestamp: Date.now(),
-        shape,
-        layer
-      });
-    });
-    
-    // Dispose layer
-    layer.dispose();
-    
-    // Remove from array
-    this.state.layers.splice(index, 1);
-    
-    // Update indices only (visibility will be updated by caller if needed)
-    this.updateLayerIndices();
-    
-    return true;
   }
 
   private onLayerCleared(layer: Layer): void {
@@ -682,39 +598,6 @@ export class LayerManager extends BaseSystem {
       });
     }
   }
-
-  private getUnusedColorIndex(): number {
-    const totalColors = SHAPE_TINTS.length;
-    
-    // Only consider visible layers for color uniqueness
-    // This ensures visible layers always have unique colors
-    const visibleLayers = this.getVisibleLayers();
-    
-    const usedColorIndices = new Set(
-      visibleLayers
-        .filter(layer => 'colorIndex' in layer && layer.colorIndex >= 0) // Filter out placeholders
-        .map(layer => layer.colorIndex % totalColors)
-    );
-    
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 Color assignment - Total colors: ${totalColors}, Visible layers: ${visibleLayers.length}`);
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 Used color indices:`, Array.from(usedColorIndices));
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 Visible layer details:`, visibleLayers.filter(l => 'colorIndex' in l).map(l => ({ id: l.id, colorIndex: l.colorIndex, tint: l.tint })));
-
-    // Find first unused color among visible layers
-    for (let colorIndex = 0; colorIndex < totalColors; colorIndex++) {
-      if (!usedColorIndices.has(colorIndex)) {
-        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 Found unused color index: ${colorIndex} (tint: ${SHAPE_TINTS[colorIndex]})`);
-        return colorIndex;
-      }
-    }
-
-    // Fallback: cycle through colors if all are used (shouldn't happen with 8 colors and 4 visible layers)
-    const fallbackIndex = this.state.colorCounter % totalColors;
-    this.state.colorCounter++;
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎨 All colors used, falling back to: ${fallbackIndex} (tint: ${SHAPE_TINTS[fallbackIndex]})`);
-    return fallbackIndex;
-  }
-
 
   private updateLayerIndices(): void {
     this.state.layers.forEach((layer, layerIndex) => {
@@ -844,18 +727,6 @@ export class LayerManager extends BaseSystem {
   /** @returns Every shape across all layers (no copy guarantee per-layer; flat-mapped in layer order). */
   public getAllShapes(): Shape[] {
     return this.state.layers.flatMap(layer => layer.getAllShapes());
-  }
-
-  /**
-   * Look up a shape by id across every layer.
-   * @returns The first matching shape, or null if not found.
-   */
-  public getShapeById(shapeId: string): Shape | null {
-    for (const layer of this.state.layers) {
-      const shape = layer.getShape(shapeId);
-      if (shape) return shape;
-    }
-    return null;
   }
 
   /**
