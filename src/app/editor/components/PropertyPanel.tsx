@@ -11,6 +11,7 @@ import {
   describeScrewPlacementFields,
   getNestedValue,
 } from '@/app/editor/utils/propertyFieldDescriptors';
+import { coerceFieldValue, buildInputBoxStyle } from '@/app/editor/utils/formFieldUtils';
 
 interface PropertyPanelProps {
   editorManager: EditorManager | null;
@@ -47,16 +48,7 @@ const FormField: React.FC<FormFieldProps> = ({
   theme
 }) => {
   const handleChange = useCallback((event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    let newValue: unknown = event.target.value;
-    
-    if (type === 'number') {
-      newValue = parseFloat(newValue as string);
-      if (isNaN(newValue as number)) newValue = 0;
-    } else if (type === 'boolean') {
-      newValue = (event.target as HTMLInputElement).checked;
-    }
-    
-    onChange(path, newValue);
+    onChange(path, coerceFieldValue(event.target.value, type, (event.target as HTMLInputElement).checked));
   }, [path, type, onChange]);
 
   return (
@@ -76,17 +68,7 @@ const FormField: React.FC<FormFieldProps> = ({
           value={String(value || '')}
           onChange={handleChange}
           disabled={disabled}
-          style={{
-            width: '100%',
-            padding: '6px',
-            border: `1px solid ${error ? theme.status.error : theme.input.border}`,
-            borderRadius: '4px',
-            fontSize: '12px',
-            color: disabled ? theme.text.disabled : theme.input.text,
-            backgroundColor: disabled ? theme.background.secondary : theme.input.background,
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            opacity: disabled ? 0.6 : 1,
-          }}
+          style={buildInputBoxStyle(theme, error, disabled, 'pointer')}
         >
           {options?.map(option => (
             <option key={String(option)} value={String(option)}>{String(option)}</option>
@@ -113,17 +95,7 @@ const FormField: React.FC<FormFieldProps> = ({
           step={step}
           onChange={handleChange}
           disabled={disabled}
-          style={{
-            width: '100%',
-            padding: '6px',
-            border: `1px solid ${error ? theme.status.error : theme.input.border}`,
-            borderRadius: '4px',
-            fontSize: '12px',
-            color: disabled ? theme.text.disabled : theme.input.text,
-            backgroundColor: disabled ? theme.background.secondary : theme.input.background,
-            cursor: disabled ? 'not-allowed' : 'text',
-            opacity: disabled ? 0.6 : 1,
-          }}
+          style={buildInputBoxStyle(theme, error, disabled, 'text')}
         />
       )}
       
