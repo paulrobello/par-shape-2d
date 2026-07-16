@@ -11,106 +11,12 @@ import {
   describeScrewPlacementFields,
   getNestedValue,
 } from '@/app/editor/utils/propertyFieldDescriptors';
-import { coerceFieldValue, buildInputBoxStyle } from '@/app/editor/utils/formFieldUtils';
+import { FormField } from './FormField';
 
 interface PropertyPanelProps {
   editorManager: EditorManager | null;
   theme: EditorTheme;
 }
-
-interface FormFieldProps {
-  label: string;
-  path: string;
-  value: unknown;
-  type: 'text' | 'number' | 'boolean' | 'select';
-  options?: string[];
-  min?: number;
-  max?: number;
-  step?: number;
-  onChange: (path: string, value: unknown) => void;
-  error?: string;
-  disabled?: boolean;
-  theme: EditorTheme;
-}
-
-const FormField: React.FC<FormFieldProps> = ({
-  label,
-  path,
-  value,
-  type,
-  options,
-  min,
-  max,
-  step,
-  onChange,
-  error,
-  disabled,
-  theme
-}) => {
-  const handleChange = useCallback((event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    onChange(path, coerceFieldValue(event.target.value, type, (event.target as HTMLInputElement).checked));
-  }, [path, type, onChange]);
-
-  return (
-    <div style={{ marginBottom: '12px' }}>
-      <label style={{ 
-        display: 'block', 
-        fontSize: '12px', 
-        fontWeight: 'bold', 
-        marginBottom: '4px',
-        color: error ? theme.status.error : theme.text.secondary
-      }}>
-        {label}
-      </label>
-      
-      {type === 'select' ? (
-        <select
-          value={String(value || '')}
-          onChange={handleChange}
-          disabled={disabled}
-          style={buildInputBoxStyle(theme, error, disabled, 'pointer')}
-        >
-          {options?.map(option => (
-            <option key={String(option)} value={String(option)}>{String(option)}</option>
-          ))}
-        </select>
-      ) : type === 'boolean' ? (
-        <input
-          type="checkbox"
-          checked={Boolean(value) || false}
-          onChange={handleChange}
-          disabled={disabled}
-          style={{ 
-            marginTop: '4px',
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            opacity: disabled ? 0.6 : 1,
-          }}
-        />
-      ) : (
-        <input
-          type={type}
-          value={String(value || '')}
-          min={min}
-          max={max}
-          step={step}
-          onChange={handleChange}
-          disabled={disabled}
-          style={buildInputBoxStyle(theme, error, disabled, 'text')}
-        />
-      )}
-      
-      {error && (
-        <div style={{ 
-          fontSize: '11px', 
-          color: theme.status.error, 
-          marginTop: '2px' 
-        }}>
-          {error}
-        </div>
-      )}
-    </div>
-  );
-};
 
 export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, theme }) => {
   const [currentShape, setCurrentShape] = useState<ShapeDefinition | null>(null);
