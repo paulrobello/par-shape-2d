@@ -45,6 +45,58 @@ function shouldLogBlocking(): boolean {
 }
 
 /**
+ * Shape types whose collision uses the original (pre-convex-hull) vertices,
+ * because the Matter.js body is a convex hull that misrepresents their outline.
+ */
+const CONCAVE_VERTEX_TYPES: ReadonlySet<string> = new Set(['star', 'arrow', 'chevron', 'horseshoe']);
+
+/**
+ * Log a single screw-collision debug line behind the per-click throttle.
+ * Equivalent to `DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), message)`,
+ * but hoists the gate out of the caller so it no longer inflates cyclomatic complexity.
+ */
+function logScrewCollision(message: string): void {
+  if (DEBUG_CONFIG.logScrewDebug && shouldLogBlocking()) {
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, message);
+  }
+}
+
+/**
+ * Log the original-vertex debug block for a concave shape behind a single throttle
+ * check. `shouldLogBlocking` is stateful (one log per click), so the whole block
+ * must share one check or all but the first line would be silently dropped.
+ */
+function logConcaveVertexCollisionDebug(
+  shapeId: string,
+  vertices: readonly { x: number; y: number }[],
+  center: Vector2,
+  radius: number,
+): void {
+  if (DEBUG_CONFIG.logScrewDebug && shouldLogBlocking()) {
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Using original vertices for concave shape ${shapeId} (${vertices.length} vertices)`);
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Original vertices:`, vertices.map(v => `(${v.x.toFixed(1)}, ${v.y.toFixed(1)})`));
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Circle center: (${center.x.toFixed(1)}, ${center.y.toFixed(1)}), radius: ${radius}`);
+  }
+}
+
+/**
+ * Log the physics-body-vertex debug block behind a single throttle check (see
+ * `logConcaveVertexCollisionDebug` for why the check is shared across the block).
+ */
+function logPhysicsBodyVertexCollisionDebug(
+  shapeId: string,
+  vertices: readonly { x: number; y: number }[],
+  center: Vector2,
+  radius: number,
+): void {
+  if (DEBUG_CONFIG.logScrewDebug && shouldLogBlocking()) {
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Using physics body vertices collision detection for shape ${shapeId} (${vertices.length} vertices)`);
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Physics body vertices:`, vertices.map(v => `(${v.x.toFixed(1)}, ${v.y.toFixed(1)})`));
+    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Circle center: (${center.x.toFixed(1)}, ${center.y.toFixed(1)}), radius: ${radius}`);
+  }
+}
+
+/**
  * Check if a point is within shape bounds with margin
  */
 export function isPointInShapeBoundsWithMargin(point: Vector2, shape: Shape): boolean {
@@ -84,45 +136,37 @@ export function isCircleIntersectingShape(center: Vector2, radius: number, shape
   if (!isCircleIntersectingBounds(center, radius, shape)) {
     return false; // No intersection with bounding box, definitely no collision
   }
-  
+
   // ENHANCED NARROW PHASE: Always prioritize physics body vertices when available
   // This ensures we use the actual collision geometry from Matter.js physics engine
-  
+
   // Check for composite shapes with multiple parts first
   if (shape.isComposite && shape.parts && shape.parts.length > 0) {
-    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), `🔧 Using composite shape collision detection for shape ${shape.id}`);
+    logScrewCollision(`🔧 Using composite shape collision detection for shape ${shape.id}`);
     return isCircleIntersectingCompositeShape(center, radius, shape);
   }
-  
+
   // PRIORITY 1: For concave shapes (stars, arrows, etc), use original vertices if available
   // This ensures accurate collision detection for shapes where physics body uses convex hull
-  if (shape.vertices && shape.vertices.length > 0 && (shape.type === 'star' || shape.type === 'arrow' || shape.type === 'chevron' || shape.type === 'horseshoe')) {
-    if (DEBUG_CONFIG.logScrewDebug && shouldLogBlocking()) {
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Using original vertices for concave shape ${shape.id} (${shape.vertices.length} vertices)`);
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Original vertices:`, shape.vertices.map(v => `(${v.x.toFixed(1)}, ${v.y.toFixed(1)})`));
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Circle center: (${center.x.toFixed(1)}, ${center.y.toFixed(1)}), radius: ${radius}`);
-    }
+  if (shape.vertices && shape.vertices.length > 0 && CONCAVE_VERTEX_TYPES.has(shape.type)) {
+    logConcaveVertexCollisionDebug(shape.id, shape.vertices, center, radius);
     const result = isCircleIntersectingVertexShape(center, radius, shape);
-    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), `🔧 Original vertices collision result: ${result}`);
+    logScrewCollision(`🔧 Original vertices collision result: ${result}`);
     return result;
   }
-  
+
   // PRIORITY 2: For convex shapes, use physics body vertices (most accurate for simple shapes)
   if (shape.body.vertices && shape.body.vertices.length >= 3) {
-    if (DEBUG_CONFIG.logScrewDebug && shouldLogBlocking()) {
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Using physics body vertices collision detection for shape ${shape.id} (${shape.body.vertices.length} vertices)`);
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Physics body vertices:`, shape.body.vertices.map(v => `(${v.x.toFixed(1)}, ${v.y.toFixed(1)})`));
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug, `🔧 Circle center: (${center.x.toFixed(1)}, ${center.y.toFixed(1)}), radius: ${radius}`);
-    }
+    logPhysicsBodyVertexCollisionDebug(shape.id, shape.body.vertices, center, radius);
     // Matter.js vertices are already in world coordinates and include rotation
     const result = isCircleIntersectingPhysicsBodyVertices(center, radius, shape.body.vertices);
-    DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), `🔧 Physics body collision result: ${result}`);
+    logScrewCollision(`🔧 Physics body collision result: ${result}`);
     return result;
   }
-  
+
   // Fallback to shape-type specific collision detection
-  DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), `🔧 Using shape-type specific collision detection for shape ${shape.id} (type: ${shape.type})`);
-  
+  logScrewCollision(`🔧 Using shape-type specific collision detection for shape ${shape.id} (type: ${shape.type})`);
+
   switch (shape.type) {
     case 'circle':
       return isCircleIntersectingCircle(center, radius, shape);
@@ -135,11 +179,11 @@ export function isCircleIntersectingShape(center: Vector2, radius: number, shape
     default:
       // For unknown types or vertex-based shapes, try vertex-based collision
       if (shape.vertices && shape.vertices.length > 0) {
-        DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), `🔧 Using vertex-based collision detection for shape ${shape.id}`);
+        logScrewCollision(`🔧 Using vertex-based collision detection for shape ${shape.id}`);
         return isCircleIntersectingVertexShape(center, radius, shape);
       }
       // Final fallback to rectangle collision for basic shapes
-      DebugLogger.logConditional(DEBUG_CONFIG.logScrewDebug && shouldLogBlocking(), `🔧 Using fallback rectangle collision detection for shape ${shape.id}`);
+      logScrewCollision(`🔧 Using fallback rectangle collision detection for shape ${shape.id}`);
       return isCircleIntersectingRectangle(center, radius, shape);
   }
 }
