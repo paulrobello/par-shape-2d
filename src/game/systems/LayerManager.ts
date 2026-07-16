@@ -15,6 +15,12 @@ import { ScrewColor } from '@/types/game';
 import { randomIntBetween } from '@/game/utils/MathUtils';
 import { beginLevelRng, endLevelRng, levelRandom } from '@/game/utils/SeededRandom';
 import {
+  computeShapeAreaBounds,
+  computeUsablePlacementArea,
+  isShapeStrictlyWithinBounds,
+  shouldReapOffScreenShape,
+} from '@/game/utils/LayerShapeGeometry';
+import {
   BoundsChangedEvent,
   LevelStartedEvent,
   SaveRequestedEvent,
@@ -96,35 +102,21 @@ export class LayerManager extends BaseSystem {
     this.state.virtualGameWidth = event.width;
     this.state.virtualGameHeight = event.height;
     
-    // Define the shape area using dynamic value from bounds event
-    // But ensure it fits within the actual canvas
-    const defaultShapeAreaY = event.shapeAreaStartY || LAYOUT_CONSTANTS.shapeArea.startY; // Fallback to static value
-    
-    // If canvas is too small, adjust the shape area to fit
-    const minShapeAreaHeight = 200; // Minimum height for shapes
-    let shapeAreaY: number = defaultShapeAreaY;
-    let shapeAreaHeight = event.height - shapeAreaY;
-    
-    // If the shape area would be too small, adjust it
-    if (shapeAreaHeight < minShapeAreaHeight) {
-      // Calculate a better shape area that fits
-      shapeAreaY = Math.max(100, event.height - minShapeAreaHeight) as number;
-      shapeAreaHeight = event.height - shapeAreaY;
-      console.warn(`Canvas height (${event.height}) is too small for default shape area. Adjusting shape area Y from ${defaultShapeAreaY} to ${shapeAreaY}`);
+    // Define the shape area using dynamic value from bounds event.
+    // Spatial policy (bounds computation) lives in LayerShapeGeometry.
+    const defaultShapeAreaY = event.shapeAreaStartY || LAYOUT_CONSTANTS.shapeArea.startY;
+    const { bounds, adjusted } = computeShapeAreaBounds(event.width, event.height, defaultShapeAreaY);
+    if (adjusted) {
+      console.warn(`Canvas height (${event.height}) is too small for default shape area. Adjusting shape area Y from ${defaultShapeAreaY} to ${bounds.y}`);
     }
-    
+
     // Constrain shapes to the dedicated shape area only
-    this.state.currentBounds = {
-      x: 0,
-      y: shapeAreaY,
-      width: event.width,
-      height: shapeAreaHeight
-    };
-    
+    this.state.currentBounds = bounds;
+
     DebugLogger.logConditional(DEBUG_CONFIG.logBoundsOperations, `🎮 LayerManager: Bounds changed event received:
         - Canvas size: ${event.width}x${event.height}
-        - Shape area Y start: ${shapeAreaY}
-        - Shape area height: ${shapeAreaHeight}
+        - Shape area Y start: ${this.state.currentBounds.y}
+        - Shape area height: ${this.state.currentBounds.height}
         - Shape area bounds: (${this.state.currentBounds.x}, ${this.state.currentBounds.y}, ${this.state.currentBounds.width}, ${this.state.currentBounds.height})`);
     
     // Update bounds for all existing layers
@@ -379,12 +371,8 @@ export class LayerManager extends BaseSystem {
       
       for (let attempt = 0; attempt < 20 && !shapeCreated; attempt++) {
         const shapeMargin = 50;
-        const maxWidth = layer.bounds.width;
-        const maxHeight = layer.bounds.height;
-        
-        const usableWidth = Math.max(100, maxWidth - 2 * shapeMargin);
-        const usableHeight = Math.max(100, maxHeight - 2 * shapeMargin);
-        
+        const { usableWidth, usableHeight } = computeUsablePlacementArea(layer.bounds, shapeMargin);
+
         const position = {
           x: layer.bounds.x + shapeMargin + levelRandom() * usableWidth,
           y: layer.bounds.y + shapeMargin + levelRandom() * usableHeight,
@@ -400,19 +388,9 @@ export class LayerManager extends BaseSystem {
           layer.bounds
         );
         
-        // Check if the final position is strictly within bounds
-        // Shapes must be fully within the play area - no tolerance for extending outside
+        // Check if the final position is strictly within bounds (spatial policy in LayerShapeGeometry)
         const shapeBounds = shape.getBounds();
-
-        // Strict bounds check - shape must be completely within layer bounds
-        // Use small inward margin to ensure shapes don't touch edges
-        const margin = 2;
-        const withinBounds = (
-          shapeBounds.x >= layer.bounds.x + margin &&
-          shapeBounds.x + shapeBounds.width <= layer.bounds.x + layer.bounds.width - margin &&
-          shapeBounds.y >= layer.bounds.y + margin &&
-          shapeBounds.y + shapeBounds.height <= layer.bounds.y + layer.bounds.height - margin
-        );
+        const withinBounds = isShapeStrictlyWithinBounds(shapeBounds, layer.bounds);
         
         if (withinBounds) {
           DebugLogger.logConditional(DEBUG_CONFIG.logShapePositioning, `✅ Created shape ${shape.id} in layer ${layer.id} at (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
@@ -677,28 +655,12 @@ export class LayerManager extends BaseSystem {
     
     layer.getAllShapes().forEach(shape => {
       const pos = shape.position;
-      
-      const margin = 200;
-      const fallDistance = 500; // Increased from 300 to 500 to be more lenient
-      
-      const shouldRemove = (
-        pos.x < -margin ||
-        pos.x > layer.bounds.x + layer.bounds.width + margin ||
-        pos.y < -margin ||
-        pos.y > layer.bounds.y + layer.bounds.height + fallDistance
-      );
-      
-      // Check if shape is hiding in the HUD area (above the game area)
+
+      // HUD band top (shape-area start). Used both for the reap decision and the HUD log line.
       const shapeAreaStartY = this.state.currentBounds ? this.state.currentBounds.y : LAYOUT_CONSTANTS.shapeArea.startY;
-      const hidingInHUD = pos.y < shapeAreaStartY - 50; // 50px buffer
-      
-      // Additional check: if shape is far from visible area, remove it regardless
-      const farFromVisibleArea = (
-        Math.abs(pos.x - (layer.bounds.x + layer.bounds.width / 2)) > layer.bounds.width ||
-        Math.abs(pos.y - (layer.bounds.y + layer.bounds.height / 2)) > layer.bounds.height * 1.5
-      );
-      
-      if (shouldRemove || farFromVisibleArea || hidingInHUD) {
+      const { remove, farFromVisibleArea, hidingInHUD } = shouldReapOffScreenShape(pos, layer.bounds, shapeAreaStartY);
+
+      if (remove) {
         DebugLogger.logConditional(DEBUG_CONFIG.logShapePositioning, `Shape ${shape.id} fell off screen at (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}), removing...`);
         if (farFromVisibleArea) {
           DebugLogger.logConditional(DEBUG_CONFIG.logShapePositioning, `  -> Removed due to being far from visible area`);
