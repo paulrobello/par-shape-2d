@@ -17,6 +17,10 @@
  * 
  * @see https://gafferongames.com/post/fix_your_timestep/
  */
+
+import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DebugLogger } from '@/shared/utils/DebugLogger';
+
 export class GameLoop {
   private isRunning: boolean = false;
   private lastTime: number = 0;
@@ -27,6 +31,14 @@ export class GameLoop {
   private updateCallback: (deltaTime: number) => void;
   private renderCallback: () => void;
   private animationFrameId: number | null = null;
+
+  // Frame-timing telemetry. All zero-cost unless DEBUG_CONFIG.logFrameTiming is on.
+  private frameCount = 0;
+  private updateCount = 0;
+  private frameTimeSum = 0;
+  private maxFrameTimeObserved = 0;
+  private capHitCount = 0;
+  private statsWindowStart = 0;
 
   /**
    * Creates a new game loop with fixed timestep
@@ -87,25 +99,59 @@ export class GameLoop {
     if (!this.isRunning) return;
 
     // Calculate frame time since last loop iteration
-    let frameTime = currentTime - this.lastTime;
+    const rawFrameTime = currentTime - this.lastTime;
     this.lastTime = currentTime;
 
     // Prevent spiral of death: if frame time is too large (e.g., after tab switch),
-    // cap it to prevent physics explosion from trying to catch up
-    frameTime = Math.min(frameTime, this.maxFrameTime);
+    // cap it to prevent physics explosion from trying to catch up. Note: when the
+    // real frame time stays above this cap, the sim runs slower than wall-clock —
+    // the slow-motion path; telemetry below surfaces how often that happens.
+    const capped = rawFrameTime > this.maxFrameTime;
+    const frameTime = Math.min(rawFrameTime, this.maxFrameTime);
 
     // Accumulate time for fixed timestep processing
     this.accumulator += frameTime;
 
     // Fixed timestep updates: consume time in fixed chunks
     // This ensures consistent physics regardless of frame rate
+    let updatesThisFrame = 0;
     while (this.accumulator >= this.targetDelta) {
       this.updateCallback(this.targetDelta);
       this.accumulator -= this.targetDelta;
+      updatesThisFrame++;
     }
 
     // Render current state (may interpolate based on accumulator remainder)
     this.renderCallback();
+
+    // Telemetry: real render rate, physics step rate, and how often the slow-mo
+    // cap discards wall-time. Fully gated — free in production.
+    if (DEBUG_CONFIG.logFrameTiming) {
+      this.frameCount++;
+      this.updateCount += updatesThisFrame;
+      this.frameTimeSum += rawFrameTime;
+      if (rawFrameTime > this.maxFrameTimeObserved) this.maxFrameTimeObserved = rawFrameTime;
+      if (capped) this.capHitCount++;
+      if (this.statsWindowStart === 0) this.statsWindowStart = currentTime;
+
+      const elapsed = currentTime - this.statsWindowStart;
+      if (elapsed >= 1000) {
+        const avgFrame = this.frameTimeSum / this.frameCount;
+        const renderFps = (this.frameCount / elapsed) * 1000;
+        const physicsHz = (this.updateCount / elapsed) * 1000;
+        const capPct = (this.capHitCount / this.frameCount) * 100;
+        DebugLogger.logConditional(
+          DEBUG_CONFIG.logFrameTiming,
+          `⏱️ GameLoop: render ${renderFps.toFixed(0)}fps, physics ${physicsHz.toFixed(0)}Hz, avg frame ${avgFrame.toFixed(1)}ms, max ${this.maxFrameTimeObserved.toFixed(1)}ms, slow-mo cap ${capPct.toFixed(0)}%`
+        );
+        this.frameCount = 0;
+        this.updateCount = 0;
+        this.frameTimeSum = 0;
+        this.maxFrameTimeObserved = 0;
+        this.capHitCount = 0;
+        this.statsWindowStart = currentTime;
+      }
+    }
 
     // Schedule next frame
     this.animationFrameId = requestAnimationFrame(this.loop);

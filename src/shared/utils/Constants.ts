@@ -13,8 +13,8 @@ export const PHYSICS_CONSTANTS = {
   shape: {
     friction: 0.1,
     frictionAir: 0.001,  // Reduced from 0.005 for faster swinging
-    restitution: 0,
-    density: 5,
+    restitution: 0.15,   // Small bounce so impacts feel live, not dead/damped (was 0)
+    density: 0.5,        // ~10x lighter so shapes aren't leaden (was 5 = 5000x Matter default)
   },
   constraint: {
     stiffness: 1,
@@ -24,7 +24,8 @@ export const PHYSICS_CONSTANTS = {
     bounds: { x: 0, y: 0, width: 800, height: 600 },
   },
   gravity: {
-    game: { x: 0, y: 0.8 },
+    // Canonical 1g with explicit scale (was y:0.8, which read as slow-motion).
+    game: { x: 0, y: 1, scale: 0.001 },
     editor: { x: 0, y: 1, scale: 0.001 },
   },
   timestep: 1000 / 60, // 60 FPS
@@ -376,6 +377,7 @@ export const DEBUG_CONFIG = {
   logBoundsOperations: false,           // Bounds calculations and canvas resizing
   logShapePositioning: false,           // Strategic shape placement algorithms
   logSystemLifecycle: false,            // System initialization and cleanup
+  logFrameTiming: false,                // GameLoop render/physics rate + slow-mo cap hits
   logCollisionDetection: false,         // Hit testing and collision algorithms
   logDebugUtilities: false,             // Debug helpers and state dumps
   logLevelCompletionEffects: false,     // Level completion burst and sparkle effects
