@@ -30,6 +30,7 @@ import { EventBus } from '../../events/EventBus';
 import { ContainerSlotRegistry } from './ContainerSlotRegistry';
 import { LevelCompletionBurstController } from './LevelCompletionBurstController';
 import { clearReservation, countAvailableHoles, hasAvailableHole, placeScrew } from '../../utils/ContainerHoleOps';
+import { stepContainerFade } from '../../utils/ContainerFade';
 
 export class ContainerManager extends BaseSystem {
   // Container storage + fixed-slot layout (insertion list ↔ slot array kept in sync).
@@ -214,7 +215,7 @@ export class ContainerManager extends BaseSystem {
 
       plan.containers.forEach((containerSpec, index) => {
         if (index < ContainerSlotRegistry.MAX_SLOTS) {
-          const container = this.createContainerFromSpec(containerSpec, index);
+          const container = this.createContainerFromSpec(containerSpec, index, 'planned');
           this.slots.place(container, index);
         }
       });
@@ -238,7 +239,7 @@ export class ContainerManager extends BaseSystem {
             // Find first vacant slot
             const vacantSlotIndex = this.slots.findVacantSlot();
             if (vacantSlotIndex !== -1) {
-              const container = this.createContainerFromSpec(spec, vacantSlotIndex);
+              const container = this.createContainerFromSpec(spec, vacantSlotIndex, 'planned');
               this.slots.place(container, vacantSlotIndex);
 
               DebugLogger.logContainer(`✅ Added container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
@@ -265,29 +266,36 @@ export class ContainerManager extends BaseSystem {
   }
 
   /**
-   * Create a single container from specification
+   * Create a single container from a specification. `mode` selects the initial
+   * fade state: 'planned' (level-start containers, fully visible) or 'fade-in'
+   * (replacement containers, animating in from invisible).
    */
-  private createContainerFromSpec(spec: { color: ScrewColor; holes: number }, index: number): Container {
+  private createContainerFromSpec(
+    spec: { color: ScrewColor; holes: number },
+    index: number,
+    mode: 'planned' | 'fade-in',
+  ): Container {
     const containerHeight = UI_CONSTANTS.containers.height;
     const startY = UI_CONSTANTS.containers.startY;
-    
+    const fadingIn = mode === 'fade-in';
+
     return {
-      id: `container_planned_${Date.now()}_${index}`,
+      id: `${fadingIn ? 'container_replacement' : 'container_planned'}_${Date.now()}_${index}`,
       color: spec.color,
       position: {
         x: 0, // Will be positioned by repositionAllContainers
-        y: startY + (containerHeight / 2)
+        y: startY + (containerHeight / 2),
       },
       holes: new Array(spec.holes).fill(null),
       reservedHoles: new Array(spec.holes).fill(null),
       maxHoles: spec.holes,
       isFull: false,
       // Fade animation properties
-      fadeOpacity: 1.0,
-      fadeStartTime: 0,
+      fadeOpacity: fadingIn ? 0.0 : 1.0,
+      fadeStartTime: fadingIn ? Date.now() : 0,
       fadeDuration: ANIMATION_CONSTANTS.container.fadeDuration,
       isFadingOut: false,
-      isFadingIn: false,
+      isFadingIn: fadingIn,
     };
   }
 
@@ -498,7 +506,7 @@ export class ContainerManager extends BaseSystem {
           // Pick preferred vacant slot first if available; otherwise first vacant
           const vacantSlotIndex = this.slots.findPreferredVacantSlot(preferredSlots, usedPreferred);
           if (vacantSlotIndex !== -1) {
-            const container = this.createContainerFromSpecWithFadeIn(spec, vacantSlotIndex);
+            const container = this.createContainerFromSpec(spec, vacantSlotIndex, 'fade-in');
             this.slots.place(container, vacantSlotIndex);
 
             DebugLogger.logContainer(`✨ Added fade-in container for color ${color} with ${spec.holes} holes in slot ${vacantSlotIndex}`);
@@ -518,33 +526,6 @@ export class ContainerManager extends BaseSystem {
         }
       );
     }
-  }
-
-  /**
-   * Create a container from spec with fade-in animation
-   */
-  private createContainerFromSpecWithFadeIn(spec: { color: ScrewColor; holes: number }, index: number): Container {
-    const containerHeight = UI_CONSTANTS.containers.height;
-    const startY = UI_CONSTANTS.containers.startY;
-    
-    return {
-      id: `container_replacement_${Date.now()}_${index}`,
-      color: spec.color,
-      position: {
-        x: 0, // Will be positioned by repositionAllContainers
-        y: startY + (containerHeight / 2)
-      },
-      holes: new Array(spec.holes).fill(null),
-      reservedHoles: new Array(spec.holes).fill(null),
-      maxHoles: spec.holes,
-      isFull: false,
-      // Fade-in animation properties
-      fadeOpacity: 0.0, // Start invisible
-      fadeStartTime: Date.now(), // Start fading in immediately
-      fadeDuration: ANIMATION_CONSTANTS.container.fadeDuration,
-      isFadingOut: false,
-      isFadingIn: true, // Start with fade-in animation
-    };
   }
 
   /**
@@ -578,31 +559,13 @@ export class ContainerManager extends BaseSystem {
    */
   private updateContainerAnimations(): void {
     const currentTime = Date.now();
-    
-    this.slots.all().forEach(container => {
-      if (container.isFadingOut || container.isFadingIn) {
-        const elapsed = currentTime - container.fadeStartTime;
-        const progress = Math.min(elapsed / container.fadeDuration, 1);
-        
-        if (container.isFadingOut) {
-          // Fade from 1 to 0
-          container.fadeOpacity = 1 - progress;
-          
-          if (progress >= 1) {
-            container.isFadingOut = false;
-            container.fadeOpacity = 0;
-          }
-        } else if (container.isFadingIn) {
-          // Fade from 0 to 1
-          container.fadeOpacity = progress;
-          
-          if (progress >= 1) {
-            container.isFadingIn = false;
-            container.fadeOpacity = 1;
-          }
-        }
-      }
-    });
+
+    for (const container of this.slots.all()) {
+      const next = stepContainerFade(container, currentTime);
+      container.fadeOpacity = next.fadeOpacity;
+      container.isFadingOut = next.isFadingOut;
+      container.isFadingIn = next.isFadingIn;
+    }
   }
 
   // ========== BURST EFFECT METHODS ==========
