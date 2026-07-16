@@ -5,6 +5,7 @@ import { EditorManager } from '@/editor/core/EditorManager';
 import { ShapeDefinition } from '@/types/shapes';
 import { EditorTheme } from '@/editor/utils/theme';
 import { GridControls } from '@/editor/components/GridControls';
+import { planPropertyChange } from '@/app/editor/utils/propertyChangePlanner';
 
 interface PropertyPanelProps {
   editorManager: EditorManager | null;
@@ -158,110 +159,14 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
 
     const propertyManager = editorManager.getPropertyManager();
     const eventBus = propertyManager['eventBus']; // Access protected eventBus
-    
-    // Handle dimension type changes - sync min/max for fixed dimensions
-    if (path === 'dimensions.type' && value === 'fixed') {
-      const state = editorManager.getEditorState().getState();
-      const shape = state.currentShape;
-      
-      if (shape) {
-        // Sync min/max values for fixed dimensions
-        if (shape.dimensions?.radius && typeof shape.dimensions.radius === 'object') {
-          const avgRadius = (shape.dimensions.radius.min + shape.dimensions.radius.max) / 2;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.radius', value: Math.round(avgRadius) },
-          });
-        }
-        if (shape.dimensions?.width && typeof shape.dimensions.width === 'object') {
-          const avgWidth = (shape.dimensions.width.min + shape.dimensions.width.max) / 2;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.width', value: Math.round(avgWidth) },
-          });
-        }
-        if (shape.dimensions?.height && typeof shape.dimensions.height === 'object') {
-          const avgHeight = (shape.dimensions.height.min + shape.dimensions.height.max) / 2;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.height', value: Math.round(avgHeight) },
-          });
-        }
-        if (shape.dimensions?.scale && typeof shape.dimensions.scale === 'object') {
-          const avgScale = (shape.dimensions.scale.min + shape.dimensions.scale.max) / 2;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.scale', value: Number(avgScale.toFixed(1)) },
-          });
-        }
-      }
+    const dimensions = editorManager.getEditorState().getState().currentShape?.dimensions;
+
+    // Dimension-type transitions, fixed-mode .min/.max rewrites, and the plain
+    // fall-through are all decided by the pure planner; emit each in order.
+    for (const emit of planPropertyChange(path, value, dimensions)) {
+      await eventBus.emit({ type: 'editor:property:changed', payload: emit });
     }
-    // Handle dimension type changes - expand single values to min/max for random dimensions
-    else if (path === 'dimensions.type' && value === 'random') {
-      const state = editorManager.getEditorState().getState();
-      const shape = state.currentShape;
-      
-      if (shape) {
-        // Expand single values to min/max for random dimensions
-        if (shape.dimensions?.radius && typeof shape.dimensions.radius === 'number') {
-          const radius = shape.dimensions.radius;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.radius', value: {
-              min: Math.max(5, Math.round(radius * 0.8)),
-              max: Math.round(radius * 1.2)
-            }},
-          });
-        }
-        if (shape.dimensions?.width && typeof shape.dimensions.width === 'number') {
-          const width = shape.dimensions.width;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.width', value: {
-              min: Math.max(10, Math.round(width * 0.8)),
-              max: Math.round(width * 1.2)
-            }},
-          });
-        }
-        if (shape.dimensions?.height && typeof shape.dimensions.height === 'number') {
-          const height = shape.dimensions.height;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.height', value: {
-              min: Math.max(10, Math.round(height * 0.8)),
-              max: Math.round(height * 1.2)
-            }},
-          });
-        }
-        if (shape.dimensions?.scale && typeof shape.dimensions.scale === 'number') {
-          const scale = shape.dimensions.scale;
-          await eventBus.emit({
-            type: 'editor:property:changed',
-            payload: { path: 'dimensions.scale', value: {
-              min: Math.max(0.1, Number((scale * 0.8).toFixed(1))),
-              max: Number((scale * 1.2).toFixed(1))
-            }},
-          });
-        }
-      }
-    }
-    // Handle fixed dimension changes - sync min and max
-    else if (currentShape?.dimensions?.type === 'fixed') {
-      if (path.includes('.min') || path.includes('.max')) {
-        const basePath = path.replace(/\.(min|max)$/, '');
-        await eventBus.emit({
-          type: 'editor:property:changed',
-          payload: { path: basePath, value },
-        });
-        return;
-      }
-    }
-    
-    await eventBus.emit({
-      type: 'editor:property:changed',
-      payload: { path, value },
-    });
-  }, [editorManager, currentShape]);
+  }, [editorManager]);
 
   const handleRandomizeAll = useCallback(async () => {
     if (!editorManager) return;
