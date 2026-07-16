@@ -6,6 +6,11 @@ import { ShapeDefinition } from '@/types/shapes';
 import { EditorTheme } from '@/editor/utils/theme';
 import { GridControls } from '@/editor/components/GridControls';
 import { planPropertyChange } from '@/app/editor/utils/propertyChangePlanner';
+import {
+  describeDimensionFields,
+  describeScrewPlacementFields,
+  getNestedValue,
+} from '@/app/editor/utils/propertyFieldDescriptors';
 
 interface PropertyPanelProps {
   editorManager: EditorManager | null;
@@ -194,15 +199,6 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
     setCollapsed(prev => ({ ...prev, [section]: !prev[section] }));
   }, []);
 
-  const getNestedValue = (obj: Record<string, unknown>, path: string): unknown => {
-    return path.split('.').reduce((current: unknown, key) => {
-      if (current && typeof current === 'object' && !Array.isArray(current)) {
-        return (current as Record<string, unknown>)[key];
-      }
-      return undefined;
-    }, obj as unknown);
-  };
-
   const renderSection = (title: string, sectionKey: string, children: React.ReactNode) => (
     <div style={{ marginBottom: '16px' }}>
       <div
@@ -334,225 +330,23 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
 
       {/* Dimensions */}
       {renderSection('Dimensions', 'dimensions', (
-        <>
+        describeDimensionFields(currentShape.dimensions).map((field) => (
           <FormField
-            label="Type"
-            path="dimensions.type"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.type')}
-            type="select"
-            options={['fixed', 'random']}
+            key={field.path}
+            label={field.label}
+            path={field.path}
+            value={field.value}
+            type={field.type}
+            options={field.options}
+            min={field.min}
+            max={field.max}
+            step={field.step}
+            disabled={field.disabled}
             onChange={handlePropertyChange}
             error={undefined}
-            theme={theme} // errors['dimensions.type']}
+            theme={theme}
           />
-          
-          {currentShape.dimensions?.width !== undefined && (
-            <>
-              {currentShape.dimensions.type === 'fixed' ? (
-                <FormField
-                  label="Width"
-                  path="dimensions.width"
-                  value={typeof currentShape.dimensions.width === 'number' 
-                    ? currentShape.dimensions.width 
-                    : getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.width.min')
-                  }
-                  type="number"
-                  min={10}
-                  max={1000}
-                  onChange={handlePropertyChange}
-                  error={undefined}
-                  disabled={!!currentShape.dimensions?.radius}
-                  theme={theme}
-                />
-              ) : (
-                <>
-                  <FormField
-                    label="Width Min"
-                    path="dimensions.width.min"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.width.min')}
-                    type="number"
-                    min={10}
-                    max={1000}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    disabled={!!currentShape.dimensions?.radius}
-                    theme={theme}
-                  />
-                  <FormField
-                    label="Width Max"
-                    path="dimensions.width.max"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.width.max')}
-                    type="number"
-                    min={10}
-                    max={1000}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    disabled={!!currentShape.dimensions?.radius}
-                    theme={theme}
-                  />
-                </>
-              )}
-            </>
-          )}
-          
-          {currentShape.dimensions?.height !== undefined && (
-            <>
-              {currentShape.dimensions.type === 'fixed' ? (
-                <FormField
-                  label="Height"
-                  path="dimensions.height"
-                  value={typeof currentShape.dimensions.height === 'number' 
-                    ? currentShape.dimensions.height 
-                    : getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.height.min')
-                  }
-                  type="number"
-                  min={10}
-                  max={1000}
-                  onChange={handlePropertyChange}
-                  error={undefined}
-                  disabled={!!currentShape.dimensions?.radius}
-                  theme={theme}
-                />
-              ) : (
-                <>
-                  <FormField
-                    label="Height Min"
-                    path="dimensions.height.min"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.height.min')}
-                    type="number"
-                    min={10}
-                    max={1000}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    disabled={!!currentShape.dimensions?.radius}
-                    theme={theme}
-                  />
-                  <FormField
-                    label="Height Max"
-                    path="dimensions.height.max"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.height.max')}
-                    type="number"
-                    min={10}
-                    max={1000}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    disabled={!!currentShape.dimensions?.radius}
-                    theme={theme}
-                  />
-                </>
-              )}
-            </>
-          )}
-          
-          {currentShape.dimensions?.radius !== undefined && (
-            <>
-              {currentShape.dimensions.type === 'fixed' ? (
-                <FormField
-                  label="Radius"
-                  path="dimensions.radius"
-                  value={typeof currentShape.dimensions.radius === 'number' 
-                    ? currentShape.dimensions.radius 
-                    : getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.radius.min')
-                  }
-                  type="number"
-                  min={5}
-                  max={500}
-                  onChange={handlePropertyChange}
-                  error={undefined}
-                  theme={theme}
-                />
-              ) : (
-                <>
-                  <FormField
-                    label="Radius Min"
-                    path="dimensions.radius.min"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.radius.min')}
-                    type="number"
-                    min={5}
-                    max={500}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    theme={theme}
-                  />
-                  <FormField
-                    label="Radius Max"
-                    path="dimensions.radius.max"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.radius.max')}
-                    type="number"
-                    min={5}
-                    max={500}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    theme={theme}
-                  />
-                </>
-              )}
-            </>
-          )}
-          
-          {currentShape.dimensions?.sides && (
-            <FormField
-              label="Sides"
-              path="dimensions.sides"
-              value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.sides')}
-              type="number"
-              min={3}
-              max={8}
-              onChange={handlePropertyChange}
-              error={undefined}
-            theme={theme} // errors['dimensions.sides']}
-            />
-          )}
-          
-          {currentShape.dimensions?.scale !== undefined && (
-            <>
-              {currentShape.dimensions.type === 'fixed' ? (
-                <FormField
-                  label="Scale"
-                  path="dimensions.scale"
-                  value={typeof currentShape.dimensions.scale === 'number' 
-                    ? currentShape.dimensions.scale 
-                    : getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.scale.min')
-                  }
-                  type="number"
-                  min={0.1}
-                  max={5.0}
-                  step={0.1}
-                  onChange={handlePropertyChange}
-                  error={undefined}
-                  theme={theme}
-                />
-              ) : (
-                <>
-                  <FormField
-                    label="Scale Min"
-                    path="dimensions.scale.min"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.scale.min')}
-                    type="number"
-                    min={0.1}
-                    max={5.0}
-                    step={0.1}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    theme={theme}
-                  />
-                  <FormField
-                    label="Scale Max"
-                    path="dimensions.scale.max"
-                    value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'dimensions.scale.max')}
-                    type="number"
-                    min={0.1}
-                    max={5.0}
-                    step={0.1}
-                    onChange={handlePropertyChange}
-                    error={undefined}
-                    theme={theme}
-                  />
-                </>
-              )}
-            </>
-          )}
-        </>
+        ))
       ))}
 
       {/* Physics */}
@@ -608,94 +402,28 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
       {/* Screw Placement */}
       {renderSection('Screw Placement', 'screwPlacement', (
         <>
-          <FormField
-            label="Strategy"
-            path="screwPlacement.strategy"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.strategy')}
-            type="select"
-            options={['corners', 'perimeter', 'grid', 'custom', 'capsule']}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['screwPlacement.strategy']}
-          />
-          
-          {/* Corner Strategy Fields */}
-          {currentShape.screwPlacement?.strategy === 'corners' && (
+          {describeScrewPlacementFields(currentShape.screwPlacement).map((field) => (
             <FormField
-              label="Corner Margin"
-              path="screwPlacement.cornerMargin"
-              value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.cornerMargin')}
-              type="number"
-              min={5}
-              max={100}
-              onChange={handlePropertyChange}
-              error={undefined}
-              theme={theme} // errors['screwPlacement.cornerMargin']}
-            />
-          )}
-          
-          {/* Perimeter Strategy Fields */}
-          {currentShape.screwPlacement?.strategy === 'perimeter' && (
-            <>
-              <FormField
-                label="Perimeter Points"
-                path="screwPlacement.perimeterPoints"
-                value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.perimeterPoints')}
-                type="number"
-                min={3}
-                max={20}
-                onChange={handlePropertyChange}
-                error={undefined}
-                theme={theme}
-              />
-              <FormField
-                label="Perimeter Margin"
-                path="screwPlacement.perimeterMargin"
-                value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.perimeterMargin')}
-                type="number"
-                min={5}
-                max={50}
-                onChange={handlePropertyChange}
-                error={undefined}
-                theme={theme}
-              />
-            </>
-          )}
-          
-          {/* Grid Strategy Fields */}
-          {currentShape.screwPlacement?.strategy === 'grid' && (
-            <FormField
-              label="Grid Spacing"
-              path="screwPlacement.gridSpacing"
-              value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.gridSpacing')}
-              type="number"
-              min={20}
-              max={100}
+              key={field.path}
+              label={field.label}
+              path={field.path}
+              value={field.value}
+              type={field.type}
+              options={field.options}
+              min={field.min}
+              max={field.max}
+              step={field.step}
+              disabled={field.disabled}
               onChange={handlePropertyChange}
               error={undefined}
               theme={theme}
             />
-          )}
-          
-          {/* Capsule Strategy Fields */}
-          {currentShape.screwPlacement?.strategy === 'capsule' && (
-            <FormField
-              label="Capsule End Margin"
-              path="screwPlacement.capsuleEndMargin"
-              value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.capsuleEndMargin')}
-              type="number"
-              min={5}
-              max={50}
-              onChange={handlePropertyChange}
-              error={undefined}
-              theme={theme}
-            />
-          )}
-          
+          ))}
+
           {/* Custom Strategy Note */}
           {currentShape.screwPlacement?.strategy === 'custom' && (
-            <div style={{ 
-              padding: '8px', 
+            <div style={{
+              padding: '8px',
               backgroundColor: theme.background.tertiary,
               borderRadius: '4px',
               fontSize: '12px',
@@ -705,19 +433,6 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
               Custom positions are set by clicking on the canvas
             </div>
           )}
-          
-          {/* Min Separation - Always visible */}
-          <FormField
-            label="Min Separation"
-            path="screwPlacement.minSeparation"
-            value={getNestedValue(currentShape as unknown as Record<string, unknown>, 'screwPlacement.minSeparation')}
-            type="number"
-            min={20}
-            max={200}
-            onChange={handlePropertyChange}
-            error={undefined}
-            theme={theme} // errors['screwPlacement.minSeparation']}
-          />
         </>
       ))}
 
