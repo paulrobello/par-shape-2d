@@ -2,11 +2,12 @@ import { Bodies, Body, Vertices, Bounds } from 'matter-js';
 import { Shape } from '@/game/entities/Shape';
 import { ShapeType, Vector2 } from '@/types/game';
 import { ShapeDefinition, ShapeDimensions } from '@/types/shapes';
-import { PHYSICS_CONSTANTS, SHAPE_TINTS, UI_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { PHYSICS_CONSTANTS, SHAPE_TINTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { randomBetween } from '@/game/utils/MathUtils';
 import { levelRandom } from '@/game/utils/SeededRandom';
 import { ShapeRegistry } from './ShapeRegistry';
+import { generateDimensions } from './DimensionGenerator';
 import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/PhysicsInit';
 
 export class ShapeFactory {
@@ -86,7 +87,7 @@ export class ShapeFactory {
     // Reduce size reduction penalty for capsules to help them place better
     const reductionFactor = definition.id === 'capsule' ? 0.05 : (definition.dimensions.reductionFactor || 0.15);
     const sizeReduction = retryCount * reductionFactor;
-    const dimensions = this.generateDimensions(definition, sizeReduction);
+    const dimensions = generateDimensions(definition, sizeReduction, { randomBetween, random: levelRandom });
     
     if (!dimensions) {
       if (DEBUG_CONFIG.logShapeCreation) {
@@ -178,154 +179,6 @@ export class ShapeFactory {
     shape.updateFromBody();
     
     return shape;
-  }
-
-  private static generateDimensions(definition: ShapeDefinition, sizeReduction: number): ShapeDimensions | null {
-    const dims = definition.dimensions;
-    const reduction = 1 - sizeReduction;
-    
-    DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Generating dimensions for ${definition.id}, reduction: ${reduction}`);
-    
-    switch (definition.category) {
-      case 'basic':
-        if (definition.id === 'rectangle') {
-          const aspectRatio = randomBetween(dims.aspectRatio!.min, dims.aspectRatio!.max);
-          const widthRange = dims.width as { min: number; max: number };
-          const baseSize = randomBetween(
-            widthRange.min,
-            widthRange.max
-          ) * reduction;
-          
-          if (aspectRatio < 1) {
-            return {
-              width: Math.round(baseSize),
-              height: Math.round(baseSize * aspectRatio),
-            };
-          } else {
-            return {
-              width: Math.round(baseSize / aspectRatio),
-              height: Math.round(baseSize),
-            };
-          }
-        } else if (definition.id === 'circle') {
-          const radiusRange = dims.radius as { min: number; max: number };
-          return {
-            radius: randomBetween(
-              radiusRange.min,
-              radiusRange.max
-            ) * reduction,
-          };
-        }
-        break;
-        
-      case 'polygon':
-        // Handle both regular polygons (with radius) and irregular polygons (with width/height like rectangle)
-        if (dims.radius) {
-          const polygonRadiusRange = dims.radius as { min: number; max: number };
-          return {
-            radius: randomBetween(
-              polygonRadiusRange.min,
-              polygonRadiusRange.max
-            ) * reduction,
-            sides: dims.sides,
-          };
-        } else if (dims.width && dims.height) {
-          // Handle irregular polygons like rectangle
-          const widthRange = dims.width as { min: number; max: number };
-          const heightRange = dims.height as { min: number; max: number };
-          let width = randomBetween(widthRange.min, widthRange.max) * reduction;
-          let height = randomBetween(heightRange.min, heightRange.max) * reduction;
-          
-          DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Rectangle initial dimensions: width=${width.toFixed(1)}, height=${height.toFixed(1)}`);
-          
-          // Apply aspect ratio constraints if defined
-          if (dims.aspectRatio) {
-            const aspectRatioRange = dims.aspectRatio as { min: number; max: number };
-            const targetRatio = randomBetween(aspectRatioRange.min, aspectRatioRange.max);
-            const currentRatio = width / height;
-            
-            DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Rectangle aspect ratio: current=${currentRatio.toFixed(2)}, target=${targetRatio.toFixed(2)}`);
-            
-            // Try to adjust to target ratio while staying within original bounds
-            if (currentRatio > targetRatio) {
-              // Width is too large relative to height, try to reduce width first
-              const newWidth = height * targetRatio;
-              if (newWidth >= widthRange.min && newWidth <= widthRange.max) {
-                width = newWidth;
-              } else if (newWidth < widthRange.min) {
-                // Width would be too small, increase height instead
-                const newHeight = width / targetRatio;
-                if (newHeight >= heightRange.min && newHeight <= heightRange.max) {
-                  height = newHeight;
-                }
-                // If neither adjustment works, keep original dimensions
-              }
-            } else {
-              // Height is too large relative to width, try to reduce height first
-              const newHeight = width / targetRatio;
-              if (newHeight >= heightRange.min && newHeight <= heightRange.max) {
-                height = newHeight;
-              } else if (newHeight < heightRange.min) {
-                // Height would be too small, increase width instead
-                const newWidth = height * targetRatio;
-                if (newWidth >= widthRange.min && newWidth <= widthRange.max) {
-                  width = newWidth;
-                }
-                // If neither adjustment works, keep original dimensions
-              }
-            }
-            
-            DebugLogger.logConditional(DEBUG_CONFIG.logShapeCreation && definition.id === 'rectangle', `🔧 Rectangle final dimensions: width=${width.toFixed(1)}, height=${height.toFixed(1)}, final ratio=${(width/height).toFixed(2)}`);
-          }
-          
-          return {
-            width,
-            height,
-            sides: dims.sides,
-          };
-        } else {
-          throw new Error(`Polygon shape ${definition.id} must have either radius or width/height defined`);
-        }
-        
-      case 'path':
-        let scaleValue: number;
-        if (typeof dims.scale === 'number') {
-          scaleValue = dims.scale;
-        } else if (dims.scale && typeof dims.scale === 'object') {
-          scaleValue = randomBetween(dims.scale.min, dims.scale.max);
-        } else {
-          scaleValue = 1.0; // Default scale
-        }
-        return {
-          path: dims.path,
-          scale: scaleValue * reduction,
-        };
-        
-      case 'composite':
-        if (definition.id === 'capsule') {
-          // Random number of screws determines width
-          const screwCount = Math.floor(levelRandom() * 4) + 2; // 2-5 screws
-          const screwRadius = UI_CONSTANTS.screws.radius;
-          const spacing = 5;
-          const width = screwCount * (screwRadius * 2) + (screwCount - 1) * spacing;
-          
-          const calculatedWidth = Math.round(width * reduction);
-          const calculatedHeight = Math.round((dims.height as number) * reduction);
-          
-          // Ensure capsule width is always >= height for proper capsule geometry
-          const finalDimensions = {
-            width: Math.max(calculatedWidth, calculatedHeight),
-            height: calculatedHeight,
-          };
-          
-          DebugLogger.logConditional(DEBUG_CONFIG.logCapsuleGeneration, `🔵 CAPSULE DIMENSIONS: screwCount=${screwCount}, width=${width}*${reduction}=${finalDimensions.width}, height=${dims.height}*${reduction}=${finalDimensions.height}`);
-          
-          return finalDimensions;
-        }
-        break;
-    }
-    
-    return null;
   }
 
   private static getShapeRadius(definition: ShapeDefinition, dimensions: ShapeDimensions): number {
