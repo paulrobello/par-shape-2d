@@ -336,14 +336,6 @@ export class ScrewManager extends BaseSystem {
   }
 
   // Removability and collision detection delegation
-  private checkScrewRemovability(screwId: string): boolean {
-    return this.collisionService.checkScrewRemovability(screwId);
-  }
-
-  private getBlockingShapes(screw: Screw): Shape[] {
-    return this.collisionService.getBlockingShapes(screw);
-  }
-
   private isScrewBlockedForGameplay(screwId: string): boolean {
     return this.collisionService.isScrewBlockedForGameplay(screwId);
   }
@@ -370,49 +362,6 @@ export class ScrewManager extends BaseSystem {
       }
     }
     this.collisionService.updateScrewRemovability();
-  }
-
-  // Physics delegation
-
-  /**
-   * Detaches a screw from its shape: removes the physics constraint, refreshes
-   * the parent shape's constraint list, and removes the screw id from the
-   * shape's screw list. Does not trigger collection animation or destination
-   * reservation (use `startScrewCollection` for that).
-   *
-   * @param screwId - The id of the screw to detach.
-   * @returns `true` if the constraint was removed; `false` if the screw or constraint was missing.
-   */
-  public removeScrewFromShape(screwId: string): boolean {
-    if (this.getIsDestroyed()) return false;
-    const screw = this.state.screws.get(screwId);
-    if (!screw) return false;
-
-    // Remove constraint
-    const removed = this.physicsService.removeConstraintOnly(screwId);
-    
-    if (removed) {
-      // Update shape constraints if needed
-      this.physicsService.updateShapeConstraints(screw.shapeId);
-      
-      // Remove from shape's screw list
-      const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
-      if (shape) {
-        shape.removeScrew(screwId);
-      }
-    }
-
-    return removed;
-  }
-
-  /**
-   * Syncs screw positions from the physics world back onto the screw entities,
-   * delegating to `ScrewPhysicsService`. Called each frame the physics step
-   * has moved screws.
-   */
-  public updateScrewPositions(): void {
-    if (this.getIsDestroyed()) return;
-    this.physicsService.updateScrewPositions();
   }
 
   // Transfer and collection delegation
@@ -499,13 +448,6 @@ export class ScrewManager extends BaseSystem {
   }
 
   /**
-   * @returns The subset of screws currently in a collection/transfer animation.
-   */
-  public getAnimatingScrews(): Screw[] {
-    return this.animationService.getAnimatingScrews();
-  }
-
-  /**
    * @param shapeId - The shape whose screws to return.
    * @returns A new array of screws whose `shapeId` matches.
    */
@@ -516,14 +458,6 @@ export class ScrewManager extends BaseSystem {
   }
 
   /**
-   * @param screwId - The screw id to look up.
-   * @returns The screw, or `null` if it is not tracked.
-   */
-  public getScrew(screwId: string): Screw | null {
-    return this.state.screws.get(screwId) || null;
-  }
-
-  /**
    * Check if a screw is blocked for gameplay interaction
    * Used by GameManager for intelligent screw selection
    * @param screwId - ID of the screw to check
@@ -531,75 +465,6 @@ export class ScrewManager extends BaseSystem {
    */
   public isScrewBlocked(screwId: string): boolean {
     return this.isScrewBlockedForGameplay(screwId);
-  }
-
-  /**
-   * Computes, per container color, how many screws still need a container slot.
-   *
-   * Counts removable uncollected screws plus screws sitting in holding holes,
-   * excluding screws already in a same-color container. Seeds the result with
-   * the known container colors so colors with zero remaining still appear.
-   *
-   * @returns A `Map` keyed by screw color name with the remaining counts.
-   */
-  public getRemainingScrewCountsByColor(): Map<string, number> {
-    const counts = new Map<string, number>();
-    
-    // Initialize with container colors
-    for (const color of this.state.containerColors) {
-      counts.set(color, 0);
-    }
-    
-    // Create map of screws already in containers by color (only exclude screws in same-color containers)
-    const screwsInContainersByColor = new Map<string, Set<string>>();
-    for (const container of this.state.containers) {
-      if (!screwsInContainersByColor.has(container.color)) {
-        screwsInContainersByColor.set(container.color, new Set());
-      }
-      const colorSet = screwsInContainersByColor.get(container.color)!;
-      
-      for (const screwId of container.holes) {
-        if (screwId) {
-          colorSet.add(screwId);
-        }
-      }
-    }
-    
-    // Count screws that need container space
-    // This includes: screws in shapes, screws being collected, and screws being transferred
-    for (const screw of this.state.screws.values()) {
-      if (!screw.isCollected && screw.isRemovable) {
-        const currentCount = counts.get(screw.color) || 0;
-        counts.set(screw.color, currentCount + 1);
-      }
-    }
-    
-    // Count screws in holding holes - these also need container space eventually
-    // But exclude ones already in same-color containers
-    for (const hole of this.state.holdingHoles) {
-      if (hole.screwId) {
-        const screw = this.state.screws.get(hole.screwId);
-        if (screw) {
-          const sameColorContainerScrews = screwsInContainersByColor.get(screw.color) || new Set();
-          // Only count if not already in a same-color container
-          if (!sameColorContainerScrews.has(hole.screwId)) {
-            const currentCount = counts.get(screw.color) || 0;
-            counts.set(screw.color, currentCount + 1);
-          }
-        }
-      }
-    }
-    
-    return counts;
-  }
-
-  /**
-   * Immediately re-validates and releases any orphaned container/holding-hole
-   * reservations left behind by interrupted animations or errors. Safe to call
-   * at any time; also invoked periodically from the update loop.
-   */
-  public cleanupStaleReservations(): void {
-    this.validateAndCleanupReservations();
   }
 
   /**

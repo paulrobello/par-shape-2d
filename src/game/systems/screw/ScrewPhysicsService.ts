@@ -16,7 +16,6 @@ export interface IScrewPhysicsService {
   createScrewConstraint(screw: Screw, shape: Shape): void;
   removeConstraintOnly(screwId: string): boolean;
   updateShapeConstraints(shapeId: string): void;
-  updateScrewPositions(): void;
   makeFullyDynamic(shape: Shape): void;
 }
 
@@ -271,75 +270,6 @@ export class ScrewPhysicsService implements IScrewPhysicsService {
             screw: remainingScrew,
             constraint: newConstraintResult.constraint
           });
-        }
-      }
-    }
-  }
-
-  /**
-   * Update screw positions based on their constraints
-   */
-  public updateScrewPositions(): void {
-    DebugLogger.logPhysics(`🔧 ScrewPhysicsService.updateScrewPositions() called`);
-    for (const screw of this.state.screws.values()) {
-      if (screw.isCollected || screw.isBeingCollected) continue;
-
-      // Find the shape for this screw to use local offset positioning
-      const shape = this.state.allShapes.find(s => s.id === screw.shapeId);
-      
-      // PRIORITY: Use local offset positioning if available and shape exists
-      if (screw.localOffset && shape && shape.body) {
-        DebugLogger.logPhysics(`🔧 ScrewPhysicsService: Using local offset positioning for ${screw.id}`);
-        screw.updateFromShapeBody(shape.body);
-        continue; // Skip anchor body positioning if local offset works
-      }
-
-      // FALLBACK: Use anchor body positioning
-      const anchorBody = screw.anchorBody;
-      if (anchorBody) {
-        // Use anchor body position directly - this is the most reliable method
-        screw.position.x = anchorBody.position.x;
-        screw.position.y = anchorBody.position.y;
-      } else {
-        // FALLBACK: Use constraint-based positioning
-        const constraint = screw.constraint;
-        if (constraint && constraint.bodyA) {
-          const shapeBody = constraint.bodyA;
-          const offsetX = constraint.pointA?.x || 0;
-          const offsetY = constraint.pointA?.y || 0;
-
-          // Transform local constraint coordinates to world coordinates
-          const cos = Math.cos(shapeBody.angle);
-          const sin = Math.sin(shapeBody.angle);
-
-          // Apply rotation to the local offset and add to body position
-          screw.position.x = shapeBody.position.x + (offsetX * cos - offsetY * sin);
-          screw.position.y = shapeBody.position.y + (offsetX * sin + offsetY * cos);
-          
-          DebugLogger.logPhysics(`🔄 Updated screw ${screw.id} position: body=(${shapeBody.position.x.toFixed(1)}, ${shapeBody.position.y.toFixed(1)}), angle=${(shapeBody.angle * 180 / Math.PI).toFixed(1)}°, offset=(${offsetX.toFixed(1)}, ${offsetY.toFixed(1)}), final=(${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)})`);
-        }
-      }
-    }
-    
-    // Debug logging for single-screw composite bodies
-    this.logSingleScrewCompositeBodies();
-  }
-
-  /** Diagnostic-only: logs single-screw composite body alignment when physics debug is on. */
-  private logSingleScrewCompositeBodies(): void {
-    if (DEBUG_CONFIG.logPhysicsDebug) {
-      for (const shape of this.state.allShapes) {
-        const shapeScrews = this.getScrewsForShape(shape.id).filter(s => !s.isCollected && !s.isBeingCollected && !s.isInContainer);
-        if (shapeScrews.length === 1 && shape.isComposite && shape.body && !shape.body.isStatic) {
-          const screw = shapeScrews[0];
-          const constraint = this.state.constraints.get(screw.id);
-          if (constraint) {
-            const distance = Math.sqrt(
-              Math.pow(screw.position.x - shape.body.position.x, 2) +
-              Math.pow(screw.position.y - shape.body.position.y, 2)
-            );
-            DebugLogger.logPhysics(`🔄 Composite ${shape.id}: body=(${shape.body.position.x.toFixed(1)}, ${shape.body.position.y.toFixed(1)}), angle=${(shape.body.angle * 180 / Math.PI).toFixed(1)}°, screw=(${screw.position.x.toFixed(1)}, ${screw.position.y.toFixed(1)}), distance=${distance.toFixed(1)}`);
-          }
         }
       }
     }
