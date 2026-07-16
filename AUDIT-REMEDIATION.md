@@ -5,10 +5,11 @@
 > **Severity Filter**: all · **Branch**: `fix/audit-remediation` (base `a361369`)
 > **Final gate**: `make checkall` ✅ (lint 0/0, typecheck clean, **114/114 tests**, build success)
 
-## Commits (23)
-**Initial + extended pass (12):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
-**Tier-D execution pass (7):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation · `485cbb5` report update · `fccf47c` QA-006 (LayerScrewReadinessTracker extraction) · `20b25a0` QA-003 (ButtonStyles strategy registry).
+## Commits (26)
+**Initial + extended pass (11):** `f86ce18` Phase 2 · `cd0ee12` Phase 3 + config · `8d5ef2f` SEC-002 · `8330264` report · `8eff2b8` ARC-006 · `222a9e7` ARC-013 · `5b70c63` Wave 3 (ARC-017/QA-008/ARC-023+QA-005/DOC-010) · `7724f3f` ARC-024 · `d3b3916` ARC-010 · `bb9c775`/`9b98df4` report + CSP followup.
+**Tier-D execution pass (8):** `d737b1b` ARC-007 (remove executeIfActive) · `718aeed` ARC-009/022 (useSyncExternalStore + start-screen SoT) · `7bac0e0` ARC-021 (GameCanvas color palette) · `b980693` fix restart level-regen · `5e305ce` deterministic per-level generation · `485cbb5` report update · `fccf47c` QA-006 (LayerScrewReadinessTracker extraction) · `20b25a0` QA-003 (ButtonStyles strategy registry).
 **QA-003 hotspot pass (3):** `4c7c68a` generateDimensions (cc 36→≤20, category registry) · `65b1b01` getPerimeterPoints (cc 30→≤20, pure fns) · `b711f19` isCircleIntersectingShape (cc 29→16, debug-gate hoist + Set).
+**Report updates (4):** `a940658` · `9e84845` · `7fb2984` · this commit (inter-pass status snapshots).
 
 ---
 
@@ -104,6 +105,6 @@ The genuinely large refactors the audit classified as long-term; they need chara
 
 ## Next Steps
 
-1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (23 commits, 122 files changed) is ready to review/merge — **not pushed** (awaiting confirmation). This session's 3 QA-003 refactors are behavior-preserving and characterization-test-pinned; add them to the merge-time play-test alongside the prior behavioral changes.
+1. **Merge-readiness**: the behavioral changes above are play-tested; branch `fix/audit-remediation` (26 commits, 122 files changed) is ready to review/merge — **not pushed** (awaiting confirmation). This session's 3 QA-003 refactors are behavior-preserving and characterization-test-pinned; add them to the merge-time play-test alongside the prior behavioral changes.
 2. **Resume Tier-D** (fresh session, per user): QA-003 (11 hotspots left — the top-3 cc offenders are now done; next: `ShapeEditorManager.createShape` cc 28, `ScrewEventHandler.handleRemainingScrewCountsRequested` 27, `ScrewManager.handleScrewClicked` 27), QA-006 (remaining manager splits), QA-004 (`PropertyPanel`). Pattern that worked: characterization test up front → behavior-preserving extract/registry → verify gate → commit → play-test core-logic changes. QA-004 also unblocks the ARC-009 eslint rule.
 3. **Re-run `/audit`** to refresh AUDIT.md against current state.
