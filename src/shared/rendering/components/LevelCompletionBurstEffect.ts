@@ -7,8 +7,7 @@ import { Vector2 } from '@/types/game';
 import { AnimationState } from '@/shared/utils/AnimationUtils';
 import { GeometryRenderer } from '@/shared/rendering/core/GeometryRenderer';
 import { applyEasing } from '@/shared/utils/EasingFunctions';
-import { DEBUG_CONFIG, ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
-import { DebugLogger } from '@/shared/utils/DebugLogger';
+import { ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
 
 /**
  * Configuration for the burst effect
@@ -62,8 +61,6 @@ interface BurstParticle {
   targetPosition: Vector2;
   /** Current position */
   currentPosition: Vector2;
-  /** Direction angle in radians */
-  angle: number;
   /** Particle size */
   size: number;
   /** Current opacity */
@@ -118,10 +115,6 @@ interface EffectAnimationState extends AnimationState {
   sparkleParticles: SparkleParticle[];
   /** Wave text letters */
   waveTextLetters: WaveTextLetter[];
-  /** Center position of the effect */
-  centerPosition: Vector2;
-  /** Text center position for wave text */
-  textCenterPosition: Vector2;
 }
 
 /**
@@ -131,7 +124,6 @@ interface EffectAnimationState extends AnimationState {
 export class LevelCompletionBurstEffect {
   private animationState: EffectAnimationState | null = null;
   private config: Required<BurstEffectConfig>;
-  private hasLoggedFirstRender = false;
 
   /**
    * Create a new burst effect
@@ -140,7 +132,6 @@ export class LevelCompletionBurstEffect {
   constructor(config: BurstEffectConfig = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
     
-    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 LevelCompletionBurstEffect created with config:', this.config);
   }
 
   /**
@@ -148,7 +139,6 @@ export class LevelCompletionBurstEffect {
    * @param centerPosition - Center point for the effect
    */
   start(centerPosition: Vector2): void {
-    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Starting burst effect at:', centerPosition);
 
     // Create burst particles in radial pattern
     const burstParticles: BurstParticle[] = [];
@@ -163,7 +153,6 @@ export class LevelCompletionBurstEffect {
         startPosition: { ...centerPosition },
         targetPosition: { x: targetX, y: targetY },
         currentPosition: { ...centerPosition },
-        angle,
         size: this.config.burstParticleSize * (0.8 + Math.random() * 0.4),
         opacity: 1,
         color: this.getRandomBurstColor(),
@@ -195,23 +184,15 @@ export class LevelCompletionBurstEffect {
 
     // Create wave text letters for "COMPLETE"
     const waveTextLetters = this.createWaveTextLetters(centerPosition);
-    
-    DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, `🎆 Created ${waveTextLetters.length} wave text letters for "COMPLETE"`);
 
     // Initialize animation state
     this.animationState = {
       isActive: true,
       progress: 0,
-      startTime: Date.now(),
       duration: this.config.duration,
       burstParticles,
       sparkleParticles,
       waveTextLetters,
-      centerPosition: { ...centerPosition },
-      textCenterPosition: { 
-        x: centerPosition.x, 
-        y: centerPosition.y - 20 // Position text closer to the burst center
-      },
     };
   }
 
@@ -277,10 +258,7 @@ export class LevelCompletionBurstEffect {
     
     if (progress >= textStartTime) {
       const textProgress = Math.min(1, (progress - textStartTime) / (textEndTime - textStartTime));
-      
-      // Debug text timing occasionally
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects && Math.random() < 0.05, `🎆 Text update: progress=${progress.toFixed(3)}, textProgress=${textProgress.toFixed(3)}, startTime=${textStartTime}, endTime=${textEndTime}`); // 5% chance
-      
+
       for (const letter of this.animationState.waveTextLetters) {
         // Wave animation with sine wave and phase offset
         const wavePhase = progress * this.config.textWaveFrequency * Math.PI * 2 + letter.phaseOffset;
@@ -305,9 +283,7 @@ export class LevelCompletionBurstEffect {
     // Check if effect is complete
     if (this.animationState.progress >= 1) {
       this.animationState.isActive = false;
-      
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Burst effect completed');
-      
+
       return true;
     }
 
@@ -323,12 +299,6 @@ export class LevelCompletionBurstEffect {
       return;
     }
     
-    // Debug logging for first render
-    if (DEBUG_CONFIG.logLevelCompletionEffects && !this.hasLoggedFirstRender) {
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 LevelCompletionBurstEffect.render() called - effect is active');
-      this.hasLoggedFirstRender = true;
-    }
-
     // Render burst particles
     for (const particle of this.animationState.burstParticles) {
       if (particle.opacity > 0.05) { // Early culling for better performance
@@ -375,25 +345,6 @@ export class LevelCompletionBurstEffect {
    */
   isActive(): boolean {
     return this.animationState?.isActive || false;
-  }
-
-  /**
-   * Get the current progress of the effect (0-1)
-   * @returns progress value or 0 if not active
-   */
-  getProgress(): number {
-    return this.animationState?.progress || 0;
-  }
-
-  /**
-   * Stop the effect immediately
-   */
-  stop(): void {
-    if (this.animationState) {
-      this.animationState.isActive = false;
-      
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Burst effect stopped');
-    }
   }
 
   /**
@@ -473,14 +424,7 @@ export class LevelCompletionBurstEffect {
    */
   private renderWaveText(ctx: CanvasRenderingContext2D): void {
     if (!this.animationState || this.animationState.waveTextLetters.length === 0) {
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, '🎆 Wave text render skipped - no animation state or letters');
       return;
-    }
-
-    // Debug: Log wave text state periodically
-    if (DEBUG_CONFIG.logLevelCompletionEffects && Math.random() < 0.1) { // 10% chance to log
-      const maxOpacity = Math.max(...this.animationState.waveTextLetters.map(l => l.opacity));
-      DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects, `🎆 Wave text render: ${this.animationState.waveTextLetters.length} letters, max opacity: ${maxOpacity.toFixed(3)}, progress: ${this.animationState.progress.toFixed(3)}`);
     }
 
     // Set up text styling
@@ -493,10 +437,7 @@ export class LevelCompletionBurstEffect {
     for (const letter of this.animationState.waveTextLetters) {
       if (letter.opacity > 0.01) {
         const y = letter.baseY + letter.waveOffset;
-        
-        // Debug log first letter occasionally
-        DebugLogger.logConditional(DEBUG_CONFIG.logLevelCompletionEffects && letter.character === 'C' && Math.random() < 0.05, `🎆 Rendering letter '${letter.character}' at (${letter.x.toFixed(1)}, ${y.toFixed(1)}) with opacity ${letter.opacity.toFixed(3)}`);
-        
+
         // Use CSS alpha format instead of hex for better compatibility
         const opacity = Math.max(0.3, letter.opacity); // Ensure better visibility
         const fillColor = `rgba(46, 204, 113, ${opacity})`; // Professional green
