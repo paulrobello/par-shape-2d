@@ -14,6 +14,7 @@ export class GameAudio {
   private effectsGain?: GainNode;
   private readonly buffers = new Map<Track, AudioBuffer>();
   private readonly loading = new Set<Track>();
+  private readonly pendingUntil = new Map<Cue, number>();
   private readonly active = new Set<AudioBufferSourceNode>();
   private readonly lastPlayed = new Map<Cue, number>();
   private music?: { source: AudioBufferSourceNode; gain: GainNode; startedAt: number };
@@ -37,7 +38,12 @@ export class GameAudio {
       const context = this.context;
       void context.resume().then(() => {
         if (this.disposed) return;
-        if (this.effectsVolume) for (const cue of effects) void this.load(cue, context);
+        if (this.effectsVolume) {
+          for (const cue of effects) {
+            if (this.buffers.has(cue)) this.playPending(cue);
+            else void this.load(cue, context);
+          }
+        }
         if (this.musicVolume) void this.load('workshop', context);
         this.startMusic();
       }).catch(() => { /* A later gesture can retry a blocked resume. */ });
@@ -57,6 +63,7 @@ export class GameAudio {
       if (this.disposed) return;
       this.buffers.set(track, buffer);
       if (track === 'workshop') this.startMusic();
+      else this.playPending(track);
     } catch {
       // A failed cue is retried on the next unlock, never on every screw tap.
     } finally {
@@ -112,10 +119,22 @@ export class GameAudio {
     this.music = undefined;
   }
 
+  private playPending(cue: Cue): void {
+    const deadline = this.pendingUntil.get(cue);
+    this.pendingUntil.delete(cue);
+    if (deadline !== undefined && performance.now() <= deadline) this.play(cue);
+  }
+
   public play(cue: Cue): void {
     const context = this.context;
     const buffer = this.buffers.get(cue);
-    if (!context || context.state !== 'running' || !buffer || !this.effectsGain || !this.effectsVolume) return;
+    if (!context || !this.effectsGain || !this.effectsVolume) return;
+    if (!buffer || context.state !== 'running') {
+      // Late taps are misleading. Result cues can still play over their result screen.
+      const graceMs = cue === 'win' || cue === 'loss' ? 800 : 120;
+      this.pendingUntil.set(cue, performance.now() + graceMs);
+      return;
+    }
     // Several transfers can arrive in the same frame. Avoid stacking identical transients.
     if (this.active.size >= MAX_EFFECTS || context.currentTime - (this.lastPlayed.get(cue) ?? -1) < 0.045) return;
     const source = context.createBufferSource();
@@ -135,6 +154,7 @@ export class GameAudio {
     }
     this.active.clear();
     this.lastPlayed.clear();
+    this.pendingUntil.clear();
   }
 
   public dispose(): void {

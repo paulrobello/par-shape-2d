@@ -149,3 +149,24 @@ it('lets effects play while music loads and retries only the failed file', async
   expect(context.sources[1]?.loop).toBe(true);
   audio.dispose();
 });
+
+it.each([
+  { delay: 60, stopped: false, expected: 1 },
+  { delay: 500, stopped: false, expected: 0 },
+  { delay: 60, stopped: true, expected: 0 },
+])('only plays the latest fresh tap on first decode ($delay ms, stopped $stopped)', async ({ delay, stopped, expected }) => {
+  const context = new FakeContext();
+  vi.stubGlobal('AudioContext', class { public constructor() { return context as unknown as this; } });
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  vi.stubGlobal('fetch', vi.fn(async () => response));
+  const audio = new GameAudio();
+  audio.unlock();
+  audio.play('release');
+  audio.play('release');
+  if (stopped) audio.stopEffects();
+  now.mockReturnValue(delay);
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  expect(context.decodeAudioData).toHaveBeenCalledTimes(7);
+  expect(context.sources).toHaveLength(expected);
+  audio.dispose();
+});
