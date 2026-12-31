@@ -15,7 +15,7 @@
 ## Build, Test, and Development Commands
 - `npm run dev` – Start local dev server (Turbopack) on 0.0.0.0. Note: in headless/CI, `dev`/`start` can hang; validate via lint+build.
 - `npm run build` – Production build. Run after changes to verify.
-- `npm start` – Serve production build (local usage only).
+- Serve `out/` with a static server to preview the production export.
 - `npm run lint` – ESLint (Next core‑web‑vitals + TS). Fix before PR.
 - `node scripts/size_report.js` – Generate `size_report.md` for `src/` sizes.
 - `uv run count_console_logs.py` – Example Python utility execution (uses `uv`).
@@ -29,7 +29,7 @@
 - Events: type new events and document them in `docs/`.
 
 ## Testing Guidelines
-- No formal test runner yet. Use manual scenarios + fixtures in `test_shapes/`.
+- Run Vitest with `npm test`. Use `make checkall` for the CI gate and `test_shapes/` for manual scenarios.
 - Run dev, enable debug: press `D`. Useful keys: `C` (complete), `G` (game over),
   `R` (restart), `Shift+Click` (force screw removal).
 - If adding tests, colocate as `*.test.ts` next to the module and keep pure logic
@@ -38,7 +38,7 @@
 ## Commit & Pull Request Guidelines
 - Use Conventional Commits: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:` (see history).
   Example: `feat(editor): add grid snapping to draw tool`.
-- Before opening a PR: run `npm run lint && npm run build`.
+- Run `make checkall` before opening a PR.
 - PRs must include: concise description, linked issues (`Closes #123`),
   screenshots/video for UI, manual test steps, and linter clean.
 - Update docs for architectural or event changes (`docs/*`). Keep PRs small and focused.

@@ -4,14 +4,16 @@ Contributions are welcome. This guide covers the human-facing workflow; agent-sp
 
 ## Prerequisites
 
-- Node.js 22 (matches the deploy workflow; use a version manager such as `nvm`/`fnm` if needed)
-- npm (bundled with Node)
+- Node.js 22.22.2 or later in the 22.x series, or Node.js 24.15+
+- npm 12.2.3 (project version)
 
 ## Setup
 
 ```bash
-npm install
+npm ci
 ```
+
+The root project runs ESLint 10 and TypeScript 7. The private `tools/eslint-config` workspace supplies compatible plugin peers for Next.js. Keep its TypeScript 6 compiler API isolated from the native project compiler. A strict install with `npm ci --strict-peer-deps` checks that separation.
 
 ## Development
 
@@ -25,14 +27,14 @@ npm run build      # Production build — use this to verify changes
 The verification gate before opening a pull request:
 
 ```bash
-npm run lint && npm run typecheck && npm run build
+make checkall
 ```
 
-> **Note:** `npm run dev` and `npm start` open long-running servers and can hang headless shells. Validate changes with `lint`, `typecheck`, and `build` instead.
+The production build is a static export. Serve the contents of `out/` for a local preview.
 
 ## Testing
 
-There is no formal test runner wired into the gate yet. Until there is:
+Run `npm test` for Vitest. The CI gate also runs lint, type checking and the static build.
 
 - Use the manual scenarios and fixtures under `test_shapes/`.
 - In-game, press **D** to enable debug mode. Useful debug keys: **C** (complete level), **G** (game over), **R** (restart), **Shift+Click** (force screw removal).
@@ -55,7 +57,7 @@ Common prefixes: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf`, `st
 ## Pull Requests
 
 - Keep PRs small and focused.
-- Before opening: run `npm run lint && npm run typecheck && npm run build`.
+- Before opening: run `make checkall`.
 - Include:
   - A concise description of what changed and why.
   - Linked issues (for example, `Closes #123`).
