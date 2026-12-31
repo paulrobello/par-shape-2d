@@ -328,22 +328,14 @@ export class LayerManager extends BaseSystem {
     if (this.getIsDestroyed()) return;
     if (layer.isGenerated) return;
 
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 GENERATING SHAPES FOR LAYER ${layer.id}:
-        - Index: ${layer.index}
-        - Visible: ${layer.isVisible}
-        - Bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width.toFixed(0)}, ${layer.bounds.height.toFixed(0)})
-        - Virtual game size: ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
-
     const shapeCount = randomIntBetween(
       GAME_CONFIG.shapes.minPerLayer,
       GAME_CONFIG.shapes.maxPerLayer
     );
 
-    DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `🎯 Will generate ${shapeCount} shapes for layer ${layer.id}`);
 
     // Track expected number of shapes for this layer
     this.screwReadinessTracker.setExpectedShapeCount(layer.id, shapeCount);
-    DebugLogger.logProgress(`🎯 LayerManager: Set expected shapes for ${layer.id}: ${shapeCount}`);
     
     // Get existing shapes in the layer to avoid overlap
     const existingShapesInLayer = layer.getAllShapes();
@@ -376,10 +368,6 @@ export class LayerManager extends BaseSystem {
         const withinBounds = isShapeStrictlyWithinBounds(shapeBounds, layer.bounds);
         
         if (withinBounds) {
-          DebugLogger.logConditional(DEBUG_CONFIG.logShapePositioning, `✅ Created shape ${shape.id} in layer ${layer.id} at (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
-              - Layer visible: ${layer.isVisible}
-              - Shape bounds: (${shapeBounds.x.toFixed(1)}, ${shapeBounds.y.toFixed(1)}, ${shapeBounds.width.toFixed(1)}, ${shapeBounds.height.toFixed(1)})
-              - Screws: ${shape.getAllScrews().length}`);
           shapes.push(shape);
           layer.addShape(shape);
           shapeCreated = true;
@@ -394,7 +382,6 @@ export class LayerManager extends BaseSystem {
           });
           
           // Emit physics body added event
-          DebugLogger.logProgress(`🚀 LayerManager: Emitting physics:body:added event for shape ${shape.id} with ${shape.screws.length} screws already`);
           this.emit({
             type: 'physics:body:added',
             timestamp: Date.now(),
@@ -407,17 +394,6 @@ export class LayerManager extends BaseSystem {
           // NOTE: For composite bodies, we only add the parent body to the physics world
           // Individual parts should NOT be added separately - Matter.js handles them automatically
         } else {
-          // Shape was created but is out of bounds - need to clean it up properly
-          const screwCount = shape.getAllScrews().length;
-          if (DEBUG_CONFIG.logShapeCreation) {
-            console.warn(`⚠️ Shape ${shape.id} created with ${screwCount} screws but failed strict bounds check:
-              Shape bounds: (${shapeBounds.x.toFixed(1)}, ${shapeBounds.y.toFixed(1)}, ${shapeBounds.width.toFixed(1)}, ${shapeBounds.height.toFixed(1)})
-              Layer bounds: (${layer.bounds.x}, ${layer.bounds.y}, ${layer.bounds.width}, ${layer.bounds.height})
-              Position: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})
-              Attempt ${attempt + 1}/20`);
-          }
-
-          // Dispose of the shape to clean up any resources (including screws)
           shape.dispose();
         }
       }
@@ -687,7 +663,6 @@ export class LayerManager extends BaseSystem {
       this.state.totalLayersForLevel = getTotalLayersForLevel(levelNumber);
 
       // Generate ALL layers for the level upfront, but only make some visible
-      DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Generating all ${this.state.totalLayersForLevel} layers for level ${levelNumber}`);
 
       for (let i = 0; i < this.state.totalLayersForLevel; i++) {
         // Create ALL layers with fade-in capability
@@ -716,7 +691,6 @@ export class LayerManager extends BaseSystem {
       // Update layer visibility to emit final LayersUpdatedEvent after all layers are initialized
       this.updateLayerVisibility();
 
-      DebugLogger.logLayer(`Initialized level ${levelNumber} with ${this.state.totalLayersForLevel} total layers. ${GAME_CONFIG.layer.maxVisible} visible initially.`);
     } finally {
       endLevelRng();
     }
