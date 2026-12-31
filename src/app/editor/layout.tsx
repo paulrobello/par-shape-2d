@@ -1,15 +1,21 @@
 import { Metadata } from 'next';
 import EditorLayoutClient from './EditorLayoutClient';
+import { editorMetadata, editorStructuredData } from '../metadata';
 
-export const metadata: Metadata = {
-  title: 'Shape Editor - PAR Shape 2D',
-  description: 'Create and edit shapes for PAR Shape 2D game',
-};
+export const metadata: Metadata = editorMetadata;
 
 export default function EditorLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <EditorLayoutClient>{children}</EditorLayoutClient>;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(editorStructuredData) }}
+      />
+      <EditorLayoutClient>{children}</EditorLayoutClient>
+    </>
+  );
 }

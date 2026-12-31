@@ -1,5 +1,6 @@
 import { Icon } from '@/components/Icon';
 import type { GameUiSnapshot } from './gameStore';
+import { InstallGame } from '@/components/launch/InstallGame';
 import { PuzzleArt } from './PuzzleArt';
 
 interface ScreenProps {
@@ -36,6 +37,7 @@ export function GameScreens({ ui, onPlay, onPause, onRetry, onNext, onDebug, blo
             <p>Each tray holds up to three screws. Unmatched screws wait in the five spare slots. If every slot fills, you have five seconds to free one.</p>
             <p className="shortcut-help">Arrow keys cycle through exposed screws. Enter removes one. Space pauses the game.</p>
           </details>
+          <InstallGame />
         </div>
         <small>Created entirely with Claude Code AI by Paul Robello</small>
       </section>

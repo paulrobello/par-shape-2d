@@ -13,6 +13,7 @@ import { getTheme } from '@/editor/utils/theme';
 import { ToolPalette } from '@/editor/components/ToolPalette';
 import { DrawingOverlay } from '@/editor/components/DrawingOverlay';
 import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
+import { UpdateNotice } from '@/components/launch/UpdateNotice';
 import './editor.css';
 
 const wideScreen = '(min-width: 900px)';
@@ -90,6 +91,7 @@ export function EditorCanvas() {
         setDropping(false);
         if (editor) loadShape(editor, event.dataTransfer.files[0]);
       }}>
+      <UpdateNotice hasUnsavedChanges={dirty} />
       <header className="editor-toolbar">
         <div className="editor-heading">
           <Link className="ui-button" title="Back to game" aria-label="Back to game" href="/"

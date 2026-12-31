@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "@/components/launch/launch.css";
+import { gameMetadata, BRAND_COLOR } from "./metadata";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -12,14 +14,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "PAR Shape 2D",
-  description: "2D physics puzzle game - Remove screws to clear shapes",
-};
+export const metadata: Metadata = gameMetadata;
 
 export const viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: BRAND_COLOR,
+  colorScheme: "dark",
   viewportFit: "cover", // This allows the app to extend into safe areas
 };
 

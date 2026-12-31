@@ -163,6 +163,12 @@ make checkall        # Lint, typecheck, export and run Vitest
 
 Serve `out/` with a static server to preview the production build. See [Contributing](./CONTRIBUTING.md).
 
+## App icons and link previews
+
+The game and editor have separate canonical URLs, share images and structured data. The install manifest points to the game and includes an editor shortcut. The app checks for releases and offers **Reload** or **Later** without interrupting play. Installing the app still requires a connection.
+
+Run `npm run icons` with librsvg installed to regenerate the ICO and PNG files from `public/favicon.svg`. For new share cards, run `npm run build` and `npm run share-images` with Playwright Chromium installed on a GPU host. Set `CHROMIUM_PATH` to use an existing Chromium binary. Rebuild to include the new images in `out/` and run `node scripts/verify-launch.mjs` for the browser checks.
+
 ## Deployment
 
 The site is deployed as a static export to GitHub Pages at **[screws.pardev.net](https://screws.pardev.net)**.

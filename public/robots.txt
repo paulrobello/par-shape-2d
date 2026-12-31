@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://screws.pardev.net/sitemap.xml

@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
+    "icons": "node scripts/icons.mjs",
+    "share-images": "node scripts/share-images.mjs",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -29,6 +31,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.17.0",
+    "playwright": "1.66.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
