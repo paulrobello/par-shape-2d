@@ -29,7 +29,8 @@ const statusText: Record<Status, string> = {
 type Action = 'local' | 'cloud' | 'logout' | 'delete' | 'recovery' | number;
 
 function summary(progress: Checkpoint): string {
-  return `Level ${progress.level} · ${progress.totalScore.toLocaleString()} points`;
+  const label = progress.completed ? 'Game complete' : `Level ${progress.level}`;
+  return `${label} · ${progress.totalScore.toLocaleString()} points`;
 }
 
 function recovery(): Checkpoint | null {

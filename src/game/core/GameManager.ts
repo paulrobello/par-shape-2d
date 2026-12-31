@@ -4,6 +4,7 @@
  */
 
 import { BaseSystem } from './BaseSystem';
+import { MAX_LEVEL } from '../saves/checkpoint';
 import { GameLoop } from './GameLoop';
 import { EventBus } from '../events/EventBus';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
@@ -365,7 +366,9 @@ export class GameManager extends BaseSystem {
 
   public nextLevel(): void {
     this.focusedScrew = null;
-    if (this.stateManager.isLevelComplete()) EventEmissionUtils.emit(this.eventBus, 'next:level:requested');
+    if (!this.stateManager.isLevelComplete()) return;
+    if (this.stateManager.getCurrentLevel() === MAX_LEVEL) this.restart();
+    else EventEmissionUtils.emit(this.eventBus, 'next:level:requested');
   }
 
   /**

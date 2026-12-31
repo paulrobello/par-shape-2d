@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameStateCore } from '../core/GameStateCore';
 import { SaveLoadManager } from '../core/managers/SaveLoadManager';
 import { EventBus } from '../events/EventBus';
-import { CHECKPOINT_KEY, decodeCheckpoint, INITIAL, isCheckpoint, readCheckpoint, RECOVERY_KEY, writeCheckpoint } from './checkpoint';
+import { CHECKPOINT_KEY, decodeCheckpoint, INITIAL, isCheckpoint, MAX_LEVEL, readCheckpoint, RECOVERY_KEY, writeCheckpoint } from './checkpoint';
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -21,6 +21,10 @@ describe('level checkpoints', () => {
     }
     expect(isCheckpoint(INITIAL)).toBe(true);
     expect(() => decodeCheckpoint('{')).toThrow();
+    expect(isCheckpoint({ level: 1, totalScore: 0, completed: true })).toBe(false);
+    expect(isCheckpoint({ level: MAX_LEVEL, totalScore: 0, completed: true })).toBe(true);
+    expect(decodeCheckpoint(JSON.stringify({ gameState: { currentLevel: MAX_LEVEL, levelComplete: true, totalScore: 7 } })))
+      .toEqual({ level: MAX_LEVEL, totalScore: 7, completed: true });
   });
 
   it('reads the old local format without reviving trays from a different board', () => {
@@ -106,6 +110,34 @@ describe('game progress', () => {
     expect(() => saves.replace(INITIAL)).toThrow('newer device checkpoint');
     expect(readCheckpoint(localStorage)).toEqual(newer);
     expect(saves.getSnapshot().progress).toEqual(newer);
+    saves.destroy();
+  });
+
+  it('keeps the final checkpoint at level 1000 and does not bank replay points', async () => {
+    const bus = new EventBus();
+    const core = new GameStateCore(bus);
+    const saves = new SaveLoadManager(bus);
+    await core.initialize();
+    await saves.initialize();
+    saves.replace({ level: MAX_LEVEL, totalScore: 890 });
+    core.startGame(saves.getSnapshot().progress);
+    bus.emit({ type: 'container:filled', containerIndex: 0, color: 'red', screws: ['last'] });
+    bus.emit({ type: 'level:win:condition:met', totalScrews: 1, finalProgress: 100 });
+    expect(readCheckpoint(localStorage)).toEqual({ level: MAX_LEVEL, totalScore: 900, completed: true });
+    core.restartLevel();
+    bus.emit({ type: 'container:filled', containerIndex: 0, color: 'red', screws: ['retry'] });
+    bus.emit({ type: 'level:win:condition:met', totalScrews: 1, finalProgress: 100 });
+    expect(core.getState().totalScore).toBe(900);
+    core.startGame(saves.getSnapshot().progress);
+    bus.emit({ type: 'container:filled', containerIndex: 1, color: 'green', screws: ['a'] });
+    bus.emit({ type: 'level:win:condition:met', totalScrews: 1, finalProgress: 100 });
+
+    expect(core.getState()).toMatchObject({ currentLevel: MAX_LEVEL, totalScore: 900, levelScore: 10 });
+    expect(saves.getSnapshot().progress).toEqual({ level: MAX_LEVEL, totalScore: 900, completed: true });
+    expect(readCheckpoint(localStorage)).toEqual({ level: MAX_LEVEL, totalScore: 900, completed: true });
+    core.nextLevel();
+    expect(core.getState().currentLevel).toBe(MAX_LEVEL);
+    core.destroy();
     saves.destroy();
   });
 

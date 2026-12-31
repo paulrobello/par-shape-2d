@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from '@/game/saves/checkpoint';
 import { useCloudControls } from '@/components/cloud/CloudSaves';
 import type { SaveLoadManager } from '@/game/core/managers/SaveLoadManager';
 import { Icon } from '@/components/Icon';
@@ -31,6 +32,8 @@ function EditorLink() {
 
 export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, onNext, onDebug, blocked, countdown, audio, onAudioChange, onPreview, onTestEffect }: ScreenProps) {
   const { progress, controls } = useCloudControls(saves, ui.everStarted, onRestore);
+  const final = ui.currentLevel === MAX_LEVEL;
+  const playLabel = progress.completed ? 'Replay final level' : progress.level > 1 ? `Play level ${progress.level}` : 'Play';
   const preferences = (
     <div className="game-preferences">
       {controls}
@@ -43,9 +46,9 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
         <div className="title-content">
           <PuzzleArt />
           <h1>PAR Shape <span>2D</span></h1>
-          <p>Remove exposed screws to fill matching color trays and clear the board.</p>
+          <p>{progress.completed ? 'All 1,000 levels cleared. Replay the final puzzle for practice.' : 'Remove exposed screws to fill matching color trays and clear the board.'}</p>
           <div className="play-actions">
-            <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> {progress.level > 1 ? `Play level ${progress.level}` : 'Play'}</button>
+            <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> {playLabel}</button>
             <EditorLink />
             {preferences}
           </div>
@@ -67,11 +70,12 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
       <section className="game-sheet victory" aria-labelledby="win-title">
         <div className="sheet-content">
           <VictoryArt />
-          <h2 id="win-title" role="status">Level {ui.currentLevel} <span>complete!</span></h2>
+          <h2 id="win-title" role="status">{final ? 'Game' : `Level ${ui.currentLevel}`} <span>complete!</span></h2>
           <VictoryScores earned={ui.levelScore} total={ui.totalScore} />
+          {final && <p>All 1,000 levels cleared. Practice replays keep your final score.</p>}
           <div className="play-actions" inert={!ui.levelComplete}>
             <button className="ui-button primary" onClick={onNext}>
-              Next level <Icon name="next" />
+              {final ? 'Replay final level' : 'Next level'} <Icon name={final ? 'again' : 'next'} />
             </button>
             <EditorLink />
             {preferences}

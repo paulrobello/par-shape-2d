@@ -11,8 +11,8 @@ const remote = new Map();
 const errors = [];
 let writes = 0;
 
-async function device(level, mobile = false) {
-  const user = { userId: 'player-a', email: 'player-a@example.test' };
+async function device(level, mobile = false, userId = 'player-a') {
+  const user = { userId, email: userId + '@example.test' };
   const client = { user, signedIn: false, denied: false, offline: false, requests: 0, chooser: 0 };
   const external = async (route, url) => {
     const request = route.request();
@@ -215,6 +215,30 @@ try {
   await a.ready();
   assert.equal((await a.progress()).level, 6);
   assert.equal(JSON.parse(remote.get('player-a').payload).value.level, 6);
+  const last = await device(1000, false, 'finisher');
+  await last.click('Use this device');
+  await last.click('Confirm');
+  await last.ready();
+  await last.click('Close cloud saves');
+  await last.click('Play level 1000');
+  await last.page.waitForFunction(() => JSON.parse(window.render_game_to_text()).screws.length > 0);
+  await last.page.keyboard.press('d');
+  const finalWrite = last.page.waitForResponse(response => response.url() === service + '/api/mutate');
+  await last.page.keyboard.press('c');
+  await finalWrite;
+  const finished = { level: 1000, totalScore: 100000, completed: true };
+  assert.deepEqual(await last.progress(), finished);
+  assert.deepEqual(JSON.parse(remote.get('finisher').payload).value, finished);
+  await last.button('Replay final level').waitFor();
+  await last.page.keyboard.press('Enter');
+  await last.page.waitForFunction(() => {
+    const state = JSON.parse(window.render_game_to_text());
+    return state.currentLevel === 1000 && !state.levelComplete && !state.levelWon && state.screws.length;
+  });
+  await last.page.reload();
+  await last.button('Replay final level').waitFor();
+  assert.deepEqual(await last.progress(), finished);
+  console.log('Final checkpoint sync, replay and reload passed.');
   assert.deepEqual(errors, []);
   console.log('Two devices, account isolation, opt-in, preview, stale restore, offline retry, sign-out and deletion passed.');
 } finally {

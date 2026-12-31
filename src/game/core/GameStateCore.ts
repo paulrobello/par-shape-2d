@@ -3,7 +3,7 @@
  * Handles only essential game state, scoring, and level management
  */
 
-import type { Checkpoint } from '../saves/checkpoint';
+import { MAX_LEVEL, type Checkpoint } from '../saves/checkpoint';
 import { BaseSystem } from './BaseSystem';
 import { EventBus } from '../events/EventBus';
 import { GameState as IGameState, Level } from '@/types/game';
@@ -26,6 +26,7 @@ export class GameStateCore extends BaseSystem {
   private level: Level;
   private hasUnsavedChanges = false;
   private isResetting = false;
+  private finalLevelCompleted = false;
 
   constructor(eventBus: EventBus) {
     super(eventBus, 'GameStateCore');
@@ -168,15 +169,17 @@ export class GameStateCore extends BaseSystem {
 
     // Add level score to total score once when level is completed
     this.state.levelComplete = true;
-    this.state.totalScore += this.state.levelScore;
+    const bankedScore = this.finalLevelCompleted ? 0 : this.state.levelScore;
+    this.state.totalScore += bankedScore;
+    if (this.state.currentLevel === MAX_LEVEL) this.finalLevelCompleted = true;
 
-    DebugLogger.logGame(`[GameStateCore] Level completed! Added ${this.state.levelScore} to total. New total: ${this.state.totalScore}`);
+    DebugLogger.logGame(`[GameStateCore] Level completed! Added ${bankedScore} to total. New total: ${this.state.totalScore}`);
 
     this.emit({
       type: 'level:transition:completed',
       timestamp: Date.now(),
       level: this.state.currentLevel,
-      score: this.state.levelScore
+      score: bankedScore
     });
 
     this.emit({
@@ -256,6 +259,7 @@ export class GameStateCore extends BaseSystem {
     if (checkpoint) {
       this.state = { ...this.createInitialState(), currentLevel: checkpoint.level, totalScore: checkpoint.totalScore };
       this.level = { ...this.createInitialLevel(), number: checkpoint.level, totalLayers: getTotalLayersForLevel(checkpoint.level) };
+      this.finalLevelCompleted = checkpoint.level === MAX_LEVEL && checkpoint.completed === true;
     }
     this.state.gameStarted = true;
     this.state.gameOver = false;
@@ -315,6 +319,7 @@ export class GameStateCore extends BaseSystem {
    */
   public nextLevel(): void {
     if (this.getIsDestroyed()) return;
+    if (this.state.currentLevel >= MAX_LEVEL) return;
 
     // NOTE: Level score is already added to total score in the level completion flow
     // Do NOT add it again here to prevent duplication
@@ -442,6 +447,7 @@ export class GameStateCore extends BaseSystem {
 
     this.state = this.createInitialState();
     this.level = this.createInitialLevel();
+    this.finalLevelCompleted = false;
 
     this.hasUnsavedChanges = false;
     this.emit({

@@ -1,6 +1,6 @@
 import { BaseSystem } from '../BaseSystem';
 import { EventBus } from '../../events/EventBus';
-import { CHECKPOINT_KEY, decodeCheckpoint, INITIAL, readCheckpoint, writeCheckpoint, type Checkpoint } from '../../saves/checkpoint';
+import { CHECKPOINT_KEY, decodeCheckpoint, INITIAL, MAX_LEVEL, readCheckpoint, writeCheckpoint, type Checkpoint } from '../../saves/checkpoint';
 
 export interface SaveSnapshot {
   progress: Checkpoint;
@@ -28,9 +28,10 @@ export class SaveLoadManager extends BaseSystem {
       this.emit({
         type: 'game:state:request',
         callback: state => {
-          const level = state.currentLevel + 1;
-          if (state.levelComplete && level > this.snapshot.progress.level) {
-            this.save({ level, totalScore: state.totalScore });
+          const isFinalLevel = state.currentLevel === MAX_LEVEL;
+          const level = isFinalLevel ? MAX_LEVEL : state.currentLevel + 1;
+          if (state.levelComplete && !this.snapshot.progress.completed && (isFinalLevel || level > this.snapshot.progress.level)) {
+            this.save({ level, totalScore: state.totalScore, ...(isFinalLevel ? { completed: true } : {}) });
           }
         },
       });
@@ -104,7 +105,7 @@ export class SaveLoadManager extends BaseSystem {
     // A storage event can still be queued when a browser without Web Locks saves.
     const latest = readCheckpoint(localStorage);
     const current = this.snapshot.progress;
-    if (latest.level !== current.level || latest.totalScore !== current.totalScore) {
+    if (latest.level !== current.level || latest.totalScore !== current.totalScore || latest.completed !== current.completed) {
       this.publish({ progress: latest });
       throw new Error('A newer device checkpoint is available');
     }
