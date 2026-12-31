@@ -28,8 +28,8 @@ try {
       preview.className = 'preview';
       const copy = document.createElement('section');
       copy.innerHTML = editor
-        ? '<img src="/favicon.svg" alt=""><h1>Shape<br><em>editor</em></h1><p>Draw a shape. Place screws.<br>See how it moves.</p><b>PAR Shape 2D</b>'
-        : '<img src="/favicon.svg" alt=""><h1>PAR<br>Shape <em>2D</em></h1><p>Match the screws.<br>Let the shapes fall.</p>';
+        ? '<img src="/favicon.svg" alt=""><h1><i class="share-screw" aria-hidden="true"></i>Screw<br><em>Sort</em> <small>Shape editor</small></h1><p>Draw a shape. Place screws.<br>See how it moves.</p>'
+        : '<img src="/favicon.svg" alt=""><h1><i class="share-screw" aria-hidden="true"></i>Screw<br><em>Sort</em></h1><p>Match the screws.<br>Let the shapes fall.</p>';
       const product = document.createElement('div');
       product.className = editor ? 'tools' : 'puzzle';
       product.appendChild(view);
@@ -45,8 +45,11 @@ try {
       .preview img { width:96px; height:96px; margin-bottom:28px; }
       .preview h1 { font-size:103px; line-height:1.01; letter-spacing:-.032em; font-weight:780; }
       .preview em { color:#64e5c5; font-style:normal; }
+      .preview .share-screw { position:relative; display:inline-block; width:52px; height:52px; margin:0 12px 0 2px; border-radius:50%; vertical-align:middle; background:linear-gradient(145deg,#fff 8%,#b4c9d8 48%,#66849c); box-shadow:inset 0 2px 3px #fff,0 4px 8px #06101f99; transform:rotate(-18deg); }
+      .preview .share-screw::before,.preview .share-screw::after { content:''; position:absolute; width:34px; height:8px; top:22px; left:9px; border-radius:3px; background:#263c51; }
+      .preview .share-screw::after { transform:rotate(90deg); }
+      .preview h1 small { display:block; margin-top:10px; color:#9fb9d5; font-size:28px; font-weight:650; letter-spacing:-.01em; }
       .preview p { font-size:33px; color:#d7e6f4; line-height:1.32; margin-top:30px; }
-      .preview b { display:block; font-size:22px; margin-top:28px; color:#9fb9d5; }
       .preview .puzzle,.preview .tools { position:absolute; border-radius:26px; overflow:hidden;
         border:3px solid #547392; box-shadow:0 28px 56px #0007; }
       .preview .puzzle { width:555px; top:51px; left:598px; transform:rotate(5deg); }

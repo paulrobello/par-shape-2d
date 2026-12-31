@@ -11,7 +11,7 @@ try {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   const button = name => page.getByRole('button', { name, exact: true });
   const host = 'https://preview.invalid';
-  const production = 'https://screws.pardev.net';
+  const production = 'https://screw-sort.pardev.net';
   for (const route of ['/', '/editor/']) {
     const editor = route !== '/';
     const response = await page.goto(host + route);

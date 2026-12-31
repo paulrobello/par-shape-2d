@@ -1,8 +1,8 @@
 {
   "id": "/",
   "lang": "en",
-  "name": "PAR Shape 2D",
-  "short_name": "Shape 2D",
+  "name": "Screw Sort",
+  "short_name": "Screw Sort",
   "description": "Remove screws from stacked shapes and let physics clear the board.",
   "start_url": "/",
   "scope": "/",

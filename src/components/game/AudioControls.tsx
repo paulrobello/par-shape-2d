@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 
 import './audio-controls.css';
@@ -41,7 +41,7 @@ function clampVolume(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
 }
 
-export function useAudioSettings(): { settings: AudioSettings; update: (next: AudioSettings) => void } {
+export function useAudioSettings() {
   const [settings, setSettings] = useState<AudioSettings>(() => readAudioSettings());
 
   const update = (next: AudioSettings) => {
@@ -59,7 +59,8 @@ export function useAudioSettings(): { settings: AudioSettings; update: (next: Au
     }
   };
 
-  return { settings, update };
+  const refreshAudio = useCallback(() => setSettings(readAudioSettings()), []);
+  return { settings, update, refreshAudio };
 }
 
 interface AudioControlsProps {

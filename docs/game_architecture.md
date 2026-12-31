@@ -1,6 +1,6 @@
 # Game Architecture Documentation
 
-> System organization, components, and logic flows for PAR Shape 2D. The event catalog and per-flow sequence diagrams live in [`game_event_flows.md`](./game_event_flows.md); this document is the architecture reference, not a changelog.
+> System organization, components, and logic flows for Screw Sort. The event catalog and per-flow sequence diagrams live in [`game_event_flows.md`](./game_event_flows.md); this document is the architecture reference, not a changelog.
 
 ## Documentation Guidelines
 
@@ -10,7 +10,7 @@
 
 ## Overview
 
-PAR Shape 2D is a physics-based puzzle game using Next.js, TypeScript, and Matter.js. The game features a sophisticated event-driven architecture with complete system decoupling, comprehensive shared utilities, and robust physics integration.
+Screw Sort is a physics-based puzzle game using Next.js, TypeScript, and Matter.js. The game features a sophisticated event-driven architecture with complete system decoupling, comprehensive shared utilities, and robust physics integration.
 
 ### Core Game Concept
 
@@ -1418,7 +1418,7 @@ The current implementation provides a solid foundation for:
 
 ### Conclusion
 
-The PAR Shape 2D architecture represents a mature, scalable implementation of modern game development principles. Through systematic application of event-driven patterns, generic programming, and performance optimization, the codebase achieves:
+The Screw Sort architecture represents a mature, scalable implementation of modern game development principles. Through systematic application of event-driven patterns, generic programming, and performance optimization, the codebase achieves:
 
 - **Maintainability**: Clear, consistent patterns throughout
 - **Extensibility**: Easy to add new features and systems

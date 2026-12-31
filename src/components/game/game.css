@@ -52,6 +52,34 @@
   letter-spacing: -.04em;
   text-wrap: balance;
 }
+.title-screen .brand-wordmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .18em;
+  letter-spacing: -.055em;
+  text-shadow: 0 3px 0 #07111f, 0 8px 24px #06101f80;
+}
+.brand-wordmark span:not(.brand-screw) { color: var(--mint); }
+.brand-screw {
+  position: relative;
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  margin-right: .03em;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff 8%, #b4c9d8 48%, #66849c 100%);
+  box-shadow: inset 0 1px 2px #fff, 0 3px 5px #06101f99;
+  transform: rotate(-18deg);
+}
+.brand-screw::before, .brand-screw::after {
+  content: '';
+  position: absolute;
+  inset: 39% 17%;
+  border-radius: 3px;
+  background: #263c51;
+}
+.brand-screw::after { transform: rotate(90deg); }
 .title-screen h1 span { color: var(--mint); }
 .title-screen p, .game-sheet p {
   max-width: 36ch;

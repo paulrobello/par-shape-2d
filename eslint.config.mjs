@@ -1,4 +1,4 @@
-import nextConfig from "@par-shape-2d/eslint-config";
+import nextConfig from "@screw-sort/eslint-config";
 
 const eslintConfig = [
   // `eslint .` lints everything; `next lint` (removed in Next 16) only covered

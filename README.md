@@ -1,13 +1,13 @@
-# PAR Shape 2D
+# Screw Sort
 
-[![CI](https://github.com/paulrobello/par-shape-2d/actions/workflows/ci.yml/badge.svg)](https://github.com/paulrobello/par-shape-2d/actions/workflows/ci.yml)
-[![Deploy to GitHub Pages](https://github.com/paulrobello/par-shape-2d/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/paulrobello/par-shape-2d/actions/workflows/deploy-pages.yml)
+[![CI](https://github.com/paulrobello/screw-sort/actions/workflows/ci.yml/badge.svg)](https://github.com/paulrobello/screw-sort/actions/workflows/ci.yml)
+[![Deploy to GitHub Pages](https://github.com/paulrobello/screw-sort/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/paulrobello/screw-sort/actions/workflows/deploy-pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](./CHANGELOG.md)
 
 ## About
 
-PAR Shape 2D is a 2D physics puzzle game where you remove screws from stacked shapes to fill colored containers. Built with [Next.js](https://nextjs.org), TypeScript, and [Matter.js](https://brm.io/matter-js/), with a companion shape editor mode.
+Screw Sort is a 2D physics puzzle game where you remove screws from stacked shapes to fill colored containers. Built with [Next.js](https://nextjs.org), TypeScript, and [Matter.js](https://brm.io/matter-js/), with a companion shape editor mode.
 
 ## Prerequisites
 
@@ -46,7 +46,7 @@ See [Game audio](docs/audio/README.md) for the original recordings, processing a
 
 A win saves the next unlocked level and banked points on this device. Completing Level 1,000 saves the final score and unlocks practice replays without adding more points. Play starts a fresh board at that level. Partly cleared boards and editor JSON files stay out of the checkpoint.
 
-On [the public game](https://screws.pardev.net/), choose **Cloud saves** on the title or pause screen, then **Sign in with Google** using a verified email. Guest play sends no save requests. At first connection, review both copies and choose what to keep. **Load cloud save** previews the remote progress before you replace anything. A device recovery copy is kept before a restore.
+On [the public game](https://screw-sort.pardev.net/), choose **Cloud saves** on the title or pause screen, then **Sign in with Google** using a verified email. Guest play sends no save requests. At first connection, review both copies and choose what to keep. **Load cloud save** previews the remote progress before you replace anything. A device recovery copy is kept before a restore.
 
 Signing out leaves both copies in place and can sign you out of other games on the same service. **Delete cloud save** requires separate confirmation and removes the online copy and its history. The device save remains.
 
@@ -137,7 +137,7 @@ See [Mobile Support](./docs/game_architecture.md) in the architecture docs for t
 
 ## Technical Architecture
 
-PAR Shape 2D is an event-driven system: a type-safe event bus (97 game events, 44 editor events), `BaseSystem` subclasses that communicate only through events, Matter.js physics with `poly-decomp-es`, and a shared utilities framework (`HapticUtils`, `DebugLogger`, `ANIMATION_CONSTANTS`, `UI_CONSTANTS`). It runs in two modes — physics-puzzle gameplay and a shape editor with live simulation.
+Screw Sort is an event-driven system: a type-safe event bus (97 game events, 44 editor events), `BaseSystem` subclasses that communicate only through events, Matter.js physics with `poly-decomp-es`, and a shared utilities framework (`HapticUtils`, `DebugLogger`, `ANIMATION_CONSTANTS`, `UI_CONSTANTS`). It runs in two modes — physics-puzzle gameplay and a shape editor with live simulation.
 
 For the full system breakdown, components, and data flow, see [`docs/game_architecture.md`](./docs/game_architecture.md). Event catalogs live in [`docs/game_event_flows.md`](./docs/game_event_flows.md) (game) and [`docs/editor_event_flows.md`](./docs/editor_event_flows.md) (editor).
 
@@ -202,10 +202,10 @@ After a production build, run `node scripts/verify-cloud.mjs` with the same Play
 
 ## Deployment
 
-The site is deployed as a static export to GitHub Pages at **[screws.pardev.net](https://screws.pardev.net)**.
+The site is deployed as a static export to GitHub Pages at **[screw-sort.pardev.net](https://screw-sort.pardev.net)**.
 
 - **Static export**: `next.config.ts` sets `output: 'export'`; the build emits static assets to `out/`.
-- **Custom domain**: `public/CNAME` contains `screws.pardev.net`.
+- **Custom domain**: `public/CNAME` contains `screw-sort.pardev.net`.
 - **Deploy workflow**: `.github/workflows/deploy-pages.yml` runs on pushes to `main`. It installs with `npm ci` on Node 22, runs `npm run build`, uploads `./out` as the Pages artifact, and deploys via the official `actions/deploy-pages` action.
 - **basePath**: the build currently serves from the repository root (no `basePath` prefix). If the Pages configuration changes, update `next.config.ts` accordingly.
 
@@ -227,3 +227,9 @@ Environment variables: the project reads no required runtime environment variabl
 ## License
 
 [MIT](./LICENSE) © Paul Robello
+
+## Previous address
+
+The [old game address](https://screws.pardev.net/) redirects to Screw Sort, including editor links and query strings. The separate Cloudflare Pages project `screw-sort-legacy` serves [legacy/](legacy/) on the previous host. Only its `/progress` route serves a migration page. Keep this deployment separate from the GitHub Pages export.
+
+When the new address has no checkpoint, the game attempts to copy local progress and audio settings from the old origin in the same browser. It leaves the original intact. Browser storage restrictions can prevent the import. Players who opted into cloud saves can sign in again and choose **Load cloud save**. The database, game slot and storage keys retain their original identifiers for compatibility. Run `node scripts/verify-migration.mjs` after building to test this with isolated browser storage.

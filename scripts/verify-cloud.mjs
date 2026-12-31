@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { devices } from 'playwright';
 import { launchBrowser, preview } from './preview.mjs';
 
-const game = 'https://screws.pardev.net';
+const game = 'https://screw-sort.pardev.net';
 const service = 'https://rtdb.pardev.net';
 const key = 'par-shape-2d.checkpoint.v1';
 const browser = await launchBrowser();
@@ -86,7 +86,7 @@ async function device(level, mobile = false, userId = 'player-a') {
     if (/Content Security Policy|frame-ancestors/.test(msg.text())) errors.push(msg.text());
   });
   await page.addInitScript(({ key, level }) => {
-    if (window.top === window && location.origin === 'https://screws.pardev.net' && !localStorage.getItem(key)) {
+    if (window.top === window && location.origin === 'https://screw-sort.pardev.net' && !localStorage.getItem(key)) {
       localStorage.setItem(key, JSON.stringify({ level, totalScore: level * 100 }));
     }
   }, { key, level });

@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://screws.pardev.net/sitemap.xml
+Sitemap: https://screw-sort.pardev.net/sitemap.xml

@@ -27,7 +27,7 @@ export const viewport = {
 // frame-ancestors requires an HTTP response header and is ignored in a meta policy.
 // React's development stack traces require unsafe-eval.
 const cspScriptSrc = `'self' 'unsafe-inline'${process.env.NODE_ENV !== "production" ? " 'unsafe-eval'" : ""}`;
-const contentSecurityPolicy = `default-src 'self'; script-src ${cspScriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://rtdb.pardev.net`;
+const contentSecurityPolicy = `default-src 'self'; script-src ${cspScriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src 'self' https://screws.pardev.net/progress; connect-src 'self' https://rtdb.pardev.net`;
 
 export default function RootLayout({
   children,

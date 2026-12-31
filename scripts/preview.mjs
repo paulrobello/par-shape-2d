@@ -23,6 +23,9 @@ export async function preview(browser, { origin = 'https://preview.invalid', opt
   const context = await browser.newContext({ colorScheme: 'dark', ...options, serviceWorkers: 'block' });
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
+    if (url.href === 'https://screws.pardev.net/progress') {
+      return route.fulfill({ contentType: 'text/html', body: await readFile(new URL('../legacy/progress.html', import.meta.url)) });
+    }
     if (url.origin !== origin) return external ? external(route, url) : route.abort();
     const name = url.pathname + (url.pathname.endsWith('/') ? 'index.html' : '');
     const file = resolve(root, '.' + name);

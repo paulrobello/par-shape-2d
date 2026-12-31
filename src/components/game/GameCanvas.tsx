@@ -7,6 +7,7 @@ import { EventFlowValidator } from '@/game/core/EventFlowValidator';
 import { GameEvent } from '@/game/events/EventTypes';
 import { getTotalLayersForLevel, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { Icon } from '@/components/Icon';
+import { importProgress } from '@/game/saves/importProgress';
 import { GameAudio } from '@/game/audio/GameAudio';
 import { bindGameAudio } from '@/game/audio/bindGameAudio';
 import { useAudioSettings } from './AudioControls';
@@ -52,7 +53,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coordinatorRef = useRef<SystemCoordinator | null>(null);
   const mixer = useRef<GameAudio | null>(null);
-  const { settings, update } = useAudioSettings();
+  const { settings, update, refreshAudio } = useAudioSettings();
   const [store] = useState(() => new GameStore());
   const ui = useGameManagerState(store);
   const [saves, setSaves] = useState<SaveLoadManager | null>(null);
@@ -116,6 +117,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     const initialize = async () => {
       if (disposed) return;
       try {
+        await importProgress();
+        if (disposed) return;
+        refreshAudio();
         resize();
         validator.startMonitoring();
         validator.testEventEmission();
@@ -164,7 +168,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       if (!initializing) coordinator.destroy();
       coordinatorRef.current = null;
     };
-  }, [store]);
+  }, [store, refreshAudio]);
 
   useEffect(() => {
     mixer.current?.setVolumes(settings.musicMuted ? 0 : settings.music, settings.effectsMuted ? 0 : settings.effects);

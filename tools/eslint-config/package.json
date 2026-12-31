@@ -1,5 +1,5 @@
 {
-  "name": "@par-shape-2d/eslint-config",
+  "name": "@screw-sort/eslint-config",
   "private": true,
   "type": "module",
   "main": "index.mjs",

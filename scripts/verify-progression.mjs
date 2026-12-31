@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { launchBrowser, preview } from './preview.mjs';
 
-const origin = 'https://screws.pardev.net';
+const origin = 'https://screw-sort.pardev.net';
 const checkpointKey = 'par-shape-2d.checkpoint.v1';
 const levels = [1, 2, 3, 4, 9, 10, 11, 20, 21, 30, 40, 41, 45, 46, 49, 50, 75, 76, 100, 200, 999, 1000];
 const layouts = [

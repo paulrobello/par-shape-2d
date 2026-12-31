@@ -9,7 +9,7 @@ for (const { runtime: { file, sha256 } } of assets) {
   assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
 }
 
-const origin = 'https://screws.pardev.net';
+const origin = 'https://screw-sort.pardev.net';
 const errors = [];
 const browser = await launchBrowser();
 const capture = process.env.AUDIO_CAPTURE_DIR;

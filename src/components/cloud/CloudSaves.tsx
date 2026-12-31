@@ -50,7 +50,7 @@ export function useCloudControls(manager: SaveLoadManager, started: boolean, onR
   const [, refresh] = useReducer(n => n + 1, 0);
   const dialog = useRef<HTMLDialogElement>(null);
   const [session] = useState(() => {
-    if (typeof window === 'undefined' || location.origin !== 'https://screws.pardev.net') return null;
+    if (typeof window === 'undefined' || location.origin !== 'https://screw-sort.pardev.net') return null;
     try {
       const auth = new GoogleAuth(origin, { selectAccount: true });
       const state = { playing: started, restoring: false, reviewing: false, mounted: true };

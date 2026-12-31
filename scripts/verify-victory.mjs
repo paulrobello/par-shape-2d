@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { launchBrowser, preview } from './preview.mjs';
 
 const browser = await launchBrowser();
-const origin = 'https://screws.pardev.net';
+const origin = 'https://screw-sort.pardev.net';
 const errors = [];
 const layouts = [
   { width: 1366, height: 900 },

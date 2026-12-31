@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Screw Sort progress transfer</title>
+<script>
+  if (window.parent !== window) {
+    try {
+      window.parent.postMessage({
+        type: 'screw-sort-progress',
+        checkpoint: localStorage.getItem('par-shape-2d.checkpoint.v1') ?? localStorage.getItem('par-shape-2d-save'),
+        audio: localStorage.getItem('par-shape-2d.audio-settings')
+      }, 'https://screw-sort.pardev.net');
+    } catch { /* Storage can be unavailable in a private window. */ }
+  } else {
+    location.replace('https://screw-sort.pardev.net/');
+  }
+</script>

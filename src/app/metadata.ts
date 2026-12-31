@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
 
-export const SITE_URL = "https://screws.pardev.net";
-export const SITE_NAME = "PAR Shape 2D";
+export const SITE_URL = "https://screw-sort.pardev.net";
+export const SITE_NAME = "Screw Sort";
 export const BRAND_COLOR = "#0b1525";
 export const GAME_DESCRIPTION =
   "Remove screws from stacked shapes, match them to colored trays and watch the pieces fall. Play this free physics puzzle in your browser with touch, mouse or keyboard.";
 export const EDITOR_DESCRIPTION =
-  "Draw custom shapes, place screws and test how pieces swing and fall in the free PAR Shape 2D editor. Save your designs as JSON or open a file to edit.";
+  "Draw custom shapes, place screws and test how pieces swing and fall in the free Screw Sort editor. Save your designs as JSON or open a file to edit.";
 
 const author = { name: "Paul Robello", url: "https://github.com/paulrobello" };
 
 export const gameMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "PAR Shape 2D | Screw Sorting Physics Puzzle",
+    default: "Screw Sort | A Physics Puzzle Game",
     template: `%s | ${SITE_NAME}`,
   },
   description: GAME_DESCRIPTION,
@@ -47,7 +47,7 @@ export const gameMetadata: Metadata = {
         width: 1200,
         type: "image/png",
         height: 630,
-        alt: "PAR Shape 2D with overlapping pastel shapes, colored screws and matching trays",
+        alt: "Screw Sort with overlapping pastel shapes, colored screws and matching trays",
       },
     ],
   },
@@ -55,7 +55,7 @@ export const gameMetadata: Metadata = {
     card: "summary_large_image",
     title: SITE_NAME,
     description: GAME_DESCRIPTION,
-    images: [{ url: `${SITE_URL}/og-image.png`, alt: "PAR Shape 2D with overlapping pastel shapes, colored screws and matching trays" }],
+    images: [{ url: `${SITE_URL}/og-image.png`, alt: "Screw Sort with overlapping pastel shapes, colored screws and matching trays" }],
   },
   other: {
     "mobile-web-app-capable": "yes",
@@ -73,7 +73,7 @@ export const editorMetadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: SITE_NAME,
-    title: "Shape Editor | PAR Shape 2D",
+    title: "Shape Editor | Screw Sort",
     description: EDITOR_DESCRIPTION,
     url: `${SITE_URL}/editor/`,
     locale: "en_US",
@@ -83,15 +83,15 @@ export const editorMetadata: Metadata = {
         width: 1200,
         type: "image/png",
         height: 630,
-        alt: "The PAR Shape 2D editor with a custom polygon and screw positions",
+        alt: "The Screw Sort editor with a custom polygon and screw positions",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Shape Editor | PAR Shape 2D",
+    title: "Shape Editor | Screw Sort",
     description: EDITOR_DESCRIPTION,
-    images: [{ url: `${SITE_URL}/og-editor.png`, alt: "The PAR Shape 2D editor with a custom polygon and screw positions" }],
+    images: [{ url: `${SITE_URL}/og-editor.png`, alt: "The Screw Sort editor with a custom polygon and screw positions" }],
   },
 };
 
@@ -113,7 +113,7 @@ export const gameStructuredData = {
 export const editorStructuredData = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  name: "Shape Editor | PAR Shape 2D",
+  name: "Shape Editor | Screw Sort",
   description: EDITOR_DESCRIPTION,
   url: `${SITE_URL}/editor/`,
   image: `${SITE_URL}/og-editor.png`,

@@ -45,7 +45,7 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
       <section className="title-screen">
         <div className="title-content">
           <PuzzleArt />
-          <h1>PAR Shape <span>2D</span></h1>
+          <h1 className="brand-wordmark"><span className="brand-screw" aria-hidden="true" />Screw <span>Sort</span></h1>
           <p>{progress.completed ? 'All 1,000 levels cleared. Replay the final puzzle for practice.' : 'Remove exposed screws to fill matching color trays and clear the board.'}</p>
           <div className="play-actions">
             <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> {playLabel}</button>
