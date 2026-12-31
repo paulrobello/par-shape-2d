@@ -490,7 +490,7 @@ graph TB
 - **Win condition evaluation**: Determines when all game objectives are met
 
 #### **SaveLoadManager** (`src/game/core/managers/SaveLoadManager.ts`)
-The local save contains the next unlocked level and total score from completed levels. `SaveLoadManager` reads the previous local format if no checkpoint exists. It saves on `level:transition:completed` after scoring. `GameStateCore` uses the checkpoint on Play and generates a new level. A hidden tab relinquishes its Web Lock. Browsers without Web Locks recheck the stored checkpoint before writing.
+The local save contains the next unlocked level and total score from completed levels. Only a completed Level 1,000 carries the optional `completed: true` flag. Practice runs leave the final checkpoint intact. `SaveLoadManager` reads the previous local format if no checkpoint exists. It saves on `level:transition:completed` after scoring. `GameStateCore` uses the checkpoint on Play and generates a new level. A hidden tab relinquishes its Web Lock. Browsers without Web Locks recheck the stored checkpoint before writing.
 
 Optional Google sync uses `@paulrobello/game-saves`. The production game connects to `https://rtdb.pardev.net` using a cookie session only after opt-in. The dedicated `par_shape_2d` database uses the package's schema with `userId` ownership and the unique `by_user_game` index. Anonymous access is disabled. Verified email accounts can access their own rows. No administrator credential is part of the export.
 
@@ -1242,8 +1242,10 @@ if (DEBUG_CONFIG.enabled) {
 
 ### Scalability Considerations
 
-#### **Layer Scaling**: 10 + floor((level - 1) / 3) layers per level
-#### **Shape Capacity**: 6 shapes per layer, 1-10 screws per shape
+[Progression](../src/game/utils/Progression.ts) sets a bounded budget for each level. LayerManager places the plates first. ScrewPlacementService finds valid, separated mounting points using each plate's strategy. The planner assigns one anchor per plate, then distributes the remaining budget among plates with available positions. A seeded color sequence keeps trios close in introductory levels and mixes them across a wider part of the stack later.
+
+Every tenth level biases plates toward the preceding layer and trades surplus exposed matches for covered colors. The first complete trio remains available. Recovery boards stagger the plates and group three trios at the front. The upper bound of 15 layers keeps physics collision groups distinct and bounds initialization work.
+
 #### **Event Throughput**: Designed to handle 100+ events per second
 #### **Memory Usage**: Bounded by automatic cleanup mechanisms
 

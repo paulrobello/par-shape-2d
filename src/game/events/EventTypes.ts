@@ -370,6 +370,7 @@ export interface ContainerProgressUpdatedEvent extends BaseEvent {
 // Physics events
 export interface PhysicsBodyAddedEvent extends BaseEvent {
   type: 'physics:body:added';
+  screwPlan?: import('../utils/Progression').PlannedScrew[];
   bodyId: string;
   shape: Shape;
   body?: Matter.Body;

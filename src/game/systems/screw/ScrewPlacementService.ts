@@ -3,6 +3,7 @@
  * Manages screw generation, positioning strategies, and placement logic
  */
 
+import type { PlannedScrew } from '../../utils/Progression';
 import { Screw } from '@/game/entities/Screw';
 import { Shape } from '@/game/entities/Shape';
 import { Vector2, ScrewColor } from '@/types/game';
@@ -24,7 +25,7 @@ import { EventBus } from '@/game/events/EventBus';
 import { Body, Sleeping } from 'matter-js';
 
 export interface IScrewPlacementService {
-  generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[]): Screw[];
+  generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[], plan?: PlannedScrew[]): Screw[];
   calculateScrewPositions(shape: Shape, count: number): Vector2[];
   createScrew(shapeId: string, position: Vector2, preferredColors?: ScrewColor[]): Screw;
 }
@@ -47,7 +48,7 @@ export class ScrewPlacementService implements IScrewPlacementService {
   /**
    * Generate and place screws on a shape
    */
-  public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[]): Screw[] {
+  public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[], plan?: PlannedScrew[]): Screw[] {
     DebugLogger.logScrew(`🎯 ScrewPlacementService.generateScrewsForShape called for shape ${shape.id}, current screws: ${shape.screws.length}`);
     
     if (shape.screws.length > 0) {
@@ -55,17 +56,8 @@ export class ScrewPlacementService implements IScrewPlacementService {
       return []; // Already has screws
     }
 
-    // Get possible positions first to determine realistic limits
-    const possiblePositions = getShapeScrewLocations(shape);
-    const maxPossibleScrews = this.getMaxScrewsForShape(shape, possiblePositions);
-    
-    // Randomize screw count within realistic bounds
-    const screwCount = randomIntBetween(
-      Math.min(GAME_CONFIG.shapes.minScrews, maxPossibleScrews),
-      Math.min(GAME_CONFIG.shapes.maxScrews, maxPossibleScrews)
-    );
-
-    const screwPositions = this.calculateScrewPositions(shape, screwCount);
+    const screwPositions = plan?.map(item => item.position) ?? this.randomPositions(shape);
+    const screwCount = screwPositions.length;
 
     if (screwPositions.length === 0) {
       console.error(`No screws placed for ${shape.type} shape! Force placing one at center.`);
@@ -73,8 +65,8 @@ export class ScrewPlacementService implements IScrewPlacementService {
     }
 
     const screws: Screw[] = [];
-    screwPositions.forEach((position) => {
-      const screw = this.createScrew(shape.id, position, preferredColors);
+    screwPositions.forEach((position, index) => {
+      const screw = this.createScrew(shape.id, position, preferredColors, plan?.[index]?.color);
       // CRITICAL: Set local offset for direct positioning
       screw.setLocalOffset(shape.body);
       shape.addScrew(screw);
@@ -148,7 +140,16 @@ export class ScrewPlacementService implements IScrewPlacementService {
   /**
    * Calculate screw positions using shared strategy system or legacy fallback
    */
+  private randomPositions(shape: Shape): Vector2[] {
+    const max = this.getMaxScrewsForShape(shape, getShapeScrewLocations(shape));
+    return this.calculateScrewPositions(shape, randomIntBetween(1, Math.min(GAME_CONFIG.shapes.maxScrews, max)));
+  }
+
   public calculateScrewPositions(shape: Shape, count: number): Vector2[] {
+    return ScrewPlacementService.positions(shape, count);
+  }
+
+  static positions(shape: Shape, count: number): Vector2[] {
     // CRITICAL: Ensure we're using the correct position for ALL shapes, not just composite
     shape.updateFromBody();
     DebugLogger.logPhysics(`🔧 Updated ${shape.isComposite ? 'composite' : 'regular'} shape position before screw calculation: (${shape.position.x.toFixed(1)}, ${shape.position.y.toFixed(1)})`);
@@ -181,9 +182,9 @@ export class ScrewPlacementService implements IScrewPlacementService {
   /**
    * Create a new screw instance
    */
-  public createScrew(shapeId: string, position: Vector2, preferredColors?: ScrewColor[]): Screw {
+  public createScrew(shapeId: string, position: Vector2, preferredColors?: ScrewColor[], plannedColor?: ScrewColor): Screw {
     const id = `screw-${++this.state.screwCounter}`;
-    const color = getRandomScrewColor(preferredColors);
+    const color = plannedColor ?? getRandomScrewColor(preferredColors);
     return new Screw(id, shapeId, position, color);
   }
 
@@ -191,7 +192,7 @@ export class ScrewPlacementService implements IScrewPlacementService {
     return getMaxScrewsFromPositions(shape, positions);
   }
 
-  private getMaxScrewsFromDefinition(
+  private static getMaxScrewsFromDefinition(
     shape: Shape,
     definition: ShapeDefinition,
     possiblePositions: Vector2[]

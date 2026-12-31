@@ -161,3 +161,5 @@
   .play-actions .ui-button, .editor-link { min-height: 40px; font-size: 15px; }
   .status-symbol, .title-screen small { display: none; }
 }
+
+.hud-row .challenge-label { margin-left: 8px; color: #ffd67a; font-size: .68em; vertical-align: middle; }

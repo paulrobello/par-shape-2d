@@ -22,6 +22,7 @@ import {
   ScrewTransferService,
   ScrewEventHandler,
 } from './screw';
+import type { PlannedScrew } from '../utils/Progression';
 import { ScrewTransferStartedEvent } from '../events/EventTypes';
 
 interface ScrewManagerState {
@@ -294,7 +295,7 @@ export class ScrewManager extends BaseSystem {
    * @param shape - The shape entity to add screws to
    * @param preferredColors - Optional color preferences for strategic screw distribution
    */
-  public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[]): void {
+  public generateScrewsForShape(shape: Shape, preferredColors?: ScrewColor[], plan?: PlannedScrew[]): void {
     if (this.getIsDestroyed()) return;
     DebugLogger.logScrew(`🎯 ScrewManager.generateScrewsForShape called for shape ${shape.id}, preferredColors:`, preferredColors);
     DebugLogger.logScrew(`🎯 Shape ${shape.id} current state:`, {
@@ -304,7 +305,7 @@ export class ScrewManager extends BaseSystem {
       shapeType: shape.type
     });
 
-    const screws = this.placementService.generateScrewsForShape(shape, preferredColors);
+    const screws = this.placementService.generateScrewsForShape(shape, preferredColors, plan);
 
     DebugLogger.logScrew(`🔧 PlacementService generated ${screws.length} screws for shape ${shape.id}:`, screws.map(s => ({ id: s.id, color: s.color, position: s.position })));
     
@@ -492,7 +493,7 @@ export class ScrewManager extends BaseSystem {
     // Shape added to allShapes by event handler
   }
 
-  private handlePhysicsBodyAdded(shape: Shape): void {
+  private handlePhysicsBodyAdded(shape: Shape, plan?: PlannedScrew[]): void {
     DebugLogger.logProgress(`🔧 ScrewManager.handlePhysicsBodyAdded called for shape ${shape.id}, current screws on shape: ${shape.screws.length}`);
 
     // Check if shape already has screws
@@ -503,7 +504,7 @@ export class ScrewManager extends BaseSystem {
 
     DebugLogger.logProgress(`🎨 Container colors available for screw generation:`, this.state.containerColors);
 
-    this.generateScrewsForShape(shape, this.state.containerColors);
+    this.generateScrewsForShape(shape, this.state.containerColors, plan);
 
     DebugLogger.logProgress(`🔧 After generateScrewsForShape, shape ${shape.id} now has ${shape.screws.length} screws`);
   }

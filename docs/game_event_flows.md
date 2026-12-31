@@ -53,6 +53,12 @@ This standardization provides consistent, predictable event names and easier und
    - Comprehensive type safety with union types
    - **Race condition protection**: Single event handlers prevent duplicate processing (e.g., `next:level:requested` is handled exclusively by `GameEventCoordinator`)
 
+### Board generation
+
+On `level:started`, LayerManager plans all plates and their mounting points before emitting `shape:created` and `physics:body:added`. The latter carries an optional `screwPlan` with the positions and colors for that plate. Per-layer readiness still feeds the total count. GameState initializes the trays once after the synchronous generation pass on play, restart or advance. This avoids rebuilding the inventory on every layer and preserves the event bus recursion guard.
+
+On the final win the game stores the completed Level 1,000 checkpoint. The replay control restarts that level and leaves the banked score unchanged.
+
 ### Audio playback
 
 [bindGameAudio](../src/game/audio/bindGameAudio.ts) listens on the game instance after initialization. `level:started` and `game:resumed` unlock enabled channels and start the loop. `game:paused` stops active effects and saves the playback offset. `level:win:condition:met` and `game:over` silence the board and play one result cue.

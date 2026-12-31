@@ -29,3 +29,8 @@ Additional scope included current package releases and fixes for bugs found duri
 - The gear medal assembles above the score and settles into the result screen. The controls unlock after 1.6 seconds. Reduced motion skips the animation and wait.
 - A full touch playthrough uncovered two reports of the same filled tray on overflow transfers. The tray manager now owns the transfer placement event. Replaying Level 1 confirmed 119 distinct screws, 43 filled trays, 1,190 points, one win chime and the correct Level 2 checkpoint.
 - Desktop, short-window and phone checks cover control visibility, advancement, reduced motion and result overflow. The audio and cloud browser checks also passed.
+
+## Progression rebalance
+- Replaced the original unbounded layer formula with six bands. The first three touch boards went from 116, 139 and 121 screws at 390 × 844 to 33, 42 and 48. Every tenth level is a challenge and the next board has an easier opening.
+- Tray initialization runs once after generation. Checked 22 levels on desktop and touch with restart verification, including the previous event failure boundary and the final level. Levels 10 and 11 opened with one and four immediately fillable trays respectively on both layouts.
+- Automated matching-first touch play cleared Levels 1, 2, 3, 10, 11, 20 and 1,000 in development. This is a sample of playability, not a human difficulty rating. The last checkpoint supports practice replay and passed the simulated cloud sync and reload check.

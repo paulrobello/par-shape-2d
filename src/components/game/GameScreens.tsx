@@ -120,7 +120,7 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
     <div className="game-hud">
       <div className="hud-readout">
         <div className="hud-row">
-          <b>Level {ui.currentLevel}</b>
+          <b>Level {ui.currentLevel}{ui.currentLevel % 10 === 0 && <span className="challenge-label">Challenge</span>}</b>
           <span>{ui.levelScore.toLocaleString()} pts</span>
         </div>
         <div className="progress-track" role="progressbar" aria-label="Level progress" aria-valuenow={Math.round(ui.progress)}>

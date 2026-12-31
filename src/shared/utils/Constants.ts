@@ -3,6 +3,7 @@
  * Single source of truth for all shared configuration values
  */
 
+import { levelProfile } from '@/game/utils/Progression';
 import { GameConfig, ScrewColor } from '@/types/game';
 
 // =============================================================================
@@ -496,17 +497,8 @@ export const EDITOR_EVENTS = {
 // UTILITY FUNCTIONS
 // =============================================================================
 
-/**
- * Calculate total layers for a given level
- * Levels 1-3: 10 layers
- * Levels 4-6: 11 layers  
- * Levels 7-9: 12 layers
- * And so on... (+1 layer every 3 levels)
- */
 export function getTotalLayersForLevel(level: number): number {
-  const baseLayers = 10;
-  const additionalLayers = Math.floor((level - 1) / 3);
-  return baseLayers + additionalLayers;
+  return levelProfile(level).layers;
 }
 
 // =============================================================================

@@ -21,6 +21,21 @@ The game sends screws to matching trays. Each tray holds up to three screws. An 
 
 Choose **Pause** or press Space or Escape. Resume continues the puzzle. **Restart level** or R regenerates the current board and preserves the points from completed levels. Choose **Try again** after losing or **Next level** after winning.
 
+## Level progression
+
+Levels 1–3 begin with five colors and at least two trays you can fill from exposed screws. Challenge levels come every ten levels. Look for the first complete trio, then remove the plates covering your next match. The following level gives you more matches up front. The four trays, five spare slots and five-second countdown stay the same.
+
+| Levels | Layers | Colors | Target screws |
+| --- | ---: | ---: | ---: |
+| 1–3 | 3–4 | 5 | 33, 42, 48 |
+| 4–10 | 5–6 | 6 | 57–78 |
+| 11–20 | 7–8 | 7 | 81–108 |
+| 21–40 | 9–10 | 8 | 105–138 |
+| 41–75 | 11–12 | 9 | 132–165 |
+| 76–1,000 | 12–15 | 9 | 150–195 |
+
+The level number seeds the layout. Exact shape placement and available screw positions depend on the screen. When space is tight the board uses fewer screws to avoid crowding.
+
 ## Music and effects
 
 Choose **Sound** from the title, pause or result screen to set music and effects levels independently. **Preview sound** plays a sample while you adjust the mix. Mute either channel to keep its volume setting for later. Your choices stay on this device. The editor is silent.
@@ -29,7 +44,7 @@ See [Game audio](docs/audio/README.md) for the original recordings, processing a
 
 ## Saving progress
 
-Each completed level saves the next unlocked level and banked points on this device. Play starts a fresh board at that level. Partly cleared boards and editor JSON files stay out of the checkpoint.
+A win saves the next unlocked level and banked points on this device. Completing Level 1,000 saves the final score and unlocks practice replays without adding more points. Play starts a fresh board at that level. Partly cleared boards and editor JSON files stay out of the checkpoint.
 
 On [the public game](https://screws.pardev.net/), choose **Cloud saves** on the title or pause screen, then **Sign in with Google** using a verified email. Guest play sends no save requests. At first connection, review both copies and choose what to keep. **Load cloud save** previews the remote progress before you replace anything. A device recovery copy is kept before a restore.
 
@@ -69,10 +84,8 @@ Select mode lets you add or remove screws on the shape. Manual placements are sa
 
 * Below the HUD is the shape area which starts immediately after the holding holes
 * The shape area is a stack of layers that contain shapes.
-* Each level has 10 or more layers but only 4 are visible at a time.
-* The number of layers is computed as 10 + floor((level - 1) / 3).
-* 6 shapes are loaded into each layer.
-* 1 to 10 screws are loaded into each shape depending on shape and size.
+* Up to four layers are visible at a time. The [level curve](src/game/utils/Progression.ts) sets the total.
+* Each layer attempts to place six shapes. Each shape has one to six screws, subject to its mounting rules.
 * Shapes physics only interact with the layer they are in.
 * The screws in the shape should not overlap with each other or the edge of the shape itself. Use appropriate margins from the edge of the shape or other screws for optimal placement.
 * When all screws are removed from a shape, it is allowed to fall from the screen and is removed from the layer once off-screen.
@@ -174,6 +187,10 @@ Serve `out/` with a static server to preview the production build. See [Contribu
 The game and editor have separate canonical URLs, share images and structured data. The install manifest points to the game and includes an editor shortcut. The app checks for releases and offers **Reload** or **Later** without interrupting play. Installing the app still requires a connection.
 
 Run `npm run icons` with librsvg installed to regenerate the ICO and PNG files from `public/favicon.svg`. For new share cards, run `npm run build` and `npm run share-images` with Playwright Chromium installed on a GPU host. Set `CHROMIUM_PATH` to use an existing Chromium binary. Rebuild to include the new images in `out/` and run `node scripts/verify-launch.mjs` for the browser checks.
+
+## Checking progression
+
+After building, run `node scripts/verify-progression.mjs` to check desktop and touch layouts, opening matches, level budgets and restarts.
 
 ## Checking the win animation
 

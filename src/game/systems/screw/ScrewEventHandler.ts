@@ -72,7 +72,7 @@ interface EventHandlerState {
 interface EventHandlerCallbacks {
   onShapeCreated?: (shape: Shape) => void;
   onScrewClicked?: (screw: Screw, forceRemoval: boolean) => void;
-  onPhysicsBodyAdded?: (shape: Shape) => void;
+  onPhysicsBodyAdded?: (shape: Shape, plan?: PhysicsBodyAddedEvent['screwPlan']) => void;
   onScrewDestroyed?: (screwId: string) => void;
   onBoundsChanged?: (width: number, height: number) => void;
   onTransferStarted?: (screw: Screw, event: ScrewTransferStartedEvent) => void;
@@ -192,7 +192,7 @@ export class ScrewEventHandler implements IScrewEventHandler {
         DebugLogger.logPhysics(`Calling onPhysicsBodyAdded callback for shape ${shape.id}`);
       }
 
-      this.callbacks.onPhysicsBodyAdded?.(shape);
+      this.callbacks.onPhysicsBodyAdded?.(shape, event.screwPlan);
     } else {
       if (DEBUG_CONFIG.logScrewDebug) {
         DebugLogger.logPhysics(`Event filtered out - not calling onPhysicsBodyAdded callback`);

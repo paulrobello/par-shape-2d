@@ -9,10 +9,12 @@ import { Layer } from '@/game/entities/Layer';
 import { Shape } from '@/game/entities/Shape';
 import { ShapeFactory } from '@/game/systems/ShapeFactory';
 import { LayerScrewReadinessTracker } from '@/game/systems/LayerScrewReadinessTracker';
-import { GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG, getTotalLayersForLevel } from '@/shared/utils/Constants';
+import { isScrewAreaBlocked } from '@/shared/utils/CollisionUtils';
+import { UI_CONSTANTS, GAME_CONFIG, SHAPE_TINTS, LAYOUT_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { ScrewColor } from '@/types/game';
-import { randomIntBetween } from '@/game/utils/MathUtils';
+import { levelProfile, planScrews, type PlannedScrew, type LevelProfile } from '@/game/utils/Progression';
+import { ScrewPlacementService } from './screw/ScrewPlacementService';
 import { beginLevelRng, endLevelRng, levelRandom } from '@/game/utils/SeededRandom';
 import {
   computeShapeAreaBounds,
@@ -317,42 +319,32 @@ export class LayerManager extends BaseSystem {
     return layer;
   }
 
-  /**
-   * Populate a layer with a random count of non-overlapping shapes placed
-   * strictly within the layer bounds. Each successfully placed shape emits
-   * `shape:created` and `physics:body:added`; out-of-bounds candidates are
-   * disposed. Records the expected shape count for screw-readiness tracking
-   * and marks the layer as generated. No-op if the layer is already generated.
-   */
-  private generateShapesForLayer(layer: Layer): void {
-    if (this.getIsDestroyed()) return;
-    if (layer.isGenerated) return;
+  private generateShapesForLayer(layer: Layer, profile: LevelProfile): void {
+    const shapes: Shape[] = [];
+    const shapeCount = GAME_CONFIG.shapes.maxPerLayer;
+    const previous = this.state.layers[layer.index - 1]?.getAllShapes();
+    const { usableWidth, usableHeight } = computeUsablePlacementArea(layer.bounds, 50);
 
-    const shapeCount = randomIntBetween(
-      GAME_CONFIG.shapes.minPerLayer,
-      GAME_CONFIG.shapes.maxPerLayer
-    );
-
-
-    // Track expected number of shapes for this layer
-    this.screwReadinessTracker.setExpectedShapeCount(layer.id, shapeCount);
-    
-    // Get existing shapes in the layer to avoid overlap
-    const existingShapesInLayer = layer.getAllShapes();
-    const shapes: Shape[] = [...existingShapesInLayer];
-    
     for (let i = 0; i < shapeCount; i++) {
       let shapeCreated = false;
       
       for (let attempt = 0; attempt < 20 && !shapeCreated; attempt++) {
-        const shapeMargin = 50;
-        const { usableWidth, usableHeight } = computeUsablePlacementArea(layer.bounds, shapeMargin);
-
         const position = {
-          x: layer.bounds.x + shapeMargin + levelRandom() * usableWidth,
-          y: layer.bounds.y + shapeMargin + levelRandom() * usableHeight,
+          x: layer.bounds.x + 50 + levelRandom() * usableWidth,
+          y: layer.bounds.y + 50 + levelRandom() * usableHeight,
         };
-        
+        // Stagger opening plates. Challenge boards deliberately overlap neighboring layers.
+        if (attempt === 0 && (profile.kind === 'intro' || profile.kind === 'recovery')) {
+          const slot = (i + layer.index) % shapeCount;
+          const x = ((slot % 2) + 0.5) / 2;
+          const y = (Math.floor(slot / 2) + 0.5) / 3;
+          position.x = position.x * 0.22 + (layer.bounds.x + x * layer.bounds.width) * 0.78;
+          position.y = position.y * 0.22 + (layer.bounds.y + y * layer.bounds.height) * 0.78;
+        } else if (attempt === 0 && profile.kind === 'challenge' && previous?.[i]) {
+          position.x = (position.x + previous[i].position.x * 2) / 3;
+          position.y = (position.y + previous[i].position.y * 2) / 3;
+        }
+
         const shape = ShapeFactory.createRandomShape(
           position,
           layer.id,
@@ -371,28 +363,6 @@ export class LayerManager extends BaseSystem {
           shapes.push(shape);
           layer.addShape(shape);
           shapeCreated = true;
-          
-          // Emit shape created event
-          this.emit({
-            type: 'shape:created',
-            timestamp: Date.now(),
-            source: 'LayerManager',
-            shape,
-            layer
-          });
-          
-          // Emit physics body added event
-          this.emit({
-            type: 'physics:body:added',
-            timestamp: Date.now(),
-            source: 'LayerManager',
-            bodyId: shape.body.id.toString(),
-            shape,
-            body: shape.body // Include the actual body so PhysicsWorld can add it
-          });
-          
-          // NOTE: For composite bodies, we only add the parent body to the physics world
-          // Individual parts should NOT be added separately - Matter.js handles them automatically
         } else {
           shape.dispose();
         }
@@ -403,6 +373,7 @@ export class LayerManager extends BaseSystem {
       }
     }
     
+    this.screwReadinessTracker.setExpectedShapeCount(layer.id, shapes.length);
     layer.setGenerated(true);
   }
 
@@ -658,16 +629,30 @@ export class LayerManager extends BaseSystem {
       // Clear existing layers
       this.clearAllLayers();
 
-      // Reset layer generation counter for new level and update total layers for this level
+      const profile = levelProfile(levelNumber);
       this.state.layersGeneratedThisLevel = 0;
-      this.state.totalLayersForLevel = getTotalLayersForLevel(levelNumber);
+      this.state.totalLayersForLevel = profile.layers;
 
-      // Generate ALL layers for the level upfront, but only make some visible
+      for (let i = 0; i < profile.layers; i++) {
+        this.generateShapesForLayer(this.createLayer(true), profile);
+      }
 
-      for (let i = 0; i < this.state.totalLayersForLevel; i++) {
-        // Create ALL layers with fade-in capability
-        const layer = this.createLayer(true); // Always enable fade-in
-        this.generateShapesForLayer(layer);
+      // Pick real, non-overlapping mounting points before allocating the level budget.
+      const positions = this.state.layers.flatMap(layer => layer.getAllShapes().map(shape => {
+        const choices = ScrewPlacementService.positions(shape, GAME_CONFIG.shapes.maxScrews);
+        return choices.length ? choices : [{ ...shape.position }];
+      }));
+      const plans = planScrews(levelNumber, positions);
+      if (profile.kind === 'challenge') this.tuneChallengeOpening(plans);
+      let index = 0;
+      for (const [i, layer] of this.state.layers.entries()) {
+        for (const shape of layer.getAllShapes()) {
+          this.emit({ type: 'shape:created', timestamp: Date.now(), source: 'LayerManager', shape, layer });
+          this.emit({
+            type: 'physics:body:added', timestamp: Date.now(), source: 'LayerManager',
+            bodyId: shape.body.id.toString(), shape, body: shape.body, screwPlan: plans[index++],
+          });
+        }
 
         // Initial layers (0-3) start fully visible, hidden layers (4+) start ready for fade-in
         if (i >= GAME_CONFIG.layer.maxVisible) {
@@ -693,6 +678,38 @@ export class LayerManager extends BaseSystem {
 
     } finally {
       endLevelRng();
+    }
+  }
+
+  private tuneChallengeOpening(plans: PlannedScrew[][]): void {
+    const exposed: PlannedScrew[] = [];
+    const covered: PlannedScrew[] = [];
+    const front: Shape[] = [];
+    let index = 0;
+    for (const layer of this.state.layers.slice(0, GAME_CONFIG.layer.maxVisible)) {
+      const shapes = layer.getAllShapes();
+      for (const plan of plans.slice(index, index + shapes.length)) {
+        for (const screw of plan) {
+          const blocked = front.some(plate => isScrewAreaBlocked(screw.position, UI_CONSTANTS.screws.radius, plate));
+          (blocked ? covered : exposed).push(screw);
+        }
+      }
+      index += shapes.length;
+      front.push(...shapes);
+    }
+
+    // Preserve the first trio. Trade surplus matches for covered screws without
+    // changing the inventory, so the player can open a path to the other trays.
+    const starters = new Set(exposed.slice(0, 6).map(screw => screw.color));
+    const swaps = [...plans.slice(index).flat().reverse(), ...covered]
+      .filter(screw => !starters.has(screw.color));
+    for (const color of starters) {
+      const limit = color === exposed[0].color ? 3 : 2;
+      for (const screw of exposed.filter(s => s.color === color).slice(limit)) {
+        const other = swaps.pop();
+        if (!other) return;
+        [screw.color, other.color] = [other.color, screw.color];
+      }
     }
   }
 

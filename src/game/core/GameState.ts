@@ -14,7 +14,6 @@ import { HoldingHoleManager } from './managers/HoldingHoleManager';
 import { SaveLoadManager } from './managers/SaveLoadManager';
 import {
   ScrewTransferStartedEvent,
-  LayerShapesReadyEvent,
   ScrewTransferRequestEvent,
   ContainerStateRequestEvent,
   HoldingHoleStateRequestEvent
@@ -59,24 +58,11 @@ export class GameState extends BaseSystem {
 
   private setupEventHandlers(): void {
     // Handle coordination between managers
-    this.subscribe('layer:shapes:ready', this.handleLayerShapesReady.bind(this));
     this.subscribe('screw:transfer:request', this.handleScrewTransferRequest.bind(this));
     
     // Handle state requests from SaveLoadManager
     this.subscribe('container:state:request', this.handleContainerStateRequest.bind(this));
     this.subscribe('holding:hole:state:request', this.handleHoldingHoleStateRequest.bind(this));
-  }
-
-  private handleLayerShapesReady(event: LayerShapesReadyEvent): void {
-    void event; // Acknowledge event parameter
-
-    // Initialize containers using the new clean container system
-    this.emit({
-      type: 'container:initialize',
-      timestamp: Date.now()
-    });
-
-    DebugLogger.logContainer(`GameState: Emitted container:initialize for clean container planning`);
   }
 
   private handleScrewTransferRequest(event: ScrewTransferRequestEvent): void {
@@ -218,7 +204,8 @@ export class GameState extends BaseSystem {
 
     this.gameStateCore.startGame(this.saveLoadManager.getSnapshot().progress);
 
-    // Initialize holding holes at game start
+    // Planning before all screws are registered would size trays from a partial inventory.
+    this.emit({ type: 'container:initialize', timestamp: Date.now() });
     this.holdingHoleManager.initializeHoldingHoles();
 
     DebugLogger.logConditional(
