@@ -7,7 +7,7 @@ const redirect = {
       const page = await env.ASSETS.fetch(request);
       const headers = new Headers(page.headers);
       headers.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; frame-ancestors " + destination);
-      headers.set('Cache-Control', 'no-store');
+      headers.set('Cache-Control', 'no-store, no-transform');
       headers.set('X-Robots-Tag', 'noindex');
       return new Response(page.body, { status: page.status, headers });
     }
