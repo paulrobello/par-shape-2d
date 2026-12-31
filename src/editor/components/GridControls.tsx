@@ -48,14 +48,14 @@ export function GridControls({ gridManager, className = '' }: GridControlsProps)
   };
 
   return (
-    <div className={`grid-controls ${className}`}>
-      <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+    <section className={`grid-controls ${className}`} aria-labelledby="grid-controls-title">
+      <h3 id="grid-controls-title" className="grid-controls__title">
         Grid Settings
       </h3>
       
-      <div className="space-y-3">
+      <div className="grid-controls__body">
         {/* Grid Enabled Toggle */}
-        <div className="flex items-center justify-between">
+        <div className="grid-controls__row">
           <label 
             htmlFor="grid-enabled" 
             className="text-sm text-gray-600 dark:text-gray-400"
@@ -67,12 +67,12 @@ export function GridControls({ gridManager, className = '' }: GridControlsProps)
             type="checkbox"
             checked={settings.enabled}
             onChange={(e) => handleGridToggle(e.target.checked)}
-            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+            className="grid-controls__checkbox"
           />
         </div>
 
         {/* Grid Size Selector */}
-        <div className="flex items-center justify-between">
+        <div className="grid-controls__row">
           <label 
             htmlFor="grid-size" 
             className="text-sm text-gray-600 dark:text-gray-400"
@@ -84,9 +84,7 @@ export function GridControls({ gridManager, className = '' }: GridControlsProps)
             value={settings.size}
             onChange={(e) => handleGridSizeChange(Number(e.target.value))}
             disabled={!settings.enabled}
-            className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded 
-                     bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300
-                     disabled:opacity-50 disabled:cursor-not-allowed"
+            className="grid-controls__select"
           >
             {GRID_SIZE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -97,7 +95,7 @@ export function GridControls({ gridManager, className = '' }: GridControlsProps)
         </div>
 
         {/* Snap to Grid Toggle */}
-        <div className="flex items-center justify-between">
+        <div className="grid-controls__row">
           <label 
             htmlFor="grid-snap" 
             className="text-sm text-gray-600 dark:text-gray-400"
@@ -110,19 +108,18 @@ export function GridControls({ gridManager, className = '' }: GridControlsProps)
             checked={settings.snapEnabled}
             onChange={(e) => handleSnapToggle(e.target.checked)}
             disabled={!settings.enabled}
-            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded
-                     disabled:opacity-50 disabled:cursor-not-allowed"
+            className="grid-controls__checkbox"
           />
         </div>
 
         {/* Grid Info */}
         {settings.enabled && (
-          <div className="mt-4 p-2 bg-gray-50 dark:bg-gray-800 rounded text-xs text-gray-500 dark:text-gray-400">
+          <div className="grid-controls__summary" aria-live="polite">
             <div>Grid: {settings.size}px spacing</div>
             <div>Snap: {settings.snapEnabled ? 'Enabled' : 'Disabled'}</div>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

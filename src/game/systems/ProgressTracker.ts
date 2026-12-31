@@ -39,7 +39,7 @@ export class ProgressTracker extends BaseSystem {
     progress: 0
   };
 
-  private previousProgress = -1; // Track to prevent duplicate events
+  private previousProgressSnapshot: { totalScrews: number; screwsInContainer: number; progress: number } | null = null;
   private eventRegistry: EventHandlerRegistry | null = null;
   private readonly timers = new TimerRegistry();
 
@@ -122,7 +122,7 @@ export class ProgressTracker extends BaseSystem {
     this.state.screwsInContainer = 0;
     this.state.screwsFromRemovedContainers = 0;
     this.state.progress = 0;
-    this.previousProgress = -1;
+    this.previousProgressSnapshot = null;
     
     // Preserve totalScrews if it was already set
     this.state.totalScrews = currentTotalScrews;
@@ -211,7 +211,7 @@ export class ProgressTracker extends BaseSystem {
       totalScrews: this.state.totalScrews,
       screwsFromRemovedContainers: this.state.screwsFromRemovedContainers,
       progress: this.state.progress,
-      previousProgress: this.previousProgress
+      previousProgress: this.previousProgressSnapshot?.progress
     });
     
     // Handle edge case: no screws - only consider complete if explicitly set to 0 after level initialization
@@ -258,17 +258,18 @@ export class ProgressTracker extends BaseSystem {
   }
 
   private emitProgressEvent(): void {
-    // Only emit if progress actually changed OR if this is the first time we have a total screw count
-    if (this.state.progress !== this.previousProgress || (this.state.totalScrews > 0 && this.previousProgress === -1)) {
-      this.previousProgress = this.state.progress;
+    const progressData = {
+      totalScrews: this.state.totalScrews,
+      screwsInContainer: Math.min(this.state.screwsFromRemovedContainers, this.state.totalScrews),
+      progress: this.state.progress,
+      source: this.systemName
+    };
+    const previous = this.previousProgressSnapshot;
 
-      // Emit progress update event - only report actually collected screws
-      const progressData = {
-        totalScrews: this.state.totalScrews,
-        screwsInContainer: Math.min(this.state.screwsFromRemovedContainers, this.state.totalScrews),
-        progress: this.state.progress,
-        source: this.systemName
-      };
+    // Emit when any HUD-facing value changes, even if the rounded percentage is unchanged.
+    if (!previous || previous.totalScrews !== progressData.totalScrews ||
+        previous.screwsInContainer !== progressData.screwsInContainer || previous.progress !== progressData.progress) {
+      this.previousProgressSnapshot = progressData;
 
       DebugLogger.logProgress(`[ProgressTracker] Emitting progress:updated event:`, progressData);
       
@@ -302,7 +303,7 @@ export class ProgressTracker extends BaseSystem {
       screwsFromRemovedContainers: 0,
       progress: 0
     };
-    this.previousProgress = -1;
+    this.previousProgressSnapshot = null;
   }
 
   /**

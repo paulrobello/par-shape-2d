@@ -21,6 +21,8 @@ import {
   EditorErrorPhysicsEvent, 
   EditorErrorFileEvent,
   EditorFileLoadCompletedEvent,
+  EditorFileLoadFailedEvent,
+  EditorFileValidationFailedEvent,
   EditorFileSaveCompletedEvent,
   EditorCanvasResizedEvent,
   EditorDrawingModeChangedEvent,
@@ -56,6 +58,7 @@ export class EditorManager extends BaseEditorSystem {
   private lastUpdateTime = 0;
   private isRunning = false;
   private needsRender = true;
+  private disconnectResize?: () => void;
   private currentTheme: EditorTheme | null = null;
 
   constructor() {
@@ -159,6 +162,7 @@ export class EditorManager extends BaseEditorSystem {
 
   protected onDestroy(): void {
     this.stopRenderLoop();
+    this.disconnectResize?.();
     
     // Destroy Phase 2 systems first
     this.drawingStateManager.destroy();
@@ -193,17 +197,23 @@ export class EditorManager extends BaseEditorSystem {
     }, EditorEventPriority.CRITICAL);
 
     // File operations
+    this.subscribe('editor:file:load:failed', (event: EditorFileLoadFailedEvent) => {
+      this.showError(`Could not open ${event.payload.filename}. ${event.payload.error}`);
+    });
+    this.subscribe('editor:file:validation:failed', (event: EditorFileValidationFailedEvent) => {
+      this.showError(event.payload.errors.join(', '));
+    });
     this.subscribe('editor:file:load:completed', async (event: EditorFileLoadCompletedEvent) => {
       DebugLogger.logInfo('Shape loaded:', event.payload.filename);
-      this.showMessage(`Shape loaded: ${event.payload.filename}`);
+      if (!event.payload.created) this.showMessage(`Opened ${event.payload.filename}`);
+      this.drawingToolManager.selectTool('select');
       this.needsRender = true;
-      
-      // When a file is loaded, stay with the current tool (no special mode switching needed)
     });
 
     this.subscribe('editor:file:save:completed', async (event: EditorFileSaveCompletedEvent) => {
       DebugLogger.logInfo('Shape saved:', event.payload.filename);
-      this.showMessage(`Shape saved: ${event.payload.filename}`);
+      this.editorState.markClean();
+      this.showMessage(`Downloaded ${event.payload.filename}`);
     });
 
     // Shape changes
@@ -246,6 +256,7 @@ export class EditorManager extends BaseEditorSystem {
       DebugLogger.logInfo(`Drawing mode changed: ${event.payload.mode}`);
     });
 
+    this.subscribe('editor:drawing:state:changed', () => { this.needsRender = true; });
     this.subscribe('editor:drawing:preview:updated', async (event: EditorDrawingPreviewUpdatedEvent) => {
       this.needsRender = true;
       void event; // Using event to avoid unused parameter warning
@@ -254,13 +265,11 @@ export class EditorManager extends BaseEditorSystem {
     this.subscribe('editor:drawing:completed', async (event: EditorDrawingCompletedEvent) => {
       // A shape was created via drawing tool, load it into the editor
       DebugLogger.logInfo('Shape created via drawing tool:', event.payload.shapeDefinition.name);
-      this.showMessage(`Shape created: ${event.payload.shapeDefinition.name}`);
-      
-      // Load the created shape into the editor state
+      if (this.editorState.isDirty() && !window.confirm('Replace your unsaved shape with this drawing?')) {
+        this.drawingToolManager.selectTool('select');
+        return;
+      }
       await this.fileManager.loadShapeFromDefinition(event.payload.shapeDefinition);
-      
-      // Switch to edit mode after creating a shape
-      this.drawingToolManager.selectTool('select');
       
       this.needsRender = true;
     });
@@ -330,7 +339,9 @@ export class EditorManager extends BaseEditorSystem {
       this.canvas.style.height = `${height}px`;
       
       if (this.context) {
-        this.context.scale(dpr, dpr);
+        // Resizing resets the transform. Set it explicitly so repeated
+        // container resizes do not compound the device-pixel scale.
+        this.context.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
       // Emit resize event with logical dimensions (not scaled by dpr)
@@ -353,6 +364,10 @@ export class EditorManager extends BaseEditorSystem {
     // Listen for container resize with debouncing
     const resizeObserver = new ResizeObserver(debouncedResize);
     resizeObserver.observe(this.container);
+    this.disconnectResize = () => {
+      resizeObserver.disconnect();
+      if (resizeTimeout !== null) window.clearTimeout(resizeTimeout);
+    };
   }
 
   private startRenderLoop(): void {
@@ -395,13 +410,14 @@ export class EditorManager extends BaseEditorSystem {
   }
 
   private showError(message: string): void {
-    console.error(message);
-    toast.error(message);
+    toast.clearWaitingQueue();
+    toast.error(message, { autoClose: 4500 });
   }
 
   private showMessage(message: string): void {
     DebugLogger.logInfo(message);
-    toast.success(message);
+    toast.clearWaitingQueue();
+    toast.success(message, { toastId: message });
   }
 
   // Public API
@@ -457,7 +473,7 @@ export class EditorManager extends BaseEditorSystem {
       this.drawingToolManager.handleMouseDown(point);
     } else {
       // Phase 1: Edit mode - delegate to shape editor manager for screw interaction
-      this.shapeEditorManager.handleCanvasClick(point);
+      this.shapeEditorManager.handleCanvasClick({ x, y });
     }
   }
 
@@ -480,6 +496,10 @@ export class EditorManager extends BaseEditorSystem {
   handleCanvasKeyDown(key: string): void {
     // Delegate to drawing tool manager for ESC handling and other keys
     this.drawingToolManager.handleKeyDown(key);
+  }
+
+  handleCanvasPointerCancel(): void {
+    this.drawingToolManager.cancelDrawing();
   }
 
   handleCanvasWheel(deltaY: number): void {

@@ -8,6 +8,10 @@ import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export class GameTimerManager implements IGameTimerManager {
   private state: TimerState;
+  private paused = false;
+  private remainingMs = 0;
+  private deadline = 0;
+  private onTimeout: (() => void) | null = null;
 
   constructor() {
     this.state = this.createInitialState();
@@ -26,23 +30,37 @@ export class GameTimerManager implements IGameTimerManager {
   }
 
   startGameOverCountdown(callback: () => void): void {
-    // Clear any existing game over countdown
-    if (this.state.gameOverCountdown) {
-      clearInterval(this.state.gameOverCountdown);
+    this.clearGameOverCountdown();
+    this.remainingMs = 5000;
+    this.onTimeout = callback;
+    if (!this.paused) this.scheduleCountdown();
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (!this.onTimeout) return;
+    if (paused) {
+      if (this.state.gameOverCountdown) clearTimeout(this.state.gameOverCountdown);
+      this.state.gameOverCountdown = null;
+      this.remainingMs = Math.max(0, this.deadline - Date.now());
+    } else {
+      this.scheduleCountdown();
     }
+  }
 
-    DebugLogger.logGame('🚨 Starting game over countdown (5 seconds)');
+  countdownSeconds(): number | null {
+    if (!this.onTimeout) return null;
+    return Math.max(0, Math.ceil((this.paused ? this.remainingMs : this.deadline - Date.now()) / 1000));
+  }
 
-    let countdown = 5;
-    this.state.gameOverCountdown = setInterval(() => {
-      countdown--;
-      DebugLogger.logGame(`⏱️ Game over in ${countdown} seconds`);
-      
-      if (countdown <= 0) {
-        this.clearGameOverCountdown();
-        callback();
-      }
-    }, 1000);
+  private scheduleCountdown(): void {
+    this.deadline = Date.now() + this.remainingMs;
+    this.state.gameOverCountdown = setTimeout(() => {
+      const callback = this.onTimeout;
+      this.clearGameOverCountdown();
+      callback?.();
+    }, this.remainingMs);
   }
 
   startLevelCompleteTimer(callback: () => void): void {
@@ -62,13 +80,15 @@ export class GameTimerManager implements IGameTimerManager {
   }
 
   clearAllTimers(): void {
+    this.paused = false;
     this.clearGameOverCountdown();
     this.clearLevelCompleteTimer();
   }
 
   private clearGameOverCountdown(): void {
+    this.onTimeout = null;
     if (this.state.gameOverCountdown) {
-      clearInterval(this.state.gameOverCountdown);
+      clearTimeout(this.state.gameOverCountdown);
       this.state.gameOverCountdown = null;
       DebugLogger.logGame('🔄 Game over countdown cleared');
     }
@@ -93,7 +113,7 @@ export class GameTimerManager implements IGameTimerManager {
 
   // Public methods for timer state checks
   hasGameOverCountdown(): boolean {
-    return this.state.gameOverCountdown !== null;
+    return this.onTimeout !== null;
   }
 
   hasLevelCompleteTimer(): boolean {

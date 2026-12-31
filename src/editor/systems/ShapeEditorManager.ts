@@ -2,6 +2,7 @@ import { BaseEditorSystem } from '../core/BaseEditorSystem';
 import { ShapeDefinition } from '@/types/shapes';
 import { Shape } from '@/game/entities/Shape';
 import { Screw } from '@/game/entities/Screw';
+import { Body, Vertices } from 'matter-js';
 import { ShapeRenderer } from '@/game/rendering/ShapeRenderer';
 import { ScrewRenderer } from '@/shared/rendering/components/ScrewRenderer';
 import { createRenderContext } from '@/shared/rendering/core/RenderContext';
@@ -23,12 +24,13 @@ import { initializePolyDecomp, isPolyDecompInitialized } from '@/game/utils/Phys
 import {
   ScrewPlacementStrategyFactory
 } from '@/shared/strategies';
-import { buildEditorShapeBody } from '../utils/EditorShapeBodyBuilder';
+import { buildEditorShapeBody, type EditorDimensionResult } from '../utils/EditorShapeBodyBuilder';
 
 interface EditorShape {
   shape: Shape;
   screws: Screw[];
   definition: ShapeDefinition;
+  dimensions: EditorDimensionResult;
   id: string;
 }
 
@@ -63,7 +65,6 @@ export class ShapeEditorManager extends BaseEditorSystem {
     this.subscribe('editor:screw:removed', this.handleScrewRemoved.bind(this), EditorEventPriority.HIGH);
     this.subscribe('editor:physics:simulation:shape:requested', this.handlePhysicsSimulationShapeRequested.bind(this), EditorEventPriority.HIGH);
     this.subscribe('editor:physics:start:requested', this.handlePhysicsStart.bind(this), EditorEventPriority.HIGH);
-    this.subscribe('editor:physics:pause:requested', this.handlePhysicsPause.bind(this), EditorEventPriority.HIGH);
     this.subscribe('editor:physics:reset:requested', this.handlePhysicsReset.bind(this), EditorEventPriority.HIGH);
   }
 
@@ -123,9 +124,31 @@ export class ShapeEditorManager extends BaseEditorSystem {
 
   private async handleCanvasResized(event: EditorCanvasResizedEvent): Promise<void> {
     if (!this.isActive) return;
+
+    const previousCenter = {
+      x: this.canvasWidth / 2,
+      y: this.canvasHeight / 2,
+    };
     
     this.canvasWidth = event.payload.width;
     this.canvasHeight = event.payload.height;
+
+    if (this.currentShape) {
+      const offset = {
+        x: this.canvasWidth / 2 - previousCenter.x,
+        y: this.canvasHeight / 2 - previousCenter.y,
+      };
+      Body.setPosition(this.currentShape.shape.body, {
+        x: this.currentShape.shape.position.x + offset.x,
+        y: this.currentShape.shape.position.y + offset.y,
+      });
+      this.currentShape.shape.position.x += offset.x;
+      this.currentShape.shape.position.y += offset.y;
+      this.currentShape.screws.forEach(screw => {
+        screw.position.x += offset.x;
+        screw.position.y += offset.y;
+      });
+    }
     
     DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, `ShapeEditorManager: Canvas resized to ${this.canvasWidth}x${this.canvasHeight}`);
   }
@@ -145,26 +168,10 @@ export class ShapeEditorManager extends BaseEditorSystem {
     const { position, screwId } = event.payload;
     
     // Create new screw
-    const screw = new Screw(screwId, this.currentShape.id, position, 'blue');
+    const screw = new Screw(screwId, this.currentShape.id, position, 'red');
     this.currentShape.screws.push(screw);
     
-    // Update the shape definition's custom positions if using custom strategy
-    if (this.currentShape.definition.screwPlacement.strategy === 'custom') {
-      if (!this.currentShape.definition.screwPlacement.customPositions) {
-        this.currentShape.definition.screwPlacement.customPositions = [];
-      }
-      
-      // Convert world position to shape-relative position
-      const relativePos = {
-        x: position.x - this.currentShape.shape.position.x,
-        y: position.y - this.currentShape.shape.position.y
-      };
-      
-      this.currentShape.definition.screwPlacement.customPositions.push({
-        position: relativePos,
-        priority: this.currentShape.definition.screwPlacement.customPositions.length
-      });
-    }
+    this.syncScrewPlacementDefinition();
     
     await this.emit({
       type: 'editor:screw:placement:updated',
@@ -191,17 +198,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
     if (screwIndex >= 0) {
       this.currentShape.screws.splice(screwIndex, 1);
       
-      // Update custom positions if needed
-      if (this.currentShape.definition.screwPlacement.strategy === 'custom') {
-        if (this.currentShape.definition.screwPlacement.customPositions) {
-          this.currentShape.definition.screwPlacement.customPositions.splice(screwIndex, 1);
-          
-          // Update priorities
-          this.currentShape.definition.screwPlacement.customPositions.forEach((pos, index) => {
-            pos.priority = index;
-          });
-        }
-      }
+      this.syncScrewPlacementDefinition();
       
       await this.emit({
         type: 'editor:screw:placement:updated',
@@ -217,6 +214,27 @@ export class ShapeEditorManager extends BaseEditorSystem {
     }
   }
 
+  /** Keep deliberate screw edits in the serializable shape definition. */
+  private syncScrewPlacementDefinition(): void {
+    if (!this.currentShape) return;
+
+    const { shape, screws, definition } = this.currentShape;
+    const customPositions = screws.map((screw, priority) => ({
+      position: {
+        x: screw.position.x - shape.position.x,
+        y: screw.position.y - shape.position.y,
+      },
+      priority,
+    }));
+    const screwPlacement = { ...definition.screwPlacement, strategy: 'custom' as const, customPositions };
+    // Retain the current geometry when editing a shape with randomized dimensions.
+    this.currentShape.definition = { ...definition, screwPlacement };
+    this.emit({
+      type: 'editor:property:changed',
+      payload: { path: 'screwPlacement', value: screwPlacement },
+    });
+  }
+
   private async handlePhysicsSimulationShapeRequested(event: EditorPhysicsSimulationShapeRequestedEvent): Promise<void> {
     if (!this.isActive) return;
     
@@ -229,12 +247,6 @@ export class ShapeEditorManager extends BaseEditorSystem {
     this.isSimulationRunning = true;
   }
 
-  private async handlePhysicsPause(): Promise<void> {
-    if (!this.isActive) return;
-    
-    this.isSimulationRunning = false;
-  }
-
   private async handlePhysicsReset(): Promise<void> {
     if (!this.isActive) return;
     
@@ -245,10 +257,13 @@ export class ShapeEditorManager extends BaseEditorSystem {
   private async createShape(definition: ShapeDefinition, shapeId: string): Promise<void> {
     DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Creating shape', shapeId);
     
-    // Prevent duplicate creation
+    // Metadata-only edits should not rebuild geometry or regenerate random
+    // screw positions. Rebuild only when rendered geometry or placement changes.
     if (this.currentShape && this.currentShape.id === shapeId) {
-      DebugLogger.logConditional(DEBUG_CONFIG.logShapeDebug, 'ShapeEditorManager: Shape already exists, skipping creation');
-      return;
+      if (this.getShapeGeometrySignature(this.currentShape.definition) === this.getShapeGeometrySignature(definition)) {
+        this.currentShape.definition = definition;
+        return;
+      }
     }
     
     try {
@@ -295,6 +310,7 @@ export class ShapeEditorManager extends BaseEditorSystem {
         shape,
         screws,
         definition,
+        dimensions,
         id: shapeId,
       };
 
@@ -327,7 +343,16 @@ export class ShapeEditorManager extends BaseEditorSystem {
     }
   }
 
-  private generateDimensions(definition: ShapeDefinition): { width?: number; height?: number; radius?: number; sides?: number; path?: string; scale?: number } {
+  private getShapeGeometrySignature(definition: ShapeDefinition): string {
+    return JSON.stringify({
+      dimensions: definition.dimensions,
+      physics: definition.physics,
+      rendering: definition.rendering,
+      screwPlacement: definition.screwPlacement,
+    });
+  }
+
+  private generateDimensions(definition: ShapeDefinition): EditorDimensionResult {
     const dimensions = definition.dimensions;
     
     if (dimensions.type === 'random') {
@@ -437,9 +462,6 @@ export class ShapeEditorManager extends BaseEditorSystem {
     
     const { shape, screws } = this.currentShape;
     
-    // Clear the canvas
-    context.clearRect(0, 0, this.canvasWidth, this.canvasHeight);
-    
     // Render the shape
     const renderContext = createRenderContext(context.canvas, 'editor', { debugMode: this.debugMode });
     ShapeRenderer.renderShape(shape, renderContext);
@@ -495,13 +517,16 @@ export class ShapeEditorManager extends BaseEditorSystem {
         return distance < 15; // 15px click tolerance
       });
       
-      if (clickedIndicator) {
+      const body = this.currentShape.shape.body;
+      const parts = body.parts.length > 1 ? body.parts.slice(1) : [body];
+      if (clickedIndicator || parts.some(part => Vertices.contains(part.vertices, position))) {
         // Add new screw at indicator position
+        const screwPosition = clickedIndicator || position;
         this.emit({
           type: 'editor:screw:added',
           payload: { 
             shapeId: this.currentShape.id,
-            position: clickedIndicator,
+            position: screwPosition,
             screwId: `screw_${Date.now()}`
           }
         });
@@ -533,7 +558,10 @@ export class ShapeEditorManager extends BaseEditorSystem {
           radius: this.currentShape.shape.radius,
           width: this.currentShape.shape.width,
           height: this.currentShape.shape.height,
+          sides: this.currentShape.shape.sides,
         },
+        definition: this.currentShape.definition,
+        dimensions: this.currentShape.dimensions,
         screws: this.currentShape.screws.map(screw => ({
           id: screw.id,
           position: screw.position,

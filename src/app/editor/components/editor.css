@@ -1,0 +1,167 @@
+.editor-container {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  color-scheme: dark;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  color: var(--ink);
+  background: var(--panel);
+  overflow: hidden;
+  scrollbar-color: var(--line) transparent;
+  caret-color: var(--accent);
+}
+@media (prefers-color-scheme: light) {
+  .editor-container {
+    color-scheme: light;
+    --panel: #fff;
+    --field: #edf3f8;
+    --line: #cedae6;
+    --ink: #13273d;
+    --muted: #485f76;
+    --accent: #08675e;
+    --selected: #d5f6ee;
+  }
+}
+.editor-toolbar, .editor-heading, .file-controls, .simulation-controls, .document-name, .drawing-status, .polygon-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.editor-toolbar { padding: 12px 16px; gap: 18px; border-bottom: 1px solid var(--line); }
+.editor-heading { gap: 12px; }
+.editor-heading h1 { font-weight: 710; font-size: 19px; letter-spacing: -.03em; white-space: nowrap; }
+.editor-heading .ui-button, .simulation-controls .ui-button:not(.primary), .inspector-toggle { padding: 0; }
+.file-controls { padding-inline-start: 18px; border-left: 1px solid var(--line); }
+.file-controls .ui-button { border-color: transparent; gap: 6px; padding: 0 9px; }
+.file-controls .ui-button:enabled:hover { border-color: var(--line); }
+.document-name { min-width: 0; flex: 1; justify-content: center; gap: 10px; font-size: 14px; }
+.document-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.document-name strong { font-size: 12px; font-weight: 600; color: var(--accent); }
+.simulation-controls { margin-left: auto; }
+.editor-workspace { display: flex; flex: 1; min-height: 0; }
+.tool-palette {
+  flex: 0 0 88px;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 7px;
+  gap: 6px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.tool-button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 62px;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+.tool-button:enabled:hover { color: var(--ink); background: var(--field); }
+.tool-button[aria-pressed="true"] { color: var(--accent); background: var(--selected); border-color: var(--accent); }
+.tool-button:disabled { opacity: .5; }
+.work-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.drawing-surface { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #112034; }
+.drawing-surface canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.editor-status, .drop-zone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #0c1c2ee6;
+  font-weight: 600;
+  padding: 16px;
+  text-align: center;
+}
+.drop-zone { position: fixed; pointer-events: none; border: 3px dashed var(--mint); z-index: 2; }
+.drawing-status {
+  gap: 12px;
+  padding: 5px 16px;
+  min-height: 56px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.drawing-status > span { flex: 1; }
+.drawing-status .ui-button { padding: 0 8px; font-size: 13px; }
+.polygon-controls { white-space: nowrap; }
+.inspector-sidebar { width: 315px; border-left: 1px solid var(--line); }
+.inspector-toggle { display: none; }
+.inspector-drawer {
+  margin: 0 0 0 auto;
+  border: 0;
+  width: min(390px, 94vw);
+  height: 100dvh;
+  max-height: none;
+  background: var(--panel);
+  color: var(--ink);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
+}
+.inspector-drawer::backdrop { background: #030a16a8; }
+.drawer-body { display: flex; flex-direction: column; height: 100%; }
+.drawer-close { align-self: flex-end; margin: 10px 12px 0; color: var(--accent); }
+@media (max-width: 1080px) {
+  .editor-toolbar { gap: 8px; padding: 8px; }
+  .file-controls { gap: 2px; padding-inline-start: 6px; }
+  .document-name span { display: none; }
+}
+@media (max-width: 899px) {
+  .inspector-sidebar { display: none; }
+  .inspector-toggle { display: inline-flex; }
+  .document-name { display: none; }
+  .tool-palette { flex-basis: 80px; }
+  .tool-button { font-size: 11px; }
+}
+@media (max-width: 799px) {
+  .editor-toolbar { flex-wrap: wrap; gap: 4px; }
+  .editor-heading { gap: 7px; }
+  .editor-heading h1 { font-size: 16px; }
+  .simulation-controls { gap: 4px; }
+  .simulation-controls .primary { padding: 0 8px; font-size: 13px; }
+  .file-controls { order: 1; width: 100%; border: 0; padding: 0; }
+  .file-controls .ui-button { flex: 1; font-size: 13px; padding: 0 3px; }
+  .drawing-status { padding: 5px 10px; gap: 7px; font-size: 13px; min-height: 60px; }
+  .drawing-status .ui-button { padding: 0 6px; }
+}
+@media (max-width: 650px) {
+  .editor-workspace { flex-direction: column-reverse; }
+  .tool-palette { flex: 0 0 68px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 5px; border-top: 1px solid var(--line); border-right: 0; }
+  .tool-button { min-height: 54px; font-size: clamp(10px, 2.85vw, 12px); }
+  .tool-button:focus-visible { outline-offset: -3px; }
+  .cancel-drawing svg { display: none; }
+}
+@media (max-width: 404px) {
+  .editor-heading h1 span { display: none; }
+  .editor-heading h1 { text-transform: capitalize; }
+  .drawing-status:has(.polygon-controls) { flex-wrap: wrap; }
+  .drawing-status:has(.polygon-controls) > span { flex-basis: 100%; }
+}
+@media (max-width: 365px) {
+  .editor-heading h1 { display: none; }
+}
+@media (max-width: 899px) {
+  .editor-container[data-dirty="true"] .file-controls button:last-child { color: var(--accent); background: var(--selected); }
+}
+.editor-layout .Toastify__toast-container--top-center { top: calc(75px + env(safe-area-inset-top)); }
+@media (max-width: 799px) {
+  .editor-layout .Toastify__toast-container--top-center { top: calc(115px + env(safe-area-inset-top)); }
+}
+@media (max-height: 480px) and (min-width: 600px) {
+  .editor-toolbar { flex-wrap: nowrap; gap: 5px; }
+  .editor-heading h1, .file-controls svg { display: none; }
+  .file-controls { width: auto; order: 0; }
+  .file-controls .ui-button { padding: 0 8px; }
+  .editor-workspace { flex-direction: row; }
+  .tool-palette { display: flex; flex-direction: column; flex-basis: 78px; padding: 4px; gap: 1px; }
+  .tool-button { min-height: 44px; gap: 3px; font-size: 10px; }
+  .tool-button svg { width: 18px; height: 18px; }
+  .drawing-status { min-height: 48px; }
+}

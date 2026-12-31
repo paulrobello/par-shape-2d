@@ -1,6 +1,5 @@
 import { BaseEditorSystem } from '../core/BaseEditorSystem';
 import { PhysicsWorld } from '@/shared/physics/PhysicsWorld';
-import { PhysicsBodyFactory } from '@/shared/physics/PhysicsBodyFactory';
 import { ConstraintUtils } from '@/shared/physics/ConstraintUtils';
 import { Shape } from '@/game/entities/Shape';
 import { Screw } from '@/game/entities/Screw';
@@ -13,10 +12,12 @@ import {
   EditorPhysicsStartRequestedEvent, 
   EditorShapeUpdatedEvent, 
   EditorCanvasResizedEvent,
-  EditorPhysicsSimulationShapeProvidedEvent
+  EditorPhysicsSimulationShapeProvidedEvent,
+  EditorPhysicsDebugToggledEvent
 } from '../events/EditorEventTypes';
-import { DEBUG_CONFIG } from '@/shared/utils/Constants';
+import { DEBUG_CONFIG, GAME_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
+import { buildEditorShapeBody } from '../utils/EditorShapeBodyBuilder';
 
 /**
  * Manages physics simulation in the editor
@@ -25,6 +26,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
   private physicsWorld: PhysicsWorld | null = null;
   private isSimulating = false;
   private isPaused = false;
+  private debugMode = false;
   private simulatedShapes: Map<string, { shape: Shape; screws: Screw[] }> = new Map();
   private originalShapePositions: Map<string, Vector2> = new Map();
 
@@ -43,7 +45,13 @@ export class PhysicsSimulator extends BaseEditorSystem {
 
   protected onUpdate(deltaTime: number): void {
     if (this.isSimulating && !this.isPaused && this.physicsWorld) {
-      this.physicsWorld.update(deltaTime);
+      const frame = GAME_CONFIG.physics.timestep;
+      let remaining = Math.min(deltaTime, 4 * frame);
+      while (remaining > 0) {
+        const step = Math.min(remaining, frame);
+        this.physicsWorld.update(step);
+        remaining -= step;
+      }
       
       // Emit physics step completion
       this.emit({
@@ -57,7 +65,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
     if (!this.isSimulating) return;
 
     // Render simulated shapes with their updated physics positions
-    const renderContext = createRenderContext(context.canvas, 'editor', { debugMode: false });
+    const renderContext = createRenderContext(context.canvas, 'editor', { debugMode: this.debugMode });
 
     for (const { shape, screws } of this.simulatedShapes.values()) {
       // Update shape position and rotation from physics body
@@ -96,6 +104,10 @@ export class PhysicsSimulator extends BaseEditorSystem {
 
     this.subscribe('editor:physics:reset:requested', async () => {
       await this.resetSimulation();
+    });
+
+    this.subscribe('editor:physics:debug:toggled', async (event: EditorPhysicsDebugToggledEvent) => {
+      this.debugMode = event.payload.enabled;
     });
 
     // Handle shape updates during simulation
@@ -235,35 +247,22 @@ export class PhysicsSimulator extends BaseEditorSystem {
     try {
       DebugLogger.logPhysics('PhysicsSimulator: Adding shape to physics world', shapeData.shapeId);
       
-      // Use PhysicsBodyFactory to create the physics body
-      const bodyResult = PhysicsBodyFactory.createShapeBodyFromDefinition(
-        shapeData.shape.type,
-        shapeData.shape.position,
-        {
-          radius: shapeData.shape.radius,
-          width: shapeData.shape.width,
-          height: shapeData.shape.height,
-        }
+      const { body: physicsBody, shapeType, shapeDimensions } = buildEditorShapeBody(
+        shapeData.definition, shapeData.dimensions, { ...shapeData.shape.position },
       );
-      
-      const physicsBody = bodyResult.body;
-      const physicsBodyParts = bodyResult.parts;
+      const physicsBodyParts = shapeType === 'capsule' ? physicsBody.parts : undefined;
 
       // Create shape entity from data
       const shapeEntity = new Shape(
         shapeData.shape.id,
-        shapeData.shape.type as 'circle' | 'rectangle' | 'capsule',
-        shapeData.shape.position,
+        shapeType as 'circle' | 'rectangle' | 'polygon' | 'capsule' | 'star',
+        { ...shapeData.shape.position },
         physicsBody,
         'physics-layer',
         '#007bff', // Keep blue color consistent with editor
         '#007bff', // Keep blue tint consistent with editor
         shapeData.shape.id, // definitionId
-        {
-          radius: shapeData.shape.radius,
-          width: shapeData.shape.width,
-          height: shapeData.shape.height,
-        },
+        shapeDimensions,
         physicsBodyParts ? { isComposite: true, parts: physicsBodyParts } : undefined
       );
       
@@ -283,7 +282,7 @@ export class PhysicsSimulator extends BaseEditorSystem {
         const screw = new Screw(
           screwData.id,
           shapeData.shape.id,
-          screwData.position,
+          { ...screwData.position },
           'red' // Keep red color consistent with editor
         );
         screwEntities.push(screw);

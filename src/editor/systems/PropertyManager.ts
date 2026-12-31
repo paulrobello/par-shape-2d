@@ -20,6 +20,7 @@ interface PropertySchema {
  */
 export class PropertyManager extends BaseEditorSystem {
   private currentShape: ShapeDefinition | null = null;
+  private originalShape: ShapeDefinition | null = null;
   private validationSchema: PropertySchema = {};
 
   constructor() {
@@ -49,6 +50,7 @@ export class PropertyManager extends BaseEditorSystem {
     // Track current shape
     this.subscribe('editor:shape:created', async (event: EditorShapeCreatedEvent) => {
       this.currentShape = event.payload.shapeDefinition;
+      this.originalShape = structuredClone(event.payload.shapeDefinition);
     });
 
     this.subscribe('editor:shape:updated', async (event: EditorShapeUpdatedEvent) => {
@@ -57,6 +59,7 @@ export class PropertyManager extends BaseEditorSystem {
 
     this.subscribe('editor:shape:destroyed', async () => {
       this.currentShape = null;
+      this.originalShape = null;
     });
 
     // Handle property changes
@@ -99,13 +102,17 @@ export class PropertyManager extends BaseEditorSystem {
       'dimensions.type': { required: true, type: 'string', enum: ['fixed', 'random'] },
       'dimensions.width.min': { type: 'number', min: 10, max: 1000 },
       'dimensions.width.max': { type: 'number', min: 10, max: 1000 },
+      'dimensions.width': { type: 'number', min: 10, max: 1000 },
       'dimensions.height.min': { type: 'number', min: 10, max: 1000 },
       'dimensions.height.max': { type: 'number', min: 10, max: 1000 },
+      'dimensions.height': { type: 'number', min: 10, max: 1000 },
       'dimensions.radius.min': { type: 'number', min: 5, max: 500 },
       'dimensions.radius.max': { type: 'number', min: 5, max: 500 },
-      'dimensions.sides': { type: 'number', min: 3, max: 8 },
+      'dimensions.radius': { type: 'number', min: 5, max: 500 },
+      'dimensions.sides': { type: 'number', min: 3, max: 12 },
       'dimensions.scale.min': { type: 'number', min: 0.1, max: 5.0 },
       'dimensions.scale.max': { type: 'number', min: 0.1, max: 5.0 },
+      'dimensions.scale': { type: 'number', min: 0.1, max: 5.0 },
       'dimensions.aspectRatio.min': { type: 'number', min: 0.1, max: 10.0 },
       'dimensions.aspectRatio.max': { type: 'number', min: 0.1, max: 10.0 },
       'dimensions.reductionFactor': { type: 'number', min: 0.05, max: 0.5 },
@@ -261,18 +268,18 @@ export class PropertyManager extends BaseEditorSystem {
   }
 
   private async resetToDefaults(paths?: string[]): Promise<void> {
-    if (!this.currentShape) return;
+    if (!this.currentShape || !this.originalShape) return;
 
-    const targetPaths = paths || Object.keys(this.validationSchema);
+    const targetPaths = paths ?? Object.keys(this.originalShape);
     
     for (const path of targetPaths) {
-      const defaultValue = this.getDefaultValue(path);
-      if (defaultValue !== null) {
+      const originalValue = this.getNestedValue(this.originalShape as unknown as Record<string, unknown>, path);
+      if (originalValue !== undefined) {
         await this.emit({
           type: 'editor:property:changed',
           payload: {
             path,
-            value: defaultValue,
+            value: structuredClone(originalValue),
           },
         });
       }
@@ -293,6 +300,9 @@ export class PropertyManager extends BaseEditorSystem {
       case 'number':
         const min = rule.min ?? 0;
         const max = rule.max ?? 100;
+        if (path.endsWith('sides') || path.endsWith('Points')) {
+          return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
         return Math.random() * (max - min) + min;
       
       case 'boolean':
@@ -303,61 +313,26 @@ export class PropertyManager extends BaseEditorSystem {
     }
   }
 
-  private getDefaultValue(path: string): unknown {
-    const defaults: { [key: string]: unknown } = {
-      'id': 'new_shape',
-      'name': 'New Shape',
-      'category': 'basic',
-      'enabled': true,
-      'dimensions.type': 'random',
-      'dimensions.reductionFactor': 0.15,
-      'physics.type': 'rectangle',
-      'rendering.type': 'primitive',
-      'screwPlacement.strategy': 'corners',
-      'screwPlacement.cornerMargin': 30,
-      'screwPlacement.perimeterPoints': 8,
-      'screwPlacement.perimeterMargin': 30,
-      'screwPlacement.gridSpacing': 40,
-      'screwPlacement.capsuleEndMargin': 5,
-      'screwPlacement.minSeparation': 48,
-      'visual.supportsHoles': true,
-      'behavior.allowSingleScrew': true,
-      'behavior.singleScrewDynamic': true,
-      'behavior.rotationalInertiaMultiplier': 3,
-    };
-
-    return defaults[path] ?? null;
-  }
-
   private getRandomizablePaths(): string[] {
     if (!this.currentShape) return [];
     
     const paths: string[] = [];
     
-    // Only add width/height paths if the shape doesn't have radius
-    if (!this.currentShape.dimensions?.radius) {
-      paths.push(
-        'dimensions.width.min',
-        'dimensions.width.max',
-        'dimensions.height.min',
-        'dimensions.height.max'
-      );
+    for (const field of ['width', 'height', 'radius', 'scale'] as const) {
+      const value = this.currentShape.dimensions?.[field];
+      if (this.isRange(value)) {
+        paths.push(`dimensions.${field}.min`, `dimensions.${field}.max`);
+      } else if (typeof value === 'number') {
+        paths.push(`dimensions.${field}`);
+      }
     }
-    
-    // Only add radius paths if the shape has radius
-    if (this.currentShape.dimensions?.radius) {
-      paths.push(
-        'dimensions.radius.min',
-        'dimensions.radius.max'
-      );
+
+    if (this.currentShape.dimensions?.aspectRatio) {
+      paths.push('dimensions.aspectRatio.min', 'dimensions.aspectRatio.max');
     }
-    
-    // Add scale paths if applicable
-    if (this.currentShape.dimensions?.scale) {
-      paths.push(
-        'dimensions.scale.min',
-        'dimensions.scale.max'
-      );
+
+    if (this.currentShape.category === 'polygon' || this.currentShape.physics.type === 'polygon') {
+      paths.push('dimensions.sides');
     }
     
     // Add screw placement paths based on strategy
@@ -382,6 +357,10 @@ export class PropertyManager extends BaseEditorSystem {
     );
     
     return paths;
+  }
+
+  private isRange(value: unknown): value is { min: number; max: number } {
+    return value !== null && typeof value === 'object' && 'min' in value && 'max' in value;
   }
 
   // Public API

@@ -20,9 +20,6 @@ export const metadata: Metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  orientationLock: "portrait",
   viewportFit: "cover", // This allows the app to extend into safe areas
 };
 

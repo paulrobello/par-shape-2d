@@ -158,6 +158,10 @@ export class GameStateCore extends BaseSystem {
   // The GameEventCoordinator handles next:level:requested events and calls GameState.nextLevel()
 
   private handleLevelWinConditionMet(event: LevelWinConditionMetEvent): void {
+    if (this.state.levelComplete) {
+      return;
+    }
+
     DebugLogger.logProgress(`[GameStateCore] ProgressTracker reported level completion`);
     DebugLogger.logProgress(`[GameStateCore] Progress details: ${event.totalScrews} screws, ${event.finalProgress}% complete`);
 
@@ -334,6 +338,32 @@ export class GameStateCore extends BaseSystem {
       level: this.state.currentLevel
     });
 
+    this.markUnsavedChanges();
+  }
+
+  /**
+   * Restarts the current level while preserving the level number and banked score.
+   */
+  public restartLevel(): void {
+    if (this.getIsDestroyed()) return;
+
+    const { currentLevel, totalScore } = this.state;
+    this.state = {
+      ...this.createInitialState(),
+      currentLevel,
+      totalScore,
+      gameStarted: true,
+    };
+    this.level = {
+      number: currentLevel,
+      totalLayers: getTotalLayersForLevel(currentLevel),
+      layersGenerated: 0,
+      layers: [],
+    };
+
+    this.emit({ type: 'game:started', timestamp: Date.now() });
+    this.emit({ type: 'level:started', timestamp: Date.now(), level: currentLevel });
+    this.emit({ type: 'level:score:updated', timestamp: Date.now(), levelScore: 0, level: currentLevel });
     this.markUnsavedChanges();
   }
 

@@ -75,7 +75,8 @@ All game systems emit a `system:initialized` event upon successful initializatio
 - **Game State**: `game:started`, `game:paused`, `game:resumed`, `game:over`
 - **Level Management**: `level:started`, `level:win:condition:met`, `level:transition:completed`, `level:progress:updated`, `next:level:requested`
 - **Level Completion Effects**: `level:completion:burst:started`, `level:completion:burst:completed` - Visual celebration system for level completion
-- **Game Over Restart**: Click/tap during game over screen triggers restart while preserving current level and total score
+- **Game Over Restart**: Try again or Enter/Space during the game-over sheet triggers restart while preserving current level and total score
+- **Keyboard Controls**: Enter or Space starts and advances the title or completion sheet. Space or Escape toggles pause. R restarts during a level. D toggles debug mode. G and C are debug-only actions.
 - **System Coordination**: `system:ready`, `system:initialized`, `all:layers:cleared`
 
 ### Screw System Events (Core Gameplay)
@@ -154,7 +155,7 @@ All game systems emit a `system:initialized` event upon successful initializatio
 
 | System | Primary Events Emitted |
 |--------|------------------------|
-| **GameManager** | `system:initialized`, `game:started`, `game:paused`, `game:resumed`, `game:over`, `level:started`, `screw:clicked` (single-source input)<br/>**Note**: `game:started` is reused for restart functionality |
+| **GameManager** | `system:initialized`, `game:paused`, `game:resumed`, `game:over`, `next:level:requested`, `screw:clicked` (single-source input) |
 | **GameState** | `system:initialized`, `container:initialize`, `screw:transfer:started`, `screw:transfer:failed` |
 | **GameStateCore** | `game:started`, `level:started`, `game:over`, `level:transition:completed`, `score:updated`, `level:score:updated`, `total:score:updated`, `save:state:changed` |
 | **LayerManager** | `system:initialized`, `layer:created`, `shape:created`, `physics:body:added`, `layer:shapes:ready`, `all:layers:screws:ready`, `total:screw:count:set` |
@@ -189,7 +190,7 @@ The game implements a **single-source input handling pattern** to ensure reliabl
 
 #### **Input Processing Flow**
 1. **Native Event Capture**: GameManager adds `addEventListener` to canvas for click/touch
-2. **Smart Hit Detection**: Intelligent screw selection using GameRenderManager.getRenderState().allScrews
+2. **Smart Hit Detection**: ScrewPicker considers only shape-owned screws on visible layers
    - **Selection Algorithm**: Closest screw selected; non-blocked preferred within 5px threshold
    - **Blocking Check**: Uses ScrewManager.isScrewBlocked() for real-time blocking detection
    - **Consistent Radius**: All screws respond within full radius (30px touch, 15px mouse)
@@ -206,7 +207,7 @@ The game implements a **single-source input handling pattern** to ensure reliabl
 
 **Current Solution**:
 - GameManager: Exclusive input event handler using native addEventListener
-- GameCanvas: React component provides canvas but no event handling
+- GameCanvas: React component hosts the canvas and renders the game controls
 - Result: Single event emission, reliable animations, predictable behavior
 
 #### **Cross-Platform Input Support**
@@ -217,9 +218,9 @@ The game implements a **single-source input handling pattern** to ensure reliabl
 
 #### **Game State Input Handling**
 - **Active Gameplay**: Standard screw hit detection and click processing
-- **Game Over State**: Any click/tap triggers restart via `handleRestartGame()`
-- **Menu Overlay**: Click/tap anywhere resumes game (mobile-friendly)
-- **State Priority**: Game over and menu overlay inputs bypass normal screw detection
+- **Game Over State**: The Try again button or Enter/Space triggers restart via `GameManager.restart()`
+- **Menu Overlay**: Use Resume, Space or Escape to resume. The countdown continues from its paused value.
+- **State Priority**: Game-over, level-complete, and pause sheet inputs bypass normal screw detection
 
 ## Critical Event Flows
 
@@ -236,14 +237,10 @@ sequenceDiagram
     participant EB as EventBus
     
     Note over React: Systems initialized, start screen overlay visible
-    React->>React: showStartScreen = true
-    React->>React: Display start screen overlay with instructions
-    
-    User->>React: Click/Tap anywhere on start screen
-    React->>React: handleStart() called
-    React->>React: setShowStartScreen(false)
-    React->>GS: gameState.startGame()
-    
+    User->>React: Choose Play
+    React->>GM: startGame()
+    Note over GM: Enter or Space can also start the game
+    GM->>GS: startGame()
     GS->>EB: emit('game:started')
     GS->>EB: emit('level:started')
     
@@ -252,12 +249,7 @@ sequenceDiagram
 ```
 
 **Key Features:**
-- **User-Initiated**: Game only starts when user explicitly clicks/taps
-- **Educational**: Start screen provides clear objective and control instructions
-- **Cross-Platform**: Works with both mouse clicks and touch interactions
-- **State Management**: `showStartScreen` state controls overlay visibility
-- **No Auto-Start**: Eliminated automatic game start for better user control
-- **Mobile Optimized**: Responsive typography with CSS clamp() and proper z-index layering (1002) above canvas (1001)
+The title is visible until `GameStore.everStarted` becomes true. The store reads game state from the manager and updates the controls when state or UI events change.
 
 ### 1. System Initialization Flow
 
@@ -513,11 +505,11 @@ sequenceDiagram
             LM->>EB: emit('all:layers:cleared')
             
             Note over GEC: Show level complete screen after 6s delay
-            Note over GEC: Display "Click to Continue" message
+            Note over GEC: React displays Next level
         end
     end
     
-    User->>GM: Click on level complete screen
+    User->>GM: Choose Next level or press Enter or Space
     GM->>EB: emit('next:level:requested')
     EB->>GEC: Route to GameEventCoordinator (ONLY handler)
     GEC->>GEC: Clear level complete timers
@@ -597,11 +589,12 @@ sequenceDiagram
     participant GSM as GameStateManager
     participant TM as TimerManager
     participant UM as UIManager
+    participant GS as GameState
     participant EB as EventBus
     participant LM as LayerManager
 
     Note over GM: Game Over State Active
-    U->>GM: Click/Tap anywhere on screen
+    U->>GM: Click Try again or press Enter/Space
     GM->>GM: Check gameState.gameOver === true
     GM->>GSM: Preserve currentLevel & totalScore
     GM->>TM: clearAllTimers()
@@ -610,11 +603,11 @@ sequenceDiagram
     
     Note over GSM: Level & total score preserved<br/>Level score cleared to 0
     
-    GM->>EB: emit('game:started')
-    EB->>LM: Initialize current level
-    LM->>LM: Generate new random positioning
-    LM->>EB: emit('level:started')
-    
+    GM->>GS: GameState.restartLevel()
+    GS->>EB: GameStateCore emits game:started and level:started
+    EB->>LM: Regenerate the current level
+    GS->>GS: Reinitialize containers and holding holes
+
     Note over GM: Game returns to active state<br/>Same level, fresh layout
 ```
 

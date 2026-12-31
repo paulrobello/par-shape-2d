@@ -4,11 +4,6 @@
  * Owns the "which screw did the player tap?" decision: proximity-based collision
  * detection with preference for non-blocked screws and colors that still have
  * container capacity. GameManager delegates lookups to this class.
- *
- * Behavior is moved verbatim from GameManager.findScrewAtPoint; the collaborators
- * (render state, ScrewManager, available-hole map) are injected as provider
- * callbacks so the picker holds no parent reference and needs no lifecycle of its
- * own.
  */
 
 import { Vector2, Screw } from '@/types/game';
@@ -24,7 +19,7 @@ import type { ScrewManager } from '@/game/systems/ScrewManager';
  * call time.
  */
 export interface ScrewPickerDeps {
-  /** Current render state (source of the visible `allScrews` list). */
+  /** Only the layers currently drawn can receive input. */
   readonly getRenderState: () => RenderState;
   /** Screw blocking query (null/undefined until SystemCoordinator is wired). */
   readonly getScrewManager: () => ScrewManager | null | undefined;
@@ -37,6 +32,13 @@ export class ScrewPicker {
 
   constructor(deps: ScrewPickerDeps) {
     this.deps = deps;
+  }
+
+  public visibleScrews(): Screw[] {
+    return this.deps.getRenderState().visibleLayers
+      .flatMap(layer => layer.getAllShapes())
+      .flatMap(shape => shape.getAllScrews())
+      .filter(screw => screw.ownerType === 'shape' && !screw.isBeingCollected && !screw.isCollected);
   }
 
   /**
@@ -67,19 +69,19 @@ export class ScrewPicker {
    */
   public findScrewAtPoint(point: Vector2, inputType: 'mouse' | 'touch'): Screw | null {
     const maxDistance = inputType === 'touch' ? UI_CONSTANTS.input.touchRadius : UI_CONSTANTS.input.mouseRadius;
-    const renderState = this.deps.getRenderState();
+    const visible = this.visibleScrews();
     const screwManager = this.deps.getScrewManager();
     const availableByColor = this.deps.getAvailableHolesByColor();
 
     if (DEBUG_CONFIG.logCollisionDetection) {
-      DebugLogger.logCollision(`findScrewAtPoint: Searching ${renderState.allScrews.length} screws for point (${point.x.toFixed(1)}, ${point.y.toFixed(1)}), maxDistance: ${maxDistance}`);
+      DebugLogger.logCollision(`findScrewAtPoint: Searching ${visible.length} screws for point (${point.x.toFixed(1)}, ${point.y.toFixed(1)}), maxDistance: ${maxDistance}`);
     }
 
     // Build candidate list within interaction radius, annotated with block/capacity state
     type Candidate = { screw: Screw; distance: number; isBlocked: boolean; hasCapacity: boolean };
     const candidates: Candidate[] = [];
 
-    renderState.allScrews.forEach(screw => {
+    visible.forEach(screw => {
       const distance = Math.hypot(screw.position.x - point.x, screw.position.y - point.y);
       if (distance <= maxDistance) {
         const isBlocked = screwManager?.isScrewBlocked?.(screw.id) ?? false;
@@ -110,18 +112,19 @@ export class ScrewPicker {
       return { screw: chosen.screw, distance: chosen.distance, wasBlocked: chosen.isBlocked };
     };
 
-    // Prefer screws whose colors have available container holes
+    // A nearby tray match must not steal a direct hit on a different screw.
     const availableCandidates = candidates.filter(c => c.hasCapacity);
     const { screw: selectedAvail, distance: distAvail, wasBlocked: wasBlockedAvail } = pickBest(availableCandidates);
     const { screw: selectedAny, distance: distAny, wasBlocked: wasBlockedAny } = pickBest(candidates);
 
-    const selectedScrew = selectedAvail ?? selectedAny;
-    const selectedDistance = selectedAvail ? distAvail : distAny;
-    const wasBlocked = selectedAvail ? wasBlockedAvail : wasBlockedAny;
+    const preferAvailable = selectedAvail && distAvail <= distAny + 5 && (wasBlockedAny || !wasBlockedAvail);
+    const selectedScrew = preferAvailable ? selectedAvail : selectedAny;
+    const selectedDistance = preferAvailable ? distAvail : distAny;
+    const wasBlocked = preferAvailable ? wasBlockedAvail : wasBlockedAny;
 
     if (selectedScrew) {
       const screwType = wasBlocked ? 'blocked' : 'non-blocked';
-      DebugLogger.logCollision(`Selected screw ${selectedScrew.id} at ${selectedDistance.toFixed(1)} (${screwType}) [capacityFirst=${!!selectedAvail}]`);
+      DebugLogger.logCollision(`Selected screw ${selectedScrew.id} at ${selectedDistance.toFixed(1)} (${screwType}) [capacityFirst=${!!preferAvailable}]`);
     } else {
       DebugLogger.logCollision('Found screw: none');
     }

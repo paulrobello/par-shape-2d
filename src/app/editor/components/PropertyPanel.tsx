@@ -16,6 +16,7 @@ import {
   type PropertyFieldDescriptor,
 } from '@/app/editor/utils/propertyFieldDescriptors';
 import { FormField } from './FormField';
+import './inspector.css';
 
 interface PropertyPanelProps {
   editorManager: EditorManager | null;
@@ -37,6 +38,8 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
     },
     [editorManager],
   );
+  const simulating = useSyncExternalStore(subscribeCurrentShape,
+    () => editorManager?.getEditorState().isSimulating() ?? false, () => false);
   const readCurrentShape = useCallback(
     () => (editorManager ? editorManager.getEditorState().getCurrentShape() : null),
     [editorManager],
@@ -69,10 +72,10 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
   }, [editorManager]);
 
   const handleResetAll = useCallback(async () => {
-    if (!editorManager) return;
+    if (!editorManager || !window.confirm('Reset the properties to their original values?')) return;
 
     const propertyManager = editorManager.getPropertyManager();
-    const eventBus = propertyManager['eventBus']; // Access protected eventBus
+    const eventBus = propertyManager['eventBus'];
     await eventBus.emit({
       type: 'editor:property:reset:requested',
       payload: {},
@@ -95,7 +98,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
         min={field.min}
         max={field.max}
         step={field.step}
-        disabled={field.disabled}
+        disabled={field.disabled || simulating}
         onChange={handlePropertyChange}
         error={undefined}
         theme={theme}
@@ -103,85 +106,44 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
     ));
 
   const renderSection = (title: string, sectionKey: string, children: React.ReactNode) => (
-    <div style={{ marginBottom: '16px' }}>
-      <div
-        onClick={() => toggleSection(sectionKey)}
-        style={{
-          padding: '8px',
-          backgroundColor: theme.background.tertiary,
-          border: `1px solid ${theme.border.primary}`,
-          borderRadius: '4px',
-          cursor: 'pointer',
-          fontSize: '14px',
-          fontWeight: 'bold',
-          color: theme.text.primary,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        {title}
-        <span style={{ color: theme.text.secondary }}>{collapsed[sectionKey] ? '▼' : '▲'}</span>
-      </div>
+    <section className="inspector-section" aria-labelledby={`inspector-section-${sectionKey}`}>
+      <button id={`inspector-section-${sectionKey}`} type="button" className="inspector-section__toggle" onClick={() => toggleSection(sectionKey)} aria-expanded={!collapsed[sectionKey]}>
+        <span>{title}</span><span className="inspector-section__chevron" aria-hidden="true">{collapsed[sectionKey] ? '+' : '−'}</span>
+      </button>
       {!collapsed[sectionKey] && (
-        <div style={{ padding: '12px', border: `1px solid ${theme.border.primary}`, borderTop: 'none' }}>
+        <div className="inspector-section__body">
           {children}
         </div>
       )}
-    </div>
+    </section>
   );
 
   if (!currentShape) {
     return (
-      <div style={{ padding: '16px' }}>
-        <h3 style={{ margin: '0 0 16px 0', color: theme.text.primary }}>Properties</h3>
-        <p style={{ color: theme.text.secondary, fontSize: '14px' }}>
-          No shape selected. Load a shape file to begin editing.
-        </p>
+      <div className="inspector" style={{ color: theme.text.primary }}>
+        <div className="inspector__header"><h2>Properties</h2></div>
+        <div className="inspector-empty"><h3>No shape selected</h3><p>Draw on the grid or open a shape JSON file to edit its properties.</p></div>
+        {editorManager && <GridControls gridManager={editorManager.getGridManager()} />}
       </div>
     );
   }
 
   return (
-    <div style={{
-      padding: '16px',
-      height: '100%',
-      overflowY: 'auto',
-      fontSize: '12px'
-    }}>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: '16px'
-      }}>
-        <h3 style={{ margin: 0, color: theme.text.primary }}>Properties</h3>
-        <div style={{ display: 'flex', gap: '4px' }}>
+    <div className="inspector" style={{ color: theme.text.primary }}>
+      <div className="inspector__header">
+        <h2>Properties</h2>
+        <div className="inspector__actions">
           <button
+            disabled={simulating}
             onClick={handleRandomizeAll}
-            style={{
-              padding: '4px 8px',
-              border: `1px solid ${theme.button.backgroundActive}`,
-              borderRadius: '4px',
-              backgroundColor: theme.button.backgroundActive,
-              color: 'white',
-              cursor: 'pointer',
-              fontSize: '10px',
-            }}
+            className="inspector-button inspector-button--secondary"
           >
-            Random
+            Randomize
           </button>
           <button
+            disabled={simulating}
             onClick={handleResetAll}
-            style={{
-              padding: '4px 8px',
-              border: '1px solid #6c757d',
-              borderRadius: '4px',
-              backgroundColor: '#6c757d',
-              color: 'white',
-              cursor: 'pointer',
-              fontSize: '10px',
-            }}
+            className="inspector-button inspector-button--reset"
           >
             Reset
           </button>
@@ -198,14 +160,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
 
           {/* Custom Strategy Note */}
           {currentShape.screwPlacement?.strategy === 'custom' && (
-            <div style={{
-              padding: '8px',
-              backgroundColor: theme.background.tertiary,
-              borderRadius: '4px',
-              fontSize: '12px',
-              color: theme.text.secondary,
-              marginBottom: '12px'
-            }}>
+            <div className="inspector-note" style={{ color: theme.text.secondary }}>
               Custom positions are set by clicking on the canvas
             </div>
           )}
@@ -216,7 +171,7 @@ export const PropertyPanel: React.FC<PropertyPanelProps> = ({ editorManager, the
 
       {/* Grid Settings */}
       {editorManager && (
-        <div className="border-t pt-4">
+        <div className="inspector-grid">
           <GridControls
             gridManager={editorManager.getGridManager()}
             className="mt-2"

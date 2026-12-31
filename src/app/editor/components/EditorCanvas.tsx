@@ -1,257 +1,141 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, useState, useSyncExternalStore, useCallback } from 'react';
+import { Icon } from '@/components/Icon';
 import { EditorManager } from '@/editor/core/EditorManager';
 import { PropertyPanel } from './PropertyPanel';
 import { PlaygroundArea } from './PlaygroundArea';
-import { FileControls } from './FileControls';
+import { FileControls, loadShape, confirmReplace } from './FileControls';
 import { SimulationControls } from './SimulationControls';
 import { useDarkMode } from '@/editor/utils/useDarkMode';
 import { getTheme } from '@/editor/utils/theme';
 import { ToolPalette } from '@/editor/components/ToolPalette';
 import { DrawingOverlay } from '@/editor/components/DrawingOverlay';
 import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
+import './editor.css';
 
-export const EditorCanvas: React.FC = () => {
+const wideScreen = '(min-width: 900px)';
+
+function subscribeWidth(listener: () => void) {
+  const query = window.matchMedia(wideScreen);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+
+export function EditorCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [editorManager, setEditorManager] = useState<EditorManager | null>(null);
-  const [isInitialized, setIsInitialized] = useState(false);
-  const [currentMode, setCurrentMode] = useState<string>('create');
-  const [isDrawing, setIsDrawing] = useState(false);
-  const isDarkMode = useDarkMode();
-  const theme = getTheme(isDarkMode);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const [editor, setEditor] = useState<EditorManager | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const theme = getTheme(useDarkMode());
+  const state = editor?.getEditorState();
+  const subscribe = useCallback((listener: () => void) => state?.onStateChange(listener) ?? (() => {}), [state]);
+  const dirty = useSyncExternalStore(subscribe, () => state?.isDirty() ?? false, () => false);
+  const simulating = useSyncExternalStore(subscribe, () => state?.isSimulating() ?? false, () => false);
+  const shape = useSyncExternalStore(subscribe, () => state?.getCurrentShape() ?? null, () => null);
+  const tools = editor?.getDrawingToolManager();
+  const wide = useSyncExternalStore(subscribeWidth, () => window.matchMedia(wideScreen).matches, () => false);
 
   useEffect(() => {
-    // Initialize poly-decomp for Matter.js Bodies.fromVertices support
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
     initializePolyDecomp();
-    
-    let manager: EditorManager | null = null;
-    
-    const initializeEditor = async () => {
-      if (!canvasRef.current || !containerRef.current) return;
-
+    let manager: EditorManager | undefined;
+    let disposed = false;
+    queueMicrotask(async () => {
+      if (disposed) return;
       try {
-        manager = new EditorManager();
-        await manager.initializeEditor(canvasRef.current, containerRef.current);
-        // Set theme immediately after initialization
-        manager.setTheme(theme);
-        setEditorManager(manager);
-        setIsInitialized(true);
+        const candidate = new EditorManager();
+        await candidate.initializeEditor(canvas, container);
+        if (disposed) candidate.destroy();
+        else {
+          manager = candidate;
+          setEditor(candidate);
+        }
       } catch (error) {
-        console.error('Failed to initialize editor:', error);
+        console.error('Failed to initialize editor', error);
+        if (!disposed) setFailed(true);
       }
-    };
-
-    // Prevent default drag & drop behavior for the entire window
-    const handleWindowDragOver = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    const handleWindowDrop = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    window.addEventListener('dragover', handleWindowDragOver);
-    window.addEventListener('drop', handleWindowDrop);
-
-    initializeEditor();
-
+    });
     return () => {
-      if (manager) {
-        manager.destroy();
-      }
-      window.removeEventListener('dragover', handleWindowDragOver);
-      window.removeEventListener('drop', handleWindowDrop);
+      disposed = true;
+      manager?.destroy();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- mount-once: theme applied at init; updates flow through the dedicated effect below
+  }, []);
 
-  // Update theme when it changes
+  useEffect(() => { editor?.setTheme(theme); }, [editor, theme]);
+
   useEffect(() => {
-    if (editorManager) {
-      editorManager.setTheme(theme);
-    }
-  }, [editorManager, theme]);
-
-  // Track mode changes
-  useEffect(() => {
-    if (!editorManager) return;
-
-    const drawingToolManager = editorManager.getDrawingToolManager();
-    
-    const updateModeState = () => {
-      setCurrentMode(drawingToolManager.getCurrentMode());
-      setIsDrawing(drawingToolManager.isDrawing());
+    if (!editor) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (editor.getEditorState().isDirty() || editor.getDrawingToolManager().isDrawing()) event.preventDefault();
     };
-
-    // Initial state
-    updateModeState();
-
-    // Subscribe to mode changes
-    const unsubscribe = drawingToolManager.subscribeToEvent('editor:drawing:mode:changed', updateModeState);
-    const unsubscribeDrawing = drawingToolManager.subscribeToEvent('editor:drawing:started', updateModeState);
-    const unsubscribeComplete = drawingToolManager.subscribeToEvent('editor:drawing:completed', updateModeState);
-    const unsubscribeCancel = drawingToolManager.subscribeToEvent('editor:drawing:cancelled', updateModeState);
-
-    return () => {
-      unsubscribe();
-      unsubscribeDrawing();
-      unsubscribeComplete();
-      unsubscribeCancel();
-    };
-  }, [editorManager]);
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [editor]);
 
   return (
-    <div 
-      className="editor-container"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        width: '100%',
-        backgroundColor: theme.background.secondary,
-        overflow: 'hidden',
+    <main className="editor-container" data-dirty={dirty}
+      onDragOver={event => {
+        event.preventDefault();
+        if (event.dataTransfer.types.includes('Files')) setDropping(true);
       }}
-    >
-      {/* Top toolbar - full width */}
-      <div 
-        className="editor-toolbar"
-        style={{
-          padding: '16px',
-          backgroundColor: theme.background.primary,
-          borderBottom: `1px solid ${theme.border.primary}`,
-          display: 'flex',
-          gap: '16px',
-          alignItems: 'center',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 'bold', color: theme.text.primary }}>
-            Shape Editor
-          </h1>
-          {isInitialized && (
-            <div 
-              onClick={() => editorManager?.getDrawingToolManager().toggleMode()}
-              style={{
-                padding: '4px 12px',
-                backgroundColor: theme.background.secondary,
-                border: `1px solid ${theme.border.secondary}`,
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                userSelect: 'none',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = theme.background.tertiary || theme.background.secondary;
-                e.currentTarget.style.borderColor = theme.border.primary;
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = theme.background.secondary;
-                e.currentTarget.style.borderColor = theme.border.secondary;
-              }}
-              title="Click to toggle between Create and Edit modes"
-            >
-              <span style={{ fontSize: '14px', fontWeight: '500', color: theme.text.secondary }}>
-                Mode: <span style={{ fontWeight: '600', color: theme.text.primary }}>
-                  {currentMode === 'create' ? 'Create' : 'Edit'}
-                </span>
-              </span>
-              {isDrawing && (
-                <span style={{ 
-                  marginLeft: '12px', 
-                  fontSize: '12px', 
-                  color: theme.status.info,
-                  fontWeight: '500'
-                }}>
-                  (Drawing... Press ESC to cancel)
-                </span>
-              )}
-            </div>
-          )}
+      onDragLeave={event => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropping(false); }}
+      onDrop={event => {
+        event.preventDefault();
+        setDropping(false);
+        if (editor) loadShape(editor, event.dataTransfer.files[0]);
+      }}>
+      <header className="editor-toolbar">
+        <div className="editor-heading">
+          <Link className="ui-button" title="Back to game" aria-label="Back to game" href="/"
+            onNavigate={event => { if (editor && !confirmReplace(editor)) event.preventDefault(); }}>
+            <Icon name="back" />
+          </Link>
+          <h1><span>Shape </span>editor</h1>
         </div>
-        {isInitialized && (
-          <ToolPalette 
-            drawingToolManager={editorManager!.getDrawingToolManager()} 
-            className="mx-4"
-          />
-        )}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: '16px', alignItems: 'center' }}>
-          <FileControls editorManager={editorManager} theme={theme} />
-          <SimulationControls editorManager={editorManager} theme={theme} />
+        {editor && <FileControls editor={editor} hasShape={!!shape} />}
+        <div className="document-name">
+          <span>{shape?.name || 'Untitled shape'}</span>
+          {dirty && <strong>Unsaved</strong>}
         </div>
-      </div>
-
-      {/* Main content area - canvas and property panel side by side */}
-      <div 
-        style={{
-          flex: 1,
-          display: 'flex',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Canvas area */}
-        <div 
-          ref={containerRef}
-          style={{ 
-            flex: 1, 
-            position: 'relative',
-            padding: '8px',
-            backgroundColor: theme.background.secondary,
-          }}
-        >
-          <div style={{
-            width: '100%',
-            height: '100%',
-            position: 'relative',
-            boxShadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.1), inset 0 2px 4px rgba(0, 0, 0, 0.05)',
-            borderRadius: '4px',
-            overflow: 'hidden',
-            backgroundColor: theme.canvas.background || '#e9ecef',
-          }}>
-            <canvas
-              ref={canvasRef}
-              style={{
-                width: '100%',
-                height: '100%',
-                display: 'block',
-              }}
-            />
-            {isInitialized && (
-              <>
-                <PlaygroundArea 
-                  editorManager={editorManager}
-                  canvasRef={canvasRef}
-                />
-                <DrawingOverlay
-                  drawingStateManager={editorManager!.getDrawingStateManager()}
-                  drawingToolManager={editorManager!.getDrawingToolManager()}
-                />
-              </>
-            )}
+        {editor && <SimulationControls editorManager={editor} theme={theme} />}
+        <button className="ui-button inspector-toggle" disabled={!editor}
+          aria-label="Open properties" title="Properties and grid" aria-haspopup="dialog"
+          onClick={() => drawer.current?.showModal()}>
+          <Icon name="settings" />
+        </button>
+      </header>
+      <div className="editor-workspace">
+        {tools && <ToolPalette drawingToolManager={tools} disabled={simulating} />}
+        <div className="work-area">
+          <div ref={containerRef} className="drawing-surface">
+            <canvas ref={canvasRef} aria-label="Draw shapes and place screws" aria-describedby="drawing-instruction" />
+            {editor && <PlaygroundArea editorManager={editor} canvasRef={canvasRef} />}
+            {!editor && <div className="editor-status" role="status">{failed ?
+              <button className="ui-button" onClick={() => location.reload()}>Editor failed to start. Reload</button> :
+              'Preparing editor…'}</div>}
           </div>
+          {tools && <DrawingOverlay drawingToolManager={tools} hasShape={!!shape} simulating={simulating} />}
         </div>
-
-        {/* Right sidebar - property panel */}
-        <div 
-          style={{
-            width: '300px',
-            minWidth: '300px',
-            backgroundColor: theme.background.primary,
-            borderLeft: `1px solid ${theme.border.primary}`,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
-          {isInitialized && (
-            <PropertyPanel editorManager={editorManager} theme={theme} />
-          )}
-        </div>
+        {wide && <aside className="inspector-sidebar" aria-label="Shape settings">
+          {editor && <PropertyPanel editorManager={editor} theme={theme} />}
+        </aside>}
       </div>
-    </div>
+      {!wide && <dialog className="inspector-drawer" ref={drawer} aria-label="Properties and grid"
+        onClick={event => { if (event.target === drawer.current) drawer.current?.close(); }}>
+        <div className="drawer-body">
+          <button className="ui-button drawer-close" onClick={() => drawer.current?.close()}>
+            <Icon name="check" size={17} /> Done
+          </button>
+          {editor && <PropertyPanel editorManager={editor} theme={theme} />}
+        </div>
+      </dialog>}
+      {dropping && <div className="drop-zone">Drop a shape JSON file to open it</div>}
+    </main>
   );
-};
+}

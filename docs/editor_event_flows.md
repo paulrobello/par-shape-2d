@@ -12,6 +12,8 @@
 
 The editor event system provides a comprehensive, type-safe event-driven architecture for the shape editor component of the 2D physics puzzle game. It extends the shared event foundation with editor-specific functionality for shape creation, property management, and physics simulation.
 
+The toolbar offers Select, Circle, Rectangle, Polygon, Capsule and Path. On narrow screens the tools stay visible and the properties inspector opens in a drawer. Tool selection is disabled while simulation is running and becomes available again after a simulation reset.
+
 ## Architecture
 
 ### Core Components
@@ -37,6 +39,8 @@ The editor event system provides a comprehensive, type-safe event-driven archite
 - **Load Operations**: `editor:file:load:requested`, `editor:file:load:completed`, `editor:file:load:failed`
 - **Save Operations**: `editor:file:save:requested`, `editor:file:save:completed`
 - **Validation**: `editor:file:validation:failed`
+
+`editor:file:load:completed` includes an optional `created` flag. Shapes produced by drawing tools set `created: true`, which leaves the new document dirty and without a source filename. JSON file loads omit the flag and retain their filename.
 
 ### Property Management Events  
 - **Value Changes**: `editor:property:changed`, `editor:property:validated`
@@ -147,7 +151,7 @@ sequenceDiagram
     
     alt File load successful
         FM->>FM: Parse and validate file
-        FM->>EB: emit('editor:file:load:completed')
+        FM->>EB: emit('editor:file:load:completed', { created?: boolean })
         EB->>PM: Update properties with loaded data
         PM->>EB: emit('editor:shape:created')
         EB->>SEM: Create shape from loaded data
@@ -182,7 +186,7 @@ sequenceDiagram
     PS->>EB: emit('editor:physics:simulation:shape:requested')
     EB->>SEM: Provide shape data for simulation
     SEM->>EB: emit('editor:physics:simulation:shape:provided')
-    EB->>PS: Receive shape data
+    EB->>PS: Receive the shape definition, resolved dimensions and screw positions
     PS->>PS: Create physics bodies and constraints
     
     loop Physics simulation running
@@ -194,7 +198,7 @@ sequenceDiagram
     User->>UI: Pause/Reset simulation
     alt Pause requested
         UI->>EB: emit('editor:physics:pause:requested')
-        EB->>PS: Pause simulation
+        EB->>PS: Toggle pause or resume without replacing bodies
     else Reset requested
         UI->>EB: emit('editor:physics:reset:requested')
         EB->>PS: Reset simulation
@@ -213,34 +217,19 @@ sequenceDiagram
     participant EB as EditorEventBus
 
     User->>UI: Toggle grid
-    UI->>EB: emit('editor:grid:toggled')
-    EB->>GM: Toggle grid visibility
-    GM->>EB: emit('editor:grid:toggled') [confirmation]
-    
-    User->>UI: Select drawing tool
-    UI->>EB: emit('editor:tool:selected')
-    EB->>DTM: Activate selected tool
-    
-    User->>UI: Start drawing
-    UI->>EB: emit('editor:drawing:started')
-    EB->>DTM: Begin drawing operation
-    
-    loop Drawing in progress
-        User->>UI: Move mouse/draw
-        UI->>EB: emit('editor:drawing:progress')
-        EB->>DTM: Update drawing state
-        DTM->>EB: emit('editor:drawing:preview:updated')
-        
-        alt Grid snap enabled
-            DTM->>GM: Request coordinate snap
-            GM->>EB: emit('editor:grid:coordinate:snapped')
-        end
+    UI->>GM: updateSettings()
+    GM->>EB: emit('editor:grid:toggled')
+    User->>UI: Select tool
+    UI->>DTM: selectTool()
+    DTM->>EB: emit('editor:tool:selected')
+    loop Place points
+        User->>UI: Pointer down
+        UI->>GM: Snap drawing point if enabled
+        UI->>DTM: handleMouseDown(point)
+        DTM->>EB: Active tool emits drawing state or progress
     end
-    
-    User->>UI: Complete drawing
-    UI->>EB: emit('editor:drawing:completed')
-    EB->>DTM: Finalize drawing
-    DTM->>EB: emit('editor:shape:created')
+    DTM->>EB: Active tool emits editor:drawing:completed
+    Note over EB: EditorManager validates and loads the shape, then switches to Select
 ```
 
 ### 5. Screw Placement Management Flow
@@ -257,12 +246,12 @@ sequenceDiagram
     UI->>SEM: Process click event
     SEM->>SEM: Calculate screw position
     SEM->>EB: emit('editor:screw:added')
-    EB->>PM: Update screw placement data
+    SEM->>EB: Update custom screwPlacement via editor:property:changed
     SEM->>EB: emit('editor:screw:placement:updated')
     SEM->>EB: emit('editor:shape:preview:updated')
     
     User->>UI: Change screw strategy
-    UI->>EB: emit('editor:screw:strategy:changed')
+    UI->>EB: Update screwPlacement.strategy via editor:property:changed
     EB->>SEM: Update screw placement strategy
     SEM->>SEM: Recalculate screw positions
     SEM->>EB: emit('editor:screw:placement:updated')
@@ -271,7 +260,7 @@ sequenceDiagram
     User->>UI: Click to remove screw
     UI->>SEM: Process removal click
     SEM->>EB: emit('editor:screw:removed')
-    EB->>PM: Update screw placement data
+    SEM->>EB: Update custom screwPlacement via editor:property:changed
     SEM->>EB: emit('editor:screw:placement:updated')
     SEM->>EB: emit('editor:shape:preview:updated')
 ```

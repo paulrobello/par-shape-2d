@@ -90,7 +90,7 @@ export class PathTool extends BaseTool {
     this.updateState({
       name: 'adding_points',
       step: 1,
-      instruction: 'Click to add points, click first point to close the path',
+      instruction: 'Add two more points to form a path.',
       data: this.drawingData
     });
   }
@@ -166,7 +166,9 @@ export class PathTool extends BaseTool {
       return {
         newState: {
           step: this.drawingData.points.length,
-          instruction: `${this.drawingData.points.length} points. Click first point to close the path`,
+          instruction: this.drawingData.points.length < this.MIN_POINTS
+            ? 'Add one more point to form a path.'
+            : 'Add points or select the first point to close the path.',
           data: this.drawingData
         }
       };
@@ -359,37 +361,6 @@ export class PathTool extends BaseTool {
       ctx.beginPath();
       ctx.arc(currentPreviewPoint.x, currentPreviewPoint.y, 2, 0, 2 * Math.PI);
       ctx.fill();
-    }
-
-    // Draw point count and instruction
-    if (points.length > 0) {
-      ctx.setLineDash([]);
-      ctx.font = '14px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      
-      const instructionText = points.length >= this.MIN_POINTS 
-        ? `${points.length} points. Click first point to close path`
-        : `${points.length} points. Need ${this.MIN_POINTS - points.length} more to close`;
-      
-      // Draw background for better readability
-      ctx.globalAlpha = 0.9;
-      const textMetrics = ctx.measureText(instructionText);
-      const padding = 6;
-      const textX = 10;
-      const textY = 10;
-      
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.fillRect(
-        textX - padding,
-        textY - padding,
-        textMetrics.width + padding * 2,
-        16 + padding * 2
-      );
-      
-      // Draw text
-      ctx.fillStyle = '#007bff';
-      ctx.fillText(instructionText, textX, textY);
     }
 
     ctx.restore();

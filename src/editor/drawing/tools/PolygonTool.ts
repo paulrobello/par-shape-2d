@@ -322,7 +322,7 @@ export class PolygonTool extends BaseTool {
       ctx.font = '14px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      const dimensionText = `r: ${Math.round(this.previewRadius)}px (${this.sides} sides) - Scroll to change`;
+      const dimensionText = `r: ${Math.round(this.previewRadius)}px (${this.sides} sides)`;
       const textX = center.x + this.previewRadius / 2;
       const textY = center.y - 5;
       

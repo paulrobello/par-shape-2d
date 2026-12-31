@@ -49,4 +49,4 @@
 
 ## Architecture Notes
 - Event‑driven design (97 game events, 44 editor events — see `docs/game_event_flows.md`) with shared utilities in `src/shared/`; physics via Matter.js + `poly-decomp-es`.
-- Mobile canvas uses actual viewport (`100vw × 100vh`) with robust device detection and correct render ordering (HUD then shapes/screws).
+- The canvas fits inside device safe areas. React renders controls and progress above the canvas. The canvas draws trays and spare slots before shapes and screws.

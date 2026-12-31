@@ -97,62 +97,23 @@ export class InputManager {
     this.handlers = null;
   }
 
-  /**
-   * Converts mouse event screen coordinates to normalized game world coordinates.
-   *
-   * Coordinate Transformation Pipeline:
-   * 1. Extract screen coordinates from mouse event (clientX, clientY)
-   * 2. Subtract canvas bounding rect offset (handles viewport positioning)
-   * 3. Subtract canvas rendering offset (handles canvas centering)
-   * 4. Divide by canvas scale factor (handles responsive scaling/zoom)
-   *
-   * Result: Normalized game coordinates independent of screen size and canvas scaling
-   *
-   * @param event - Mouse event containing screen coordinates
-   * @returns Normalized game coordinates for collision detection and interaction
-   */
-  public mouseEventToPoint(event: MouseEvent): Vector2 {
-    const renderState = this.deps.getRenderState();
-    const rect = renderState.canvas?.getBoundingClientRect();
-
-    if (!rect) return { x: 0, y: 0 };
-
-    // Convert from screen coordinates to game coordinates
-    const x = (event.clientX - rect.left - renderState.canvasOffset.x) / renderState.canvasScale;
-    const y = (event.clientY - rect.top - renderState.canvasOffset.y) / renderState.canvasScale;
-
-    return { x, y };
+  // The backing store can be denser than the CSS box on high-DPI displays.
+  private toWorld(clientX: number, clientY: number): Vector2 {
+    const { canvas, canvasScale, canvasOffset } = this.deps.getRenderState();
+    const rect = canvas?.getBoundingClientRect();
+    if (!canvas || !rect?.width || !rect.height) return { x: 0, y: 0 };
+    return {
+      x: ((clientX - rect.left) * canvas.width / rect.width - canvasOffset.x) / canvasScale,
+      y: ((clientY - rect.top) * canvas.height / rect.height - canvasOffset.y) / canvasScale,
+    };
   }
 
-  /**
-   * Converts touch event screen coordinates to normalized game world coordinates.
-   *
-   * Touch-Specific Handling:
-   * 1. Uses changedTouches[0] to get primary touch point
-   * 2. Applies same coordinate transformation as mouse events
-   * 3. Handles multi-touch by using first touch point only
-   * 4. Guards against touch events with no touch data
-   *
-   * Mobile Considerations:
-   * - Touch coordinates include viewport scaling effects
-   * - Handles device pixel ratio and zoom levels automatically
-   * - Compatible with preventDefault() touch behavior prevention
-   *
-   * @param event - Touch event containing screen coordinates
-   * @returns Normalized game coordinates for mobile interaction
-   */
-  public touchEventToPoint(event: TouchEvent): Vector2 {
-    const renderState = this.deps.getRenderState();
-    const rect = renderState.canvas?.getBoundingClientRect();
+  public mouseEventToPoint(event: Pick<MouseEvent, 'clientX' | 'clientY'>): Vector2 {
+    return this.toWorld(event.clientX, event.clientY);
+  }
 
-    if (!rect || event.changedTouches.length === 0) return { x: 0, y: 0 };
-
+  public touchEventToPoint(event: { changedTouches: ArrayLike<Pick<Touch, 'clientX' | 'clientY'>> }): Vector2 {
     const touch = event.changedTouches[0];
-
-    // Convert from screen coordinates to game coordinates
-    const x = (touch.clientX - rect.left - renderState.canvasOffset.x) / renderState.canvasScale;
-    const y = (touch.clientY - rect.top - renderState.canvasOffset.y) / renderState.canvasScale;
-
-    return { x, y };
+    return touch ? this.toWorld(touch.clientX, touch.clientY) : { x: 0, y: 0 };
   }
 }

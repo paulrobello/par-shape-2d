@@ -11,42 +11,27 @@ PAR Shape 2D is a 2D physics puzzle game where you remove screws from stacked sh
 
 ## Prerequisites
 
-- **Node.js 22** (the version pinned in the deploy workflow; use `nvm`/`fnm` if your system default differs)
-- **npm** (bundled with Node)
+Use Node.js 22.22.2 or later in the 22.x series, or Node.js 24.15+ with npm 12.2.3. See [Contributing](./CONTRIBUTING.md) for the lint workspace and installation details.
 
 ## Gameplay
 
-> This section is for players. If you are looking for the developer quickstart, see [Development](#development).
+Choose **Play** or press Enter or Space. Remove exposed screws by clicking or tapping them. With a keyboard, use the arrow keys to cycle through exposed screws and Enter to remove the selected one. A ring marks the selection. If a screw shakes, clear the shape above it first.
 
-### Getting Started
+The game sends screws to matching trays. Each tray holds up to three screws. An unmatched screw waits in one of five spare slots. When all five fill, match a tray within five seconds to free a slot. Pause stops the countdown.
 
-* The game displays a start screen with clear instructions on the objective and controls
-* **Click or tap anywhere on the start screen to begin** - auto-start has been disabled for better user control
-* The start screen provides essential gameplay information:
-  - 🎯 **Objective:** Remove screws to clear all container boxes
-  - 🔧 Tap screws to remove them from shapes
-  - 🎨 Screws fly to matching colored containers
-  - ⚠️ Blocked screws will shake - remove blocking shapes first
-  - 🎯 **Smart Selection:** All screws have full touch radius with slight preference for actionable screws
-  - 🏆 Fill all containers to complete the level
-
-### Core Gameplay
-
-* The objective is to clear all container boxes by filling them with screws of the corresponding color.
-* All game rendering takes place in an HTML Canvas element.
+Choose **Pause** or press Space or Escape. Resume continues the puzzle. **Restart level** or R regenerates the current board and preserves the points from completed levels. Choose **Try again** after losing or **Next level** after winning.
 
 ## HUD Layout
 
-* The top of the canvas contains a comprehensive HUD (Heads-Up Display) that includes all UI elements:
-  * **Progress Bar** (Line 1): Shows current screw collection progress and percentage complete
-  * **Screws Remaining** (Line 2): Displays count of screws still to be collected
-  * **Level Number** (Line 3): Current level being played
-  * **Current Score** (Line 4): Score for the current level
-  * **Container Boxes** (Line 5): Set of up to 4 colored container boxes with 1-3 holes each
-  * **Holding Holes** (Line 6): Row of 5 temporary storage holes for unmatched screws
-  * **Menu Button**: Located in top-right corner for game controls
-* The HUD dynamically calculates its height based on content and extends to the bottom of holding holes plus 5px margin
-* After completing a level, increment the level number and reset the current level score to 0 and generate a new playing area.
+The top row shows the level, current score and Pause button. The progress bar and screw count cover all layers. The score updates when a tray fills and progress updates when the tray leaves the board. Trays and spare slots sit above the puzzle.
+
+## Shape editor
+
+Open **Shape editor** from the game or go to `/editor/`. Choose Circle or Polygon and place its center and radius. Rectangle takes two opposite corners. Capsule takes two endpoints and a thickness. For Path, place at least three points and select the first point to close it. Cancel or Escape abandons the current drawing.
+
+Select mode lets you add or remove screws on the shape. Manual placements are saved as custom positions. Edit dimensions, placement and grid settings in **Properties**, available from the sliders button on narrow screens. **Run** tests the shape with physics. Pause and resume keep the same simulation. Reset simulation returns to editing.
+
+**Open** accepts a shape JSON file. You can also drop a file on the workspace. **Save** downloads JSON and **Copy** copies it to the clipboard.
 
 ## Container Boxes
 
@@ -63,7 +48,7 @@ PAR Shape 2D is a 2D physics puzzle game where you remove screws from stacked sh
 * Holding holes are located in the HUD area below container boxes
 * Row of 5 empty holding holes that are used to hold screws that get removed from shapes but do not match any of the container boxes.
 * When a new container box is added, if any screws are in the holding holes, they should be moved to the new container box if it has an empty hole that matches their color.
-* When all holding holes are full, the player has 5 seconds to try and free up a holding hole or they loose the game and must restart the current level.
+* When all holding holes are full, the player has 5 seconds to try and free up a holding hole or they lose the game and must restart the current level.
 * Screws when moving to a holding hole or container box should reserve their target hole so no other screws can move to that hole.
 
 ## Shape Area
@@ -103,7 +88,7 @@ PAR Shape 2D is a 2D physics puzzle game where you remove screws from stacked sh
 * **Screw Spinning**: Enhanced rotation effects during collection with constant velocity
 * **Blocked Screw Feedback**: Configurable shake animation using ANIMATION_CONSTANTS.shake (300ms duration, 8 oscillations, 3px amplitude) with alternating horizontal/vertical movement
 * **Haptic Integration**: HapticUtils patterns synchronized with animations for enhanced feedback
-* **Progress Bar**: Smooth animated transitions with configurable easing functions from EasingFunctions
+* **Progress Bar**: CSS width transitions with reduced-motion support
 * **Container Transitions**: Professional fade in/out animations using ANIMATION_CONSTANTS.container.fadeDuration (500ms)
 * **Level Completion Effects**: Spectacular burst and sparkle animation system:
   - **Duration**: ANIMATION_CONSTANTS.levelCompletion.burstDuration (5.5 seconds) - optimized to fade out before 6s overlay
@@ -127,7 +112,7 @@ PAR Shape 2D is a 2D physics puzzle game where you remove screws from stacked sh
 
 ## Mobile Support
 
-The game is mobile-first: full-viewport canvas (`100vw × 100vh`), adaptive touch with smart/container-priority screw selection, a dynamic HUD that computes its own height, and haptic feedback via `HapticUtils`. Device detection combines screen width and user agent.
+The portrait board fits the available viewport inside device safe areas. The canvas backing resolution scales with device pixel ratio up to 2×. A touch near multiple screws favors an exposed screw when distances are close.
 
 See [Mobile Support](./docs/game_architecture.md) in the architecture docs for the full feature list and rendering-order notes.
 
@@ -150,7 +135,6 @@ Debug mode provides developers with testing tools and visual feedback:
 ### Debug Keys (only work when debug mode is enabled)
 - **C** - Complete Level: Triggers the level completion sequence immediately  
 - **G** - Game Over: Triggers the game over sequence
-- **R** - Restart: Restarts the current level
 - **Shift + Click** - Force Screw Removal: Bypasses collision detection to remove any screw
 
 ### Debug Features
@@ -164,7 +148,7 @@ Debug mode provides developers with testing tools and visual feedback:
 ## Development
 
 ```bash
-npm install          # Install dependencies
+npm ci               # Install locked dependencies
 npm run lint         # ESLint (flat config)
 npm run typecheck    # tsc --noEmit
 npm run build        # Production build (verifies changes)
@@ -174,10 +158,10 @@ npm run dev          # Start dev server (interactive only — hangs headless she
 The verification gate before opening a pull request:
 
 ```bash
-npm run lint && npm run typecheck && npm run build
+make checkall        # Lint, typecheck, export and run Vitest
 ```
 
-> **Note:** `npm run dev` and `npm start` open long-running servers and will hang headless/CI shells. Validate changes with `lint`, `typecheck`, and `build`. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the full workflow.
+Serve `out/` with a static server to preview the production build. See [Contributing](./CONTRIBUTING.md).
 
 ## Deployment
 

@@ -260,6 +260,14 @@ export class GameState extends BaseSystem {
     this.holdingHoleManager.initializeHoldingHoles();
   }
 
+  public restartLevel(): void {
+    if (this.getIsDestroyed()) return;
+
+    this.gameStateCore.restartLevel();
+    this.emit({ type: 'container:initialize', timestamp: Date.now() });
+    this.holdingHoleManager.initializeHoldingHoles();
+  }
+
   public reset(): void {
     if (this.getIsDestroyed()) return;
 

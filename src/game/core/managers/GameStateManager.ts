@@ -130,6 +130,10 @@ export class GameStateManager implements IGameStateManager {
     });
   }
 
+  subscribe(listener: () => void): () => void {
+    return this.stateManager.subscribeAll(listener);
+  }
+
   getGameState(): GameState {
     return this.stateManager.getState() as GameState;
   }
@@ -149,6 +153,7 @@ export class GameStateManager implements IGameStateManager {
       
       this.stateManager.reset();
       this.stateManager.update({
+        gameStarted: true,
         currentLevel,
         totalScore
       });

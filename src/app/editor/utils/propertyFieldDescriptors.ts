@@ -115,7 +115,7 @@ export function describeDimensionFields(dimensions: Dimensions | undefined): Pro
       value: dimensions.sides,
       type: 'number',
       min: 3,
-      max: 8,
+      max: 12,
     });
   }
 

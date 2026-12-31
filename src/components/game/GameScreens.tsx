@@ -1,0 +1,96 @@
+import { Icon } from '@/components/Icon';
+import type { GameUiSnapshot } from './gameStore';
+import { PuzzleArt } from './PuzzleArt';
+
+interface ScreenProps {
+  ui: GameUiSnapshot;
+  onPlay: () => void;
+  onPause: () => void;
+  onRetry: () => void;
+  onNext: () => void;
+  onDebug: () => void;
+  blocked: boolean;
+  countdown: number | null;
+}
+
+function EditorLink() {
+  // A document navigation lets the editor guard history Back with beforeunload.
+  return <a href="/editor/" className="editor-link"><Icon name="editor" size={18} /> Shape editor</a>;
+}
+
+export function GameScreens({ ui, onPlay, onPause, onRetry, onNext, onDebug, blocked, countdown }: ScreenProps) {
+  if (!ui.everStarted) {
+    return (
+      <section className="title-screen">
+        <div className="title-content">
+          <PuzzleArt />
+          <h1>PAR Shape <span>2D</span></h1>
+          <p>Remove exposed screws to fill matching color trays and clear the board.</p>
+          <div className="play-actions">
+            <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> Play</button>
+            <EditorLink />
+          </div>
+          <details className="how-to" onToggle={event => { if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' }); }}>
+            <summary><Icon name="info" size={17} /> How to play</summary>
+            <p>Tap a screw to release it. If it shakes, remove the shape covering it first.</p>
+            <p>Each tray holds up to three screws. Unmatched screws wait in the five spare slots. If every slot fills, you have five seconds to free one.</p>
+            <p className="shortcut-help">Arrow keys cycle through exposed screws. Enter removes one. Space pauses the game.</p>
+          </details>
+        </div>
+        <small>Created entirely with Claude Code AI by Paul Robello</small>
+      </section>
+    );
+  }
+
+  if (ui.gameOver || ui.levelComplete || ui.paused) {
+    const won = ui.levelComplete;
+    const paused = ui.paused && !won && !ui.gameOver;
+    return (
+      <section className="game-sheet" aria-labelledby="result">
+        <div className="sheet-content">
+          <div className={`status-symbol${ui.gameOver ? ' lost' : ''}`}>
+            <Icon name={won ? 'check' : paused ? 'pause' : 'again'} size={32} />
+          </div>
+          <h2 id="result" role="status">{won ? 'Level complete' : paused ? 'Paused' : 'Game over'}</h2>
+          <p>Level {ui.currentLevel} · {ui.levelScore.toLocaleString()} points</p>
+          {won && <p>Total score {ui.totalScore.toLocaleString()}</p>}
+          {ui.gameOver && <p>Keep a spare slot open by matching tray colors first.</p>}
+          <div className="play-actions">
+            <button className="ui-button primary" onClick={won ? onNext : paused ? onPause : onRetry}>
+              <Icon name={won ? 'next' : paused ? 'play' : 'again'} />
+              {won ? 'Next level' : paused ? 'Resume' : 'Try again'}
+            </button>
+            {paused && <button className="ui-button" onClick={onRetry}><Icon name="again" /> Restart level</button>}
+            {paused && <button className="debug-switch" aria-pressed={ui.debugMode} onClick={onDebug}>
+              Debug {ui.debugMode ? 'on' : 'off'}
+            </button>}
+            <EditorLink />
+          </div>
+          {paused && <p className="shortcut-help">Space or Esc to resume · R to restart{ui.debugMode && <><br />C to complete · G for game over</>}</p>}
+        </div>
+      </section>
+    );
+  }
+
+  const notice = ui.levelWon ? 'Level cleared!' : ui.holdingHolesFull ? `Slots full! Match a tray · ${countdown ?? 5}s` :
+    blocked ? 'Blocked — clear the shape above' : '';
+  return (
+    <div className="game-hud">
+      <div className="hud-readout">
+        <div className="hud-row">
+          <b>Level {ui.currentLevel}</b>
+          <span>{ui.levelScore.toLocaleString()} pts</span>
+        </div>
+        <div className="progress-track" role="progressbar" aria-label="Level progress" aria-valuenow={Math.round(ui.progress)}>
+          <div style={{ width: `${ui.progress}%` }} />
+        </div>
+        <div className="hud-row hud-detail" role="status">
+          {notice ? <strong>{notice}</strong> : <><span>{ui.remaining ?? '…'} screws left</span><span>{Math.round(ui.progress)}%</span></>}
+        </div>
+      </div>
+      {!ui.levelWon && <button className="ui-button" aria-label="Pause game" title="Pause (Space or Esc)" onClick={onPause}>
+        <Icon name="pause" />
+      </button>}
+    </div>
+  );
+}

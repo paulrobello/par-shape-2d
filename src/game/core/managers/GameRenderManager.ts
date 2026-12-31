@@ -9,8 +9,6 @@ import { ShapeRenderer } from '@/game/rendering/ShapeRenderer';
 import { ScrewRenderer } from '@/shared/rendering/components/ScrewRenderer';
 import { createRenderContext } from '@/shared/rendering/core/RenderContext';
 import { GeometryRenderer } from '@/shared/rendering/core/GeometryRenderer';
-import { ProgressBar } from '@/shared/rendering/components/ProgressBar';
-import { DeviceDetection } from '@/game/utils/DeviceDetection';
 
 export class GameRenderManager implements IGameRenderManager {
   private state: RenderState;
@@ -21,31 +19,10 @@ export class GameRenderManager implements IGameRenderManager {
   private debugManager: IGameDebugManager | null = null;
   private systemCoordinator: import('../SystemCoordinator').SystemCoordinator | null = null;
   
-  // UI Components
-  private progressBar: ProgressBar;
-  
-  // Debug tracking
   private hasBurstEffectLogged = false;
-  
-  // HUD Constants
-  private readonly HUD_MARGIN = 5; // Margin after HUD content
-  private readonly PROGRESS_BAR_Y = 15;
-  private readonly PROGRESS_BAR_HEIGHT = 16;
-  private readonly LINE_SPACING = 18;
-  private readonly HUD_LINES = 4; // Progress bar, screws remaining, level, score
 
   constructor() {
     this.state = this.createInitialState();
-    
-    // Initialize progress bar
-    this.progressBar = new ProgressBar({
-      x: 20,
-      y: this.PROGRESS_BAR_Y,
-      width: 200,
-      height: this.PROGRESS_BAR_HEIGHT,
-      animationDuration: 300,
-      easing: 'ease-out'
-    });
   }
 
   private createInitialState(): RenderState {
@@ -92,106 +69,38 @@ export class GameRenderManager implements IGameRenderManager {
       return false;
     }
 
-    // On mobile, use actual canvas dimensions as virtual dimensions to fill screen
-    const isMobile = DeviceDetection.isMobileDevice();
-    if (isMobile) {
-      this.state.virtualGameWidth = canvas.width;
-      this.state.virtualGameHeight = canvas.height;
-      DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile: Using canvas dimensions ${canvas.width}x${canvas.height} as virtual game dimensions`);
-    }
-
-    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `GameRenderManager initialized: Canvas ${canvas.width}x${canvas.height}, Virtual ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
-
-    // Apply initial canvas scaling
-    this.updateCanvasScaling();
-
+    this.updateCanvasSize();
     return true;
   }
 
   updateCanvasSize(): void {
-    if (!this.state.canvas) return;
-    
-    // On mobile, update virtual dimensions to match canvas dimensions
-    const isMobile = DeviceDetection.isMobileDevice();
-    if (isMobile) {
-      this.state.virtualGameWidth = this.state.canvas.width;
-      this.state.virtualGameHeight = this.state.canvas.height;
-      DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, `Mobile resize: Updated virtual dimensions to ${this.state.virtualGameWidth}x${this.state.virtualGameHeight}`);
+    const { canvas } = this.state;
+    if (!canvas) return;
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      // Four trays need 350 logical pixels plus a gutter, even on small phones.
+      const width = Math.max(366, canvas.clientWidth);
+      this.state.virtualGameWidth = width;
+      this.state.virtualGameHeight = Math.round(width * canvas.height / canvas.width);
+    } else {
+      this.state.virtualGameWidth = GAME_CONFIG.canvas.width;
+      this.state.virtualGameHeight = GAME_CONFIG.canvas.height;
     }
-    
     this.updateCanvasScaling();
   }
-  
-  /**
-   * Calculates the actual HUD height dynamically based on all HUD content.
-   * This method computes the bottom position of each HUD element and returns
-   * the maximum, ensuring the HUD area correctly encompasses all UI elements.
-   *
-   * HUD elements (top to bottom):
-   * 1. Progress bar and text lines (score, level, screws remaining)
-   * 2. Containers (colored boxes for collecting screws)
-   * 3. Holding holes (temporary screw storage)
-   *
-   * @returns The Y coordinate where the shape area should begin
-   */
-  private calculateHUDHeight(): number {
-    // Calculate bottom of text area (progress bar + text lines)
-    // Text area: progress bar at PROGRESS_BAR_Y, then additional text lines below
-    const textAreaBottom = this.PROGRESS_BAR_Y + this.PROGRESS_BAR_HEIGHT + ((this.HUD_LINES - 1) * this.LINE_SPACING);
 
-    // Calculate bottom of containers
-    // Containers are positioned with startY as top edge
-    const containerBottom = UI_CONSTANTS.containers.startY + UI_CONSTANTS.containers.height;
-
-    // Calculate bottom of holding holes
-    // Holding holes use startY as center position, so bottom = startY + radius
-    const holdingHoleBottom = UI_CONSTANTS.holdingHoles.startY + UI_CONSTANTS.holdingHoles.radius;
-
-    // HUD height is the maximum bottom position of all elements + margin
-    const maxBottom = Math.max(textAreaBottom, containerBottom, holdingHoleBottom);
-
-    return maxBottom + this.HUD_MARGIN;
-  }
-  
   getShapeAreaStartY(): number {
-    // Shape area starts immediately after HUD
-    return this.calculateHUDHeight();
+    return LAYOUT_CONSTANTS.shapeArea.startY;
   }
 
   private updateCanvasScaling(): void {
-    if (!this.state.canvas || !this.state.ctx) return;
-
-    const canvasWidth = this.state.canvas.width;
-    const canvasHeight = this.state.canvas.height;
-
-    // Check if we're on mobile where virtual dimensions match canvas dimensions
-    const isMobile = DeviceDetection.isMobileDevice();
-    
-    if (isMobile && this.state.virtualGameWidth === canvasWidth && this.state.virtualGameHeight === canvasHeight) {
-      // Mobile: 1:1 scaling since virtual dimensions match canvas
-      this.state.canvasScale = 1;
-      this.state.canvasOffset = { x: 0, y: 0 };
-      
-      // Apply identity transform for mobile
-      this.state.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    } else {
-      // Desktop: Calculate scale to fit virtual game dimensions within canvas
-      const scaleX = canvasWidth / this.state.virtualGameWidth;
-      const scaleY = canvasHeight / this.state.virtualGameHeight;
-      this.state.canvasScale = Math.min(scaleX, scaleY);
-
-      // Calculate offset to center the game
-      this.state.canvasOffset = {
-        x: (canvasWidth - this.state.virtualGameWidth * this.state.canvasScale) / 2,
-        y: (canvasHeight - this.state.virtualGameHeight * this.state.canvasScale) / 2
-      };
-
-      // Apply the transform
-      this.state.ctx.setTransform(
-        this.state.canvasScale, 0, 0, this.state.canvasScale,
-        this.state.canvasOffset.x, this.state.canvasOffset.y
-      );
-    }
+    const { canvas, ctx, virtualGameWidth, virtualGameHeight } = this.state;
+    if (!canvas || !ctx) return;
+    const scale = Math.min(canvas.width / virtualGameWidth, canvas.height / virtualGameHeight);
+    const x = (canvas.width - virtualGameWidth * scale) / 2;
+    const y = (canvas.height - virtualGameHeight * scale) / 2;
+    this.state.canvasScale = scale;
+    this.state.canvasOffset = { x, y };
+    ctx.setTransform(scale, 0, 0, scale, x, y);
   }
 
   updateRenderData(data: Partial<Pick<RenderState, 'visibleLayers' | 'containers' | 'holdingHoles' | 'allScrews'>>): void {
@@ -239,20 +148,7 @@ export class GameRenderManager implements IGameRenderManager {
     const uiState = this.uiManager.getUIState();
     const debugState = this.debugManager.getDebugState();
 
-    if (gameState.gameOver) {
-      this.renderGameOver();
-      return;
-    }
-
-    if (!gameState.gameStarted) {
-      this.renderStartScreen();
-      return;
-    }
-
-    if (gameState.levelComplete) {
-      this.renderLevelComplete();
-      return;
-    }
+    if (!gameState.gameStarted && !gameState.gameOver) return;
 
     // Render game elements
     this.renderGame();
@@ -266,51 +162,6 @@ export class GameRenderManager implements IGameRenderManager {
     if (uiState.holdingHolesFull) {
       this.renderPulsingRedBorder();
     }
-
-    // Render menu overlay on top of everything
-    if (uiState.showMenuOverlay) {
-      this.renderMenuOverlay();
-    }
-  }
-
-  private renderStartScreen(): void {
-    if (!this.state.ctx || !this.gameStateManager) return;
-
-    // Note: Start screen text is now handled by React overlay in GameCanvas.tsx
-    // Only render the HUD and menu button for the start screen
-    this.renderHUD();
-    this.renderMenuButton();
-  }
-
-  private renderGameOver(): void {
-    if (!this.state.ctx || !this.gameStateManager) return;
-
-    const gameState = this.gameStateManager.getGameState();
-
-    this.state.ctx.fillStyle = '#FF0000';
-    this.state.ctx.font = '48px Arial';
-    this.state.ctx.textAlign = 'center';
-    this.state.ctx.fillText('Game Over', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 - 50);
-    this.state.ctx.font = '24px Arial';
-    this.state.ctx.fillText(`Final Score: ${gameState.totalScore}`, this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2);
-    this.state.ctx.fillText('Click to Restart', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 + 50);
-  }
-
-  private renderLevelComplete(): void {
-    if (!this.state.ctx || !this.gameStateManager) return;
-
-    const gameState = this.gameStateManager.getGameState();
-
-    this.state.ctx.fillStyle = '#00FF00';
-    this.state.ctx.font = '48px Arial';
-    this.state.ctx.textAlign = 'center';
-    this.state.ctx.fillText('Level Complete!', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 - 100);
-    this.state.ctx.font = '32px Arial';
-    this.state.ctx.fillText(`Level ${gameState.currentLevel}`, this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 - 50);
-    this.state.ctx.font = '24px Arial';
-    this.state.ctx.fillText(`Score: ${gameState.levelScore}`, this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2);
-    this.state.ctx.fillText(`Total: ${gameState.totalScore}`, this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 + 30);
-    this.state.ctx.fillText('Click to Continue', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 + 80);
   }
 
   private renderGame(): void {
@@ -318,15 +169,14 @@ export class GameRenderManager implements IGameRenderManager {
     this.renderBackground();
     
     // Render HUD elements first (containers and holding holes)
-    this.renderHUD();
+    this.renderContainers();
+    this.renderHoldingHoles();
     
     // Render shapes and screws on top of HUD elements
     this.renderShapesAndScrews(); // All screws (static and animating) render on top
     
     // Render burst effect on top of game elements
     this.renderBurstEffect();
-    
-    this.renderMenuButton();
   }
 
   private renderBackground(): void {
@@ -335,7 +185,7 @@ export class GameRenderManager implements IGameRenderManager {
     const shapeAreaStartY = this.getShapeAreaStartY();
 
     // Render HUD area background - extend to top of canvas
-    this.state.ctx.fillStyle = '#222222'; // Dark gray HUD background
+    this.state.ctx.fillStyle = '#14253a';
     this.state.ctx.fillRect(
       0, 
       0, // Start from very top of canvas
@@ -386,9 +236,9 @@ export class GameRenderManager implements IGameRenderManager {
         y: containerTop,
         width: containerWidth,
         height: containerHeight,
-        fillColor: '#E5E5E5', // Light grey background
+        fillColor: colorValue + '40',
         strokeColor: colorValue, // Container color as border
-        lineWidth: 3,
+        lineWidth: 3.5,
         cornerRadius: UI_CONSTANTS.containers.borderRadius
       });
 
@@ -407,7 +257,7 @@ export class GameRenderManager implements IGameRenderManager {
           outerRadius: holeRadius,
           innerRadius: UI_CONSTANTS.containers.hole.innerRadius,
           innerFillColor: isOccupied ? '#2C3E50' : '#0A0A0A',
-          innerStrokeColor: isOccupied ? '#E74C3C' : '#3C3C3C'
+          innerStrokeColor: colorValue
         });
         
         // If hole has a screw, render it using ScrewRenderer with smaller scale
@@ -448,7 +298,7 @@ export class GameRenderManager implements IGameRenderManager {
         outerRadius: radius,
         innerRadius: innerRadius,
         innerFillColor: isFilled ? '#2C3E50' : '#0A0A0A',
-        innerStrokeColor: isFilled ? '#E74C3C' : '#3C3C3C'
+        innerStrokeColor: '#91a9c3'
       });
 
       // If filled, render the actual screw using ScrewRenderer
@@ -612,74 +462,19 @@ export class GameRenderManager implements IGameRenderManager {
     });
   }
 
-  private renderHUD(): void {
-    if (!this.state.ctx || !this.gameStateManager) return;
-
-    const gameState = this.gameStateManager.getGameState();
-    
-    // Use actual progress data from ProgressTracker
-    const progressPercent = gameState.progressData.progress;
-    
-    // Calculate remaining screws based purely on ProgressTracker data (not individual screw states)
-    // This ensures the count only changes when containers are removed, not during screw animations
-    const totalScrews = gameState.progressData.totalScrews;
-    const screwsCollectedFromRemovedContainers = gameState.progressData.screwsInContainer;
-    const screwsRemaining = Math.max(0, totalScrews - screwsCollectedFromRemovedContainers);
-    
-    // Don't show 0 if we haven't received the actual screw count yet
-    // This prevents showing "Screws remaining: 0" at level start before screws are generated
-    const screwsText = totalScrews > 0 
-      ? `Screws remaining: ${screwsRemaining}` 
-      : 'Screws remaining: ...';
-
-    // Update and render animated progress bar
-    this.progressBar.setProgress(progressPercent);
-    this.progressBar.update();
-    this.progressBar.render(this.state.ctx);
-
-    // Render screw count text
-    const progressBarX = 20; // Match progress bar position
-    
-    this.state.ctx.fillStyle = '#FFFFFF';
-    this.state.ctx.font = '14px Arial';
-    this.state.ctx.textAlign = 'left';
-    this.state.ctx.fillText(screwsText, progressBarX, this.PROGRESS_BAR_Y + this.PROGRESS_BAR_HEIGHT + this.LINE_SPACING);
-
-    // Render level and score with better spacing
-    this.state.ctx.fillText(`Level: ${gameState.currentLevel}`, progressBarX, this.PROGRESS_BAR_Y + this.PROGRESS_BAR_HEIGHT + (2 * this.LINE_SPACING));
-    this.state.ctx.fillText(`Score: ${gameState.levelScore}`, progressBarX, this.PROGRESS_BAR_Y + this.PROGRESS_BAR_HEIGHT + (3 * this.LINE_SPACING));
-    
-    // Render containers and holding holes as part of HUD
-    this.renderContainers();
-    this.renderHoldingHoles();
-  }
-
-  private renderMenuButton(): void {
-    if (!this.state.ctx) return;
-
-    const buttonX = this.state.virtualGameWidth - 50;
-    const buttonY = 15;
-    const buttonSize = 30;
-
-    // Render button background
-    this.state.ctx.fillStyle = 'rgba(52, 73, 94, 0.8)';
-    this.state.ctx.fillRect(buttonX, buttonY, buttonSize, buttonSize);
-
-    // Render button border
-    this.state.ctx.strokeStyle = '#BDC3C7';
-    this.state.ctx.lineWidth = 2;
-    this.state.ctx.strokeRect(buttonX, buttonY, buttonSize, buttonSize);
-
-    // Render menu icon (three horizontal lines)
-    this.state.ctx.strokeStyle = '#FFFFFF';
-    this.state.ctx.lineWidth = 2;
-    for (let i = 0; i < 3; i++) {
-      const lineY = buttonY + 8 + i * 6;
-      this.state.ctx.beginPath();
-      this.state.ctx.moveTo(buttonX + 6, lineY);
-      this.state.ctx.lineTo(buttonX + buttonSize - 6, lineY);
-      this.state.ctx.stroke();
-    }
+  drawSelection(position: { x: number; y: number }): void {
+    const ctx = this.state.ctx;
+    if (!ctx) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, UI_CONSTANTS.screws.radius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = '#071529';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
   }
 
   private renderDebugInfo(): void {
@@ -730,33 +525,6 @@ export class GameRenderManager implements IGameRenderManager {
     this.state.ctx.strokeStyle = `rgba(231, 76, 60, ${alpha})`;
     this.state.ctx.lineWidth = 8;
     this.state.ctx.strokeRect(4, 4, this.state.virtualGameWidth - 8, this.state.virtualGameHeight - 8);
-  }
-
-  private renderMenuOverlay(): void {
-    if (!this.state.ctx) return;
-
-    // Semi-transparent overlay
-    this.state.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-    this.state.ctx.fillRect(0, 0, this.state.virtualGameWidth, this.state.virtualGameHeight);
-
-    // Menu content
-    this.state.ctx.fillStyle = '#FFFFFF';
-    this.state.ctx.font = '32px Arial';
-    this.state.ctx.textAlign = 'center';
-    this.state.ctx.fillText('Game Paused', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 - 100);
-
-    this.state.ctx.font = '24px Arial';
-    this.state.ctx.fillText('Click/Tap anywhere or press SPACE to Resume', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 - 50);
-    this.state.ctx.fillText('Press R to Restart', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2);
-    this.state.ctx.fillText('Press ESC to Close Menu', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 + 50);
-    
-    // Show debug keys if in debug mode
-    if (this.debugManager?.isDebugMode()) {
-      this.state.ctx.font = '18px Arial';
-      this.state.ctx.fillStyle = '#FFD700'; // Gold color for debug instructions
-      this.state.ctx.fillText('Debug Mode: Press C to Complete Level', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 + 100);
-      this.state.ctx.fillText('Press D to Toggle Debug, G for Game Over', this.state.virtualGameWidth / 2, this.state.virtualGameHeight / 2 + 125);
-    }
   }
 
   cleanup(): void {

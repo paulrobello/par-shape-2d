@@ -9,15 +9,13 @@ import { EventBus } from '../events/EventBus';
 import { DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 import { EventEmissionUtils } from '@/shared/utils/EventEmissionUtils';
-import { Vector2 } from '@/types/game';
+import { Screw, Vector2 } from '@/types/game';
 import {
   DebugModeToggledEvent,
   ScrewClickedEvent,
   GameOverEvent,
-  LevelWinConditionMetEvent,
-  LevelStartedEvent
+  LevelWinConditionMetEvent
 } from '../events/EventTypes';
-import { pointInRectangle } from '@/game/utils/MathUtils';
 import { notifyUserClick } from '@/shared/utils/CollisionUtils';
 
 // Import all manager modules
@@ -53,6 +51,7 @@ export class GameManager extends BaseSystem {
 
   // Collaborators (ARC-017): input plumbing + screw hit-testing
   private readonly screwPicker: ScrewPicker;
+  private focusedScrew: Screw | null = null;
   private readonly inputManager: InputManager;
 
   // Store bound event handlers for proper cleanup
@@ -217,6 +216,7 @@ export class GameManager extends BaseSystem {
   // GameLoop methods
   public update(deltaTime: number): void {
     if (this.getIsDestroyed()) return;
+    if (this.uiManager.isMenuOverlayVisible()) return;
     // Update all systems through SystemCoordinator
     if (this.state.systemCoordinator) {
       this.state.systemCoordinator.update(deltaTime);
@@ -226,6 +226,7 @@ export class GameManager extends BaseSystem {
   // GameLoop render method
   private renderFrame(): void {
     this.renderManager.render();
+    if (this.focusedScrew) this.renderManager.drawSelection(this.focusedScrew.position);
   }
 
   // Input event handling
@@ -246,12 +247,51 @@ export class GameManager extends BaseSystem {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented ||
+        window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 530px)').matches) return;
+    const key = event.key.toLowerCase();
+    const control = event.target instanceof HTMLElement && event.target.closest('button, a, input, select, textarea, summary');
+    const state = this.stateManager.getGameState();
+    const playing = state.gameStarted && !state.gameOver && !state.levelComplete && !state.levelWon && !this.uiManager.isMenuOverlayVisible();
+    if (playing && key.startsWith('arrow')) {
+      event.preventDefault();
+      const screws = this.screwPicker.visibleScrews()
+        .filter(screw => !this.state.systemCoordinator?.getScrewManager()?.isScrewBlocked(screw.id))
+        .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
+      const index = this.focusedScrew ? screws.indexOf(this.focusedScrew) : -1;
+      const forward = key === 'arrowright' || key === 'arrowdown';
+      if (screws.length === 0) {
+        this.focusedScrew = null;
+        return;
+      }
+      const start = index < 0 && !forward ? 0 : index;
+      const next = (start + (forward ? 1 : -1) + screws.length) % screws.length;
+      this.focusedScrew = screws[next] ?? null;
+      this.renderManager.getRenderState().canvas?.focus({ preventScroll: true });
+      return;
+    }
+    if (key === ' ' || key === 'enter') {
+      if (control) return;
+      event.preventDefault();
+      if (state.gameOver) this.restart();
+      else if (state.levelComplete) this.nextLevel();
+      else if (!state.gameStarted) this.startGame();
+      else if (key === ' ') this.togglePause();
+      else if (playing && this.focusedScrew) {
+        if (this.screwPicker.visibleScrews().includes(this.focusedScrew)) {
+          this.selectScrew(this.focusedScrew, this.focusedScrew.position);
+        }
+        this.focusedScrew = null;
+      } else if (this.uiManager.isMenuOverlayVisible()) this.togglePause();
+      return;
+    }
+    if (!state.gameStarted || state.levelComplete || state.levelWon) return;
     // Track Shift key state for debug bypass
     if (event.key === 'Shift') {
       this.debugManager.setShiftKeyPressed(true);
     }
 
-    switch (event.key.toLowerCase()) {
+    switch (key) {
       case 'd':
         this.toggleDebug();
         break;
@@ -259,19 +299,17 @@ export class GameManager extends BaseSystem {
         this.restart();
         break;
       case 'g':
-        this.handleGameOver();
+        if (this.debugManager.isDebugMode() && !this.uiManager.isMenuOverlayVisible()) this.handleGameOver();
         break;
       case 'c':
         // Debug: trigger level complete sequence (only in debug mode)
-        if (this.debugManager.isDebugMode()) {
+        if (this.debugManager.isDebugMode() && !this.uiManager.isMenuOverlayVisible()) {
           this.handleDebugLevelComplete();
         }
         break;
-      case ' ':
-        this.handleSpaceKey();
-        break;
       case 'escape':
-        this.hideMenuOverlayWithResume();
+        event.preventDefault();
+        this.togglePause();
         break;
     }
   }
@@ -288,82 +326,43 @@ export class GameManager extends BaseSystem {
     notifyUserClick();
 
     const gameState = this.stateManager.getGameState();
-    const uiState = this.uiManager.getUIState();
-
-    // Check for menu button clicks when menu button is visible (start screen and during game)
-    const isMenuButtonVisible = !gameState.gameOver && !gameState.levelComplete;
-    if (isMenuButtonVisible && this.isMenuButtonClicked(point)) {
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        DebugLogger.logGame('Menu button clicked, toggling menu overlay');
-      }
-      this.toggleMenuOverlayWithPause();
-      return;
-    }
-
-    // Handle level complete screen clicks
-    if (gameState.levelComplete) {
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        DebugLogger.logGame('Level complete screen clicked, requesting next level');
-      }
-      EventEmissionUtils.emit(this.eventBus, 'next:level:requested');
-      return;
-    }
-
-    // Handle game over restart click
-    if (gameState.gameOver) {
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        DebugLogger.logGame('Game over restart clicked');
-      }
-      this.restart();
-      return;
-    }
-
-    if (!gameState.gameStarted) {
-      return;
-    }
-
-    if (uiState.showMenuOverlay) {
-      // Allow click/touch on overlay to resume game (mobile-friendly)
-      if (DEBUG_CONFIG.logSystemLifecycle) {
-        DebugLogger.logGame('Menu overlay clicked, resuming game');
-      }
-      this.hideMenuOverlayWithResume();
-      return;
-    }
+    if (!gameState.gameStarted || gameState.gameOver || gameState.levelWon ||
+        gameState.levelComplete || this.uiManager.isMenuOverlayVisible()) return;
 
     // Handle screw interaction (delegated to ScrewPicker — ARC-017)
+    this.focusedScrew = null;
     const screw = this.screwPicker.findScrewAtPoint(point, inputType);
-    if (screw) {
-      EventEmissionUtils.emit<ScrewClickedEvent>(this.eventBus, 'screw:clicked', {
-        screw: screw,
-        position: point,
-        forceRemoval: this.debugManager.isDebugBypassEnabled()
-      });
-    }
+    if (screw) this.selectScrew(screw, point);
   }
 
-  private isMenuButtonClicked(point: Vector2): boolean {
-    // Menu button coordinates match those in GameRenderManager.renderMenuButton()
-    const renderState = this.renderManager.getRenderState();
-    const buttonX = renderState.virtualGameWidth - 50;
-    const buttonY = 15;
-    const buttonSize = 30;
-
-    const buttonRect = {
-      x: buttonX,
-      y: buttonY,
-      width: buttonSize,
-      height: buttonSize
-    };
-
-    const isClicked = pointInRectangle(point, buttonRect);
-
-    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle && isClicked, '🎯 Menu button hit test passed:', {
-      clickPoint: point,
-      buttonRect: buttonRect
+  private selectScrew(screw: Screw, position: Vector2): void {
+    EventEmissionUtils.emit<ScrewClickedEvent>(this.eventBus, 'screw:clicked', {
+      screw, position, forceRemoval: this.debugManager.isDebugBypassEnabled()
     });
+  }
 
-    return isClicked;
+  public countdownSeconds(): number | null {
+    return this.timerManager.countdownSeconds();
+  }
+
+  public describeBoard(): string {
+    const { virtualGameWidth: width, virtualGameHeight: height, containers, holdingHoles } = this.renderManager.getRenderState();
+    const screws = this.state.systemCoordinator?.getScrewManager();
+    return JSON.stringify({
+      ...this.getState(),
+      coordinates: 'Board units from top left, right and down',
+      width, height, countdown: this.countdownSeconds(),
+      trays: containers.map(tray => ({ color: tray.color, free: tray.holes.filter(hole => !hole).length })),
+      spareSlots: holdingHoles.map(hole => !!hole.screwId),
+      screws: this.screwPicker.visibleScrews().map(screw => ({
+        ...screw.position, color: screw.color, focused: screw === this.focusedScrew, blocked: screws?.isScrewBlocked(screw.id),
+      })),
+    });
+  }
+
+  public nextLevel(): void {
+    this.focusedScrew = null;
+    if (this.stateManager.isLevelComplete()) EventEmissionUtils.emit(this.eventBus, 'next:level:requested');
   }
 
   /**
@@ -387,20 +386,13 @@ export class GameManager extends BaseSystem {
   public restart(): void {
     if (this.getIsDestroyed()) return;
     DebugLogger.logGame('🔄 Restart requested');
+    if (this.uiManager.isMenuOverlayVisible()) this.togglePause();
+    this.focusedScrew = null;
     this.timerManager.clearAllTimers();
     this.uiManager.resetUIState();
     this.stateManager.resetGameState(true); // Preserve level and total score
 
-    // Reset all game systems by emitting game started event
-    if (this.state.systemCoordinator) {
-      EventEmissionUtils.emit(this.eventBus, 'game:started');
-      // Regenerate the level: `game:started` only re-sets the gameStarted flag;
-      // LayerManager rebuilds the layers on `level:started`. Without it, restart
-      // leaves the old level on screen (a visual no-op).
-      EventEmissionUtils.emit<LevelStartedEvent>(this.eventBus, 'level:started', {
-        level: this.stateManager.getCurrentLevel()
-      });
-    }
+    this.state.systemCoordinator?.getGameState()?.restartLevel();
   }
 
   /**
@@ -424,42 +416,13 @@ export class GameManager extends BaseSystem {
     });
   }
 
-  private handleSpaceKey(): void {
-    const uiState = this.uiManager.getUIState();
-
-    if (uiState.showMenuOverlay) {
-      this.hideMenuOverlayWithResume();
-    } else {
-      this.showMenuOverlayWithPause();
-    }
-  }
-
-  private toggleMenuOverlayWithPause(): void {
-    const uiState = this.uiManager.getUIState();
-
-    if (uiState.showMenuOverlay) {
-      this.hideMenuOverlayWithResume();
-    } else {
-      this.showMenuOverlayWithPause();
-    }
-  }
-
-  private showMenuOverlayWithPause(): void {
-    this.uiManager.showMenuOverlay();
-
-    // Pause physics when menu is shown
-    EventEmissionUtils.emit(this.eventBus, 'game:paused');
-
-    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, '🔋 Game paused: Menu overlay shown');
-  }
-
-  private hideMenuOverlayWithResume(): void {
-    this.uiManager.hideMenuOverlay();
-
-    // Resume physics when menu is hidden
-    EventEmissionUtils.emit(this.eventBus, 'game:resumed');
-
-    DebugLogger.logConditional(DEBUG_CONFIG.logSystemLifecycle, '▶️ Game resumed: Menu overlay hidden');
+  public togglePause(): void {
+    if (this.getIsDestroyed() || !this.stateManager.isGameActive() || this.stateManager.isLevelWon()) return;
+    this.focusedScrew = null;
+    this.uiManager.toggleMenuOverlay();
+    const paused = this.uiManager.isMenuOverlayVisible();
+    this.timerManager.setPaused(paused);
+    EventEmissionUtils.emit(this.eventBus, paused ? 'game:paused' : 'game:resumed');
   }
 
   private handleDebugLevelComplete(): void {
@@ -483,24 +446,15 @@ export class GameManager extends BaseSystem {
     });
   }
 
-  /**
-   * Snapshot of the game-facing state consumed by the React HUD/overlays:
-   * progress data (total screws, screws collected, progress), plus the
-   * `gameOver` / `gameStarted` / `levelComplete` flags.
-   */
-  // Backward compatibility methods
-  public getState(): {
-    progressData: { totalScrews: number; screwsInContainer: number; progress: number };
-    gameOver: boolean;
-    gameStarted: boolean;
-    levelComplete: boolean;
-  } {
-    const gameState = this.stateManager.getGameState();
+  public subscribeState(listener: () => void): () => void {
+    return this.stateManager.subscribe(listener);
+  }
+
+  public getState() {
     return {
-      progressData: gameState.progressData,
-      gameOver: gameState.gameOver,
-      gameStarted: gameState.gameStarted,
-      levelComplete: gameState.levelComplete
+      ...this.stateManager.getGameState(),
+      paused: this.uiManager.isMenuOverlayVisible(),
+      holdingHolesFull: this.uiManager.areHoldingHolesFull(),
     };
   }
 

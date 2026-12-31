@@ -161,6 +161,7 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     if (!this.managers) return;
 
     DebugLogger.logEvent(`🎯 Level win condition met! Total screws: ${levelWinConditionMetEvent.totalScrews}, Final progress: ${levelWinConditionMetEvent.finalProgress}% - Starting 6-second delay`);
+    this.managers.timerManager.clearGameOverTimer();
     this.managers.stateManager.updateGameState({ levelWon: true });
 
     // Start 6-second delay before showing level complete screen
@@ -449,9 +450,6 @@ export class GameEventCoordinator implements IGameEventCoordinator {
     this.managers.timerManager.clearGameOverTimer();
     DebugLogger.logEvent(`🔄 Game over countdown cleared - holding holes now available`);
 
-    // Also clear level complete timer if it's running (shouldn't normally happen but safety first)
-    this.managers.timerManager.clearLevelCompleteTimerManual();
-    DebugLogger.logEvent(`🔄 Level complete timer cleared during holding holes available`);
   }
 
   private handleCollisionDetected(event: unknown): void {

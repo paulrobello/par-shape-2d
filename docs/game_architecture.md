@@ -16,7 +16,7 @@ PAR Shape 2D is a physics-based puzzle game using Next.js, TypeScript, and Matte
 
 Players remove screws from layered shapes to collect them in color-matched containers. Each level presents multiple layers of shapes with screws that must be strategically removed to allow shapes to fall and progress through the level.
 
-**Game Initiation**: Players must click or tap the start screen to begin gameplay, which displays clear instructions about the objective and controls. Auto-start functionality has been disabled to ensure deliberate user engagement. The start screen features responsive typography and proper z-index layering for optimal mobile compatibility.
+**Game Initiation**: Players use the DOM Play button or press Enter or Space on the title screen to begin gameplay. Auto-start functionality is disabled to ensure deliberate user engagement. The start screen provides responsive controls and includes a link to the shape editor.
 
 ### Key Features
 
@@ -26,7 +26,7 @@ Players remove screws from layered shapes to collect them in color-matched conta
 - **Color-Matching Mechanics**: Screws must be placed in matching colored containers
 - **Progressive Difficulty**: Increasing complexity through additional layers and shapes
 - **Touch/Mouse Support**: Full cross-platform input handling with adaptive touch radius (UI_CONSTANTS.input.touchRadius for mobile, UI_CONSTANTS.input.mouseRadius for desktop)
-- **Mobile-Friendly UI**: Menu overlay supports tap-to-resume for seamless mobile gameplay
+- **Mobile-Friendly UI**: DOM game sheets support Resume, Restart level, Try again, and Next level actions with safe-area-aware responsive layout
 - **Haptic Feedback**: Comprehensive vibration patterns for mobile devices via HapticUtils
 
 ## Architectural Principles
@@ -315,22 +315,23 @@ graph TB
 - Game state transitions (start, pause, resume, stop)
 - Level progression management
 - System initialization and cleanup
-- **Exclusive input event handling** (mouse/touch clicks on canvas)
+- **Exclusive input event handling** (mouse/touch clicks on canvas and window keyboard shortcuts)
 - **Canvas bounds management** (emits `bounds:changed` events for system coordination)
 - Save/restore game state
 - Menu overlay interaction handling
-- **Start screen overlay management** (React-based start screen with game instructions, click-to-start functionality, and mobile-optimized z-index layering)
+- **Start screen overlay management** (React-based start screen with game instructions, Play action, keyboard start support, and mobile-optimized layering)
 
 **Input Event Processing**:
 - **Single-source responsibility**: Only GameManager handles canvas click/touch events
 - **Hit detection**: Finds screws at click coordinates using render state
 - **Event emission**: Converts raw input to `screw:clicked` events
 - **Debug support**: Shift+click for force removal, debug bypass controls
+- **Keyboard controls**: Enter or Space starts, arrows cycle through exposed screws, Enter removes the selection, Space or Escape toggles pause, R restarts the current level, and D toggles debug mode. G and C are debug-only game-over and level-complete actions.
 - **Cross-platform**: Handles both mouse (15px radius) and touch (30px radius) input
-- **Menu Overlay**: Click/tap anywhere on paused overlay to resume game (mobile-friendly)
+- **Pause and result sheets**: DOM controls expose Resume, Restart level, Try again, and Next level actions. Space or Escape resumes from pause.
 
 **Game Over and Restart Handling**:
-- **Game Over Input**: Click/tap anywhere during game over screen to restart
+- **Game Over Input**: Choose Try again or press Enter or Space to restart
 - **State Preservation**: Restart maintains current level and total score
 - **Level Regeneration**: New random shape positioning while preserving level structure
 - **Score Reset**: Clears level score but preserves total score across restarts
@@ -497,136 +498,22 @@ graph TB
 - **Race Condition Safe**: Uses event-driven state collection
 
 #### **GameRenderManager** (`src/game/core/managers/GameRenderManager.ts`)
-**Responsibility**: Visual presentation and comprehensive HUD management
-- Canvas rendering and scaling with mobile-optimized layout
-- **Optimized Rendering Order**: HUD renders before shapes/screws to ensure proper visual layering
-  - **Background**: Canvas background and area separation
-  - **HUD Elements**: Containers, holding holes, progress bar, and text
-  - **Game Elements**: Shapes and all screws (static, animating, transferring) render on top
-  - **Visual Effects**: Burst effects and menu overlays render last
-- **Comprehensive HUD System**: Dynamic height calculation and rendering of all UI components:
-  - **Progress Bar**: Visual progress indicator with percentage complete
-  - **Text Information**: Screws remaining, level number, and current score
-  - **Container Boxes**: Color-matched collection targets with fade animations
-  - **Holding Holes**: Temporary storage for unmatched screws
-  - **Menu Button**: Top-right corner access to game controls
-- **Dynamic Layout Management**: HUD height calculated based on content (179px total)
-- **Mobile Compatibility**: Shape area positioning adapts to HUD height for optimal screen usage
-- Container and holding hole visualization with synchronized fade animations
-- Animation coordination including screw fade-out with containers
-- **Screw-Container Fade Synchronization**: Passes container fadeOpacity to ScrewRenderer for unified transitions
-- **Screw Animation Layering**: All screws (static and animating) render on top of HUD elements for proper visual depth
-- **Menu Overlay Rendering**: Displays pause menu with mobile-friendly "Click/Tap anywhere to resume" instruction
+
+The renderer draws the background, containers and holding holes, then the visible layers, screws in flight, and level completion effects. Collected screws share the container fade. The keyboard selection ring follows the focused screw.
 
 ## HUD Architecture
 
-### Comprehensive UI System
+`GameScreens` renders the level, score, progress bar, remaining count and Pause button as HTML. The external `GameStore` listens to game state changes, including the completion timer, and to UI events on the coordinator's bus. Its `everStarted` flag keeps the title screen closed through retries. Pause, completion and game over replace the controls with explicit actions.
 
-The game features a sophisticated Heads-Up Display (HUD) that contains all user interface elements in a cohesive, mobile-optimized layout. The HUD is designed as a single, unified system that dynamically calculates its height based on content.
+The progress denominator comes from all generated layers. A newly revealed layer is already included. The score updates when a tray fills. The collection count updates as the tray is removed, even when the integer percentage stays unchanged.
 
-#### **HUD Components (Top to Bottom)**
-
-1. **Progress Information Section**
-   - **Progress Bar** (Y: 15px): Visual indicator showing screw collection progress with smooth animations
-   - **Screws Remaining** (Y: 49px): Dynamic count of screws left to collect
-   - **Level Number** (Y: 67px): Current level being played
-   - **Current Score** (Y: 85px): Score for the active level
-
-2. **Container Section** (Y: 100px)
-   - **Container Boxes**: Up to 4 color-matched collection targets
-   - **Dimensions**: 80px width × 40px height per container
-   - **Functionality**: Each container has 1-3 holes for screw collection
-   - **Animations**: Fade in/out transitions (500ms duration)
-
-3. **Holding Holes Section** (Y: 158px)
-   - **Storage Holes**: Row of 5 temporary storage locations
-   - **Purpose**: Hold screws that don't match available containers
-   - **Dimensions**: 16px diameter holes with 20px spacing
-   - **Game Mechanic**: Full holding holes trigger 5-second warning
-
-4. **Menu Button** (Top-Right Corner)
-   - **Position**: Fixed at canvas top-right (30px × 30px)
-   - **Functionality**: Access to pause menu and game controls
-
-#### **Dynamic Height Calculation**
-
-The HUD uses content-aware height calculation:
-```
-HUD Height = Holding Hole End Y + Margin
-HUD Height = (158 + 16) + 5 = 179px
-```
-
-This ensures:
-- **Mobile Optimization**: Maximum screen space utilization
-- **Content Awareness**: Layout adapts to actual UI elements
-- **Consistent Spacing**: 5px margin below all HUD content
-
-#### **Shape Area Integration**
-
-The shape area (game play area) starts immediately after the HUD:
-- **Start Position**: Y = 179px (bottom of HUD)
-- **Available Space**: Remaining canvas height for gameplay
-- **Background Separation**: Visual border between HUD and game area
-- **Mobile Benefits**: Optimized layout for all screen sizes
-
-### Mobile Compatibility Features
-
-- **Full Viewport Canvas**: Complete mobile screen utilization without gaps
-  - Dynamic virtual coordinate system adapts to actual mobile screen dimensions
-  - CSS viewport units (`100vw × 100vh`) ensure complete screen coverage
-  - 1:1 pixel mapping on mobile eliminates scaling artifacts and improves performance
-- **Responsive Layout**: All HUD elements scale properly across devices
-- **Touch Targets**: Appropriately sized for finger interaction
-- **Visual Hierarchy**: Clear separation between UI and gameplay areas
-- **Performance**: Efficient rendering with minimal overdraw
+Canvas coordinates are logical pixels. The four container slots start at Y = 100, with 80 × 40 trays and 10 pixels between trays. Five holding holes sit at Y = 158 with radius 8. The shape area begins at Y = 171. Filling all five slots starts a five-second countdown. Pausing preserves its remaining time and freeing a slot cancels it.
 
 ## Mobile Canvas Architecture
 
-### Dynamic Virtual Dimensions System
+Desktop uses a 640 × 800 logical board. Coarse pointers use the available display area inside safe-area insets, with a minimum logical width of 366 to fit all trays. A resize observer updates the backing store at up to 2× pixel density. The renderer scales and centers the board. Input converts CSS pixels to backing pixels before undoing the board transform.
 
-The game implements a **dual rendering approach** that optimizes for both desktop and mobile experiences:
-
-#### **Desktop Rendering (Traditional)**
-- **Fixed Virtual Dimensions**: 640×800 pixel coordinate system
-- **Aspect Ratio Scaling**: Canvas scales to fit within viewport while maintaining proportions
-- **Letterboxing**: May have black bars on sides/top based on screen aspect ratio
-- **Centered Display**: Game area centered within available space
-
-#### **Mobile Rendering (Optimized)**
-- **Dynamic Virtual Dimensions**: Virtual coordinate system matches actual screen size
-- **Full Viewport Utilization**: Canvas fills entire mobile screen (`100vw × 100vh`)
-- **Identity Transform**: 1:1 pixel mapping eliminates scaling overhead
-- **No Letterboxing**: Game area extends to all screen edges
-
-### Implementation Details
-
-#### **Canvas Sizing Flow**
-```
-Mobile Detection → Canvas Dimensions → Virtual Dimensions → Rendering Transform
-
-Desktop: Fixed (640×800) → Scale Transform → Letterboxed Display
-Mobile:  Dynamic (actual) → Identity Transform → Full Screen Display
-```
-
-#### **GameRenderManager Architecture**
-- **initializeCanvas()**: Sets virtual dimensions based on device type
-- **updateCanvasSize()**: Maintains virtual dimensions on resize
-- **updateCanvasScaling()**: Applies appropriate transform (scale vs identity)
-
-#### **Device Detection Strategy**
-```typescript
-const isMobile = typeof window !== 'undefined' && (
-  window.innerWidth <= 768 || 
-  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-);
-```
-
-#### **Benefits of Mobile-Optimized Rendering**
-- **Performance**: Identity transform reduces GPU/CPU load
-- **Visual Quality**: Eliminates scaling artifacts and maintains crisp pixels
-- **User Experience**: Full screen immersion without gaps or letterboxing
-- **Battery Life**: Reduced computational overhead extends mobile battery life
-- **Responsive Design**: Adapts to any mobile screen size automatically
+On short phone screens in landscape, a rotation notice temporarily hides the game and active play pauses. The editor supports both orientations.
 
 ## Level Completion Architecture
 
@@ -1052,8 +939,8 @@ The game implements a **single-source input handling pattern** to prevent event 
 
 #### **Input Processing Pipeline**
 1. **Event Capture**: GameManager adds native `addEventListener` to canvas element
-2. **State Check**: Determines if start screen, game over, or menu overlay is active
-3. **Start Screen Handling**: Click/tap on start screen overlay triggers game start (bypasses screw detection)
+2. **State Check**: Determines if the title screen, game over sheet, level-complete sheet, or pause sheet is active
+3. **Start Screen Handling**: The Play button or Enter/Space on the title screen triggers game start without entering screw detection
 4. **Coordinate Conversion**: Converts canvas coordinates to game world coordinates (active gameplay only)
 5. **Smart Hit Detection**: Intelligent screw selection within interaction radius (active gameplay only)
    - **Primary**: Selects closest screw for consistent interaction radius
@@ -1573,10 +1460,7 @@ if (DEBUG_CONFIG.enabled) {
 #### **Rendering Optimization**:
 - **Dynamic Canvas Scaling** with mobile-optimized viewport handling:
   - **Desktop**: Maintains aspect ratio with fixed 640×800 virtual dimensions
-  - **Mobile**: Uses dynamic virtual dimensions matching actual screen size for full viewport coverage
-  - **1:1 Mobile Rendering**: Optimized identity transform on mobile eliminates scaling overhead
-  - **Robust Device Detection**: Uses screen width and user agent for reliable mobile identification
-  - **No Mobile Gaps**: Eliminates empty space at top/bottom of mobile screens
+  - **Mobile** uses responsive logical dimensions and a backing store capped at twice the CSS pixel size.
 - **Advanced shape rendering** with multi-layered pipeline:
   - Shape entities generate rounded Path2D objects with quadratic curve corners
   - GeometryRenderer provides sophisticated polygon rounding algorithms
@@ -1594,7 +1478,6 @@ if (DEBUG_CONFIG.enabled) {
   - Animation interpolation for 60fps smooth movement
   - Conditional debug rendering controlled by DEBUG_CONFIG flags
   - Memory-efficient Path2D caching and reuse
-  - **Mobile-Optimized Transforms**: Identity transform on mobile reduces computational overhead
   - **Optimal Rendering Order**: HUD-first rendering ensures proper visual layering without Z-index complexity
 
 ### Scalability Considerations

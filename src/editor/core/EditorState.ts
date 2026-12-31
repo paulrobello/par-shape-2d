@@ -16,6 +16,7 @@ export interface EditorStateData {
   isDirty: boolean;
   mode: 'edit' | 'simulate' | 'debug';
   simulationRunning: boolean;
+  simulationPaused: boolean;
   debugMode: boolean;
 }
 
@@ -30,6 +31,7 @@ export class EditorState extends BaseEditorSystem {
     isDirty: false,
     mode: 'edit',
     simulationRunning: false,
+    simulationPaused: false,
     debugMode: false,
   };
 
@@ -61,13 +63,16 @@ export class EditorState extends BaseEditorSystem {
     // File loading
     this.subscribe('editor:file:load:completed', async (event: EditorFileLoadCompletedEvent) => {
       DebugLogger.logInfo('EditorState: File load completed, setting shape');
+      if (this.state.simulationRunning) {
+        await this.emit({ type: 'editor:physics:reset:requested', payload: {} });
+      }
       const shapeId = `shape_${Date.now()}`;
       
       this.setState({
         currentShape: event.payload.shapeDefinition,
         currentShapeId: shapeId,
-        filename: event.payload.filename,
-        isDirty: false,
+        filename: event.payload.created ? null : event.payload.filename,
+        isDirty: !!event.payload.created,
       });
       
       // Emit shape created event
@@ -118,19 +123,22 @@ export class EditorState extends BaseEditorSystem {
     this.subscribe('editor:physics:start:requested', async () => {
       this.setState({
         simulationRunning: true,
+        simulationPaused: false,
         mode: 'simulate',
       });
     });
 
     this.subscribe('editor:physics:pause:requested', async () => {
       this.setState({
-        simulationRunning: false,
+        simulationPaused: !this.state.simulationPaused,
       });
     });
 
     this.subscribe('editor:physics:reset:requested', async () => {
       this.setState({
         simulationRunning: false,
+        simulationPaused: false,
+        mode: 'edit',
       });
     });
 
@@ -198,6 +206,10 @@ export class EditorState extends BaseEditorSystem {
     return this.state.simulationRunning;
   }
 
+  isSimulationPaused(): boolean {
+    return this.state.simulationPaused;
+  }
+
   isDebugMode(): boolean {
     return this.state.debugMode;
   }
@@ -240,12 +252,19 @@ export class EditorState extends BaseEditorSystem {
 
   async clearCurrentShape(): Promise<void> {
     const oldShapeId = this.state.currentShapeId;
+
+    if (this.state.simulationRunning) {
+      await this.emit({ type: 'editor:physics:reset:requested', payload: {} });
+    }
     
     this.setState({
       currentShape: null,
       currentShapeId: null,
       filename: null,
       isDirty: false,
+      simulationRunning: false,
+      simulationPaused: false,
+      mode: 'edit',
     });
 
     if (oldShapeId) {

@@ -1,4 +1,5 @@
 import { ShapeDefinition } from '@/types/shapes';
+import type { EditorDimensionResult } from '../utils/EditorShapeBodyBuilder';
 import { BaseEvent, EventHandler } from '@/shared/events';
 
 // File Management Events
@@ -14,6 +15,7 @@ export interface EditorFileLoadCompletedEvent extends BaseEvent {
   payload: {
     shapeDefinition: ShapeDefinition;
     filename: string;
+    created?: boolean;
   };
 }
 
@@ -204,7 +206,10 @@ export interface EditorPhysicsSimulationShapeProvidedEvent extends BaseEvent {
       radius?: number;
       width?: number;
       height?: number;
+      sides?: number;
     };
+    definition: ShapeDefinition;
+    dimensions: EditorDimensionResult;
     screws: Array<{
       id: string;
       position: { x: number; y: number };

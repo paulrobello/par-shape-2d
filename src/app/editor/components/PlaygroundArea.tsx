@@ -12,54 +12,62 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
   editorManager, 
   canvasRef 
 }) => {
-  const handleCanvasClick = useCallback((event: MouseEvent) => {
-    if (!editorManager || !canvasRef.current) return;
+  const getCanvasPoint = useCallback((event: PointerEvent): { x: number; y: number } | null => {
+    if (!editorManager || !canvasRef.current) return null;
 
     const canvas = canvasRef.current;
     const rect = canvas.getBoundingClientRect();
-    
-    // Convert to canvas coordinates (logical pixels, not physical)
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    
-    editorManager.handleCanvasClick(x, y);
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    // Pointer coordinates are CSS pixels. Scale them to the canvas's logical
+    // coordinate space so transformed or high-DPI canvases remain accurate.
+    return {
+      x: (event.clientX - rect.left) * (canvas.width / (window.devicePixelRatio || 1)) / rect.width,
+      y: (event.clientY - rect.top) * (canvas.height / (window.devicePixelRatio || 1)) / rect.height,
+    };
   }, [editorManager, canvasRef]);
 
-  const handleCanvasMouseMove = useCallback((event: MouseEvent) => {
-    if (!editorManager || !canvasRef.current) return;
+  const handleCanvasPointerDown = useCallback((event: PointerEvent) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const point = getCanvasPoint(event);
+    if (!point || !canvasRef.current) return;
+    canvasRef.current.setPointerCapture(event.pointerId);
+    editorManager?.handleCanvasClick(point.x, point.y);
+  }, [editorManager, canvasRef, getCanvasPoint]);
 
-    const canvas = canvasRef.current;
-    const rect = canvas.getBoundingClientRect();
-    
-    // Convert to canvas coordinates (logical pixels, not physical)
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    
-    editorManager.handleCanvasMouseMove(x, y);
-  }, [editorManager, canvasRef]);
+  const handleCanvasPointerMove = useCallback((event: PointerEvent) => {
+    const point = getCanvasPoint(event);
+    if (point) editorManager?.handleCanvasMouseMove(point.x, point.y);
+  }, [editorManager, getCanvasPoint]);
 
-  const handleCanvasMouseUp = useCallback((event: MouseEvent) => {
-    if (!editorManager || !canvasRef.current) return;
+  const handleCanvasPointerUp = useCallback((event: PointerEvent) => {
+    const point = getCanvasPoint(event);
+    if (point) editorManager?.handleCanvasMouseUp(point.x, point.y);
+    if (canvasRef.current?.hasPointerCapture(event.pointerId)) {
+      canvasRef.current.releasePointerCapture(event.pointerId);
+    }
+  }, [editorManager, canvasRef, getCanvasPoint]);
 
-    const canvas = canvasRef.current;
-    const rect = canvas.getBoundingClientRect();
-    
-    // Convert to canvas coordinates (logical pixels, not physical)
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    
-    editorManager.handleCanvasMouseUp(x, y);
+  const handleCanvasPointerCancel = useCallback((event: PointerEvent) => {
+    if (canvasRef.current?.hasPointerCapture(event.pointerId)) {
+      canvasRef.current.releasePointerCapture(event.pointerId);
+    }
+    editorManager?.handleCanvasPointerCancel();
   }, [editorManager, canvasRef]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent) => {
-    if (!editorManager) return;
-    
+    if (!editorManager || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable)) {
+      return;
+    }
     editorManager.handleCanvasKeyDown(event.key);
+    if (event.key === 'Escape') event.preventDefault();
   }, [editorManager]);
 
   const handleCanvasWheel = useCallback((event: WheelEvent) => {
-    if (!editorManager) return;
-    
+    if (!editorManager?.getDrawingToolManager().isDrawing() || event.ctrlKey) return;
     // Prevent default scroll behavior
     event.preventDefault();
     
@@ -76,58 +84,32 @@ export const PlaygroundArea: React.FC<PlaygroundAreaProps> = ({
     // Native DOM listeners. The handlers are typed as native events (the canvas
     // is managed via a ref rather than React props), so no SyntheticEvent
     // coercion is needed and currentTarget/clientX/clientY/deltaY are real.
-    canvas.addEventListener('click', handleCanvasClick);
-    canvas.addEventListener('mousemove', handleCanvasMouseMove);
-    canvas.addEventListener('mouseup', handleCanvasMouseUp);
+    canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+    canvas.addEventListener('pointermove', handleCanvasPointerMove);
+    canvas.addEventListener('pointerup', handleCanvasPointerUp);
+    canvas.addEventListener('pointercancel', handleCanvasPointerCancel);
     canvas.addEventListener('wheel', handleCanvasWheel, { passive: false }); // passive: false allows preventDefault
 
     // Add keyboard listener to window (canvas can't capture key events)
     window.addEventListener('keydown', handleKeyDown);
 
-    // Set cursor style based on current tool
-    if (editorManager) {
-      const activeTool = editorManager.getDrawingToolManager().getActiveTool();
-      canvas.style.cursor = activeTool?.getConfig().cursor || 'default';
-    }
+    const tools = editorManager?.getDrawingToolManager();
+    const updateCursor = () => {
+      canvas.style.cursor = tools?.getActiveTool()?.getConfig().cursor || 'default';
+    };
+    updateCursor();
+    const unsubscribe = tools?.subscribeToEvent('editor:tool:selected', updateCursor);
 
     return () => {
-      canvas.removeEventListener('click', handleCanvasClick);
-      canvas.removeEventListener('mousemove', handleCanvasMouseMove);
-      canvas.removeEventListener('mouseup', handleCanvasMouseUp);
+      unsubscribe?.();
+      canvas.removeEventListener('pointerdown', handleCanvasPointerDown);
+      canvas.removeEventListener('pointermove', handleCanvasPointerMove);
+      canvas.removeEventListener('pointerup', handleCanvasPointerUp);
+      canvas.removeEventListener('pointercancel', handleCanvasPointerCancel);
       canvas.removeEventListener('wheel', handleCanvasWheel);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [handleCanvasClick, handleCanvasMouseMove, handleCanvasMouseUp, handleKeyDown, handleCanvasWheel, canvasRef, editorManager]);
+  }, [handleCanvasPointerDown, handleCanvasPointerMove, handleCanvasPointerUp, handleCanvasPointerCancel, handleKeyDown, handleCanvasWheel, canvasRef, editorManager]);
 
-  return (
-    <div 
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        pointerEvents: 'none', // Let canvas handle events
-      }}
-    >
-      {/* Overlay UI elements can go here */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '16px',
-          left: '16px',
-          padding: '8px 12px',
-          backgroundColor: 'rgba(0, 0, 0, 0.7)',
-          color: 'white',
-          borderRadius: '4px',
-          fontSize: '12px',
-          pointerEvents: 'auto',
-        }}
-      >
-        <div>Select Tool: Click to add/remove screws</div>
-        <div>Drawing Tools: Click to create shapes</div>
-        <div>ESC to cancel drawing</div>
-      </div>
-    </div>
-  );
+  return null;
 };

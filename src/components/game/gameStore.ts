@@ -1,135 +1,88 @@
 import { useSyncExternalStore } from 'react';
 import { EventBus } from '@/game/events/EventBus';
-
-/**
- * ARC-009 / ARC-022: React state for the game UI derives from a single source
- * of truth (GameManager) via useSyncExternalStore, replacing the 200ms polling
- * useEffect and the keyboard 'd' read-back that previously kept React state in
- * sync with imperative game state.
- *
- * The snapshot is rebuilt on three EventBus signals — game:started,
- * game:over, debug:mode:toggled — each treated as a "state may have changed"
- * ping. The values themselves always come from GameManager, never from the
- * event payload.
- *
- * `everStarted` is LATCHING: once true it never resets. This preserves the
- * shipped start-screen behavior — the overlay shows only before the first
- * start and never reappears on game-over or restart (both flip `gameStarted`
- * back to false). Without the latch, `!gameStarted` would wrongly reshow the
- * start screen at end-of-game.
- *
- * The manager accessor is supplied at attach() time (not in the constructor)
- * so the store can be created during render via a useState lazy initializer
- * without capturing any React ref — that keeps the `react-hooks/refs` rule
- * satisfied. attach() runs inside the init effect, after the coordinator exists.
- */
+import type { GameManager } from '@/game/core/GameManager';
 
 export interface GameUiSnapshot {
   gameStarted: boolean;
   gameOver: boolean;
   debugMode: boolean;
   everStarted: boolean;
+  paused: boolean;
+  levelWon: boolean;
+  levelComplete: boolean;
+  currentLevel: number;
+  levelScore: number;
+  totalScore: number;
+  remaining: number | null;
+  progress: number;
+  holdingHolesFull: boolean;
 }
 
 const DEFAULT_SNAPSHOT: GameUiSnapshot = {
-  gameStarted: false,
-  gameOver: false,
-  debugMode: false,
-  everStarted: false,
+  gameStarted: false, gameOver: false, debugMode: false, everStarted: false,
+  paused: false, levelWon: false, levelComplete: false, currentLevel: 1,
+  levelScore: 0, totalScore: 0, remaining: null, progress: 0, holdingHolesFull: false,
 };
 
-/**
- * Structural view of GameManager. The real GameManager satisfies this and
- * tests pass a smaller fake, keeping the store decoupled from the concrete
- * class.
- */
-interface GameManagerLike {
-  getDebugMode(): boolean;
-  getState(): { gameStarted: boolean; gameOver: boolean };
-}
+type GameManagerLike = Pick<GameManager, 'getDebugMode' | 'getState' | 'subscribeState'>;
 
 export class GameStore {
-  private snapshot: GameUiSnapshot = DEFAULT_SNAPSHOT;
-  private everStarted = false;
+  private snapshot = DEFAULT_SNAPSHOT;
   private listeners = new Set<() => void>();
   private unsubs: Array<() => void> = [];
-  private wired = false;
-  private getGameManager: (() => GameManagerLike | null) | null = null;
 
-  /**
-   * Subscribe to the coordinator-owned EventBus and bind the manager
-   * accessor. Idempotent — safe to call from an effect that may re-run. Each
-   * handler ignores its event arg and pings rebuild(); the data is read from
-   * GameManager, not the payload.
-   */
   attach(bus: EventBus, getGameManager: () => GameManagerLike | null): void {
-    if (this.wired) return;
-    this.wired = true;
-    this.getGameManager = getGameManager;
-    const ids = [
-      bus.subscribe('game:started', () => this.rebuild()),
-      bus.subscribe('game:over', () => this.rebuild()),
-      bus.subscribe('debug:mode:toggled', () => this.rebuild()),
-    ];
-    this.unsubs = ids.map((id) => () => bus.unsubscribe(id));
-    this.rebuild();
-  }
+    if (this.unsubs.length) return;
+    const manager = getGameManager();
+    if (!manager) return;
 
-  /** Unsubscribe from the bus and drop the manager binding. Safe when not attached. */
-  detach(): void {
-    for (const unsub of this.unsubs) {
-      unsub();
+    const rebuild = () => {
+      const state = manager.getState();
+      const { totalScrews, screwsInContainer, progress } = state.progressData;
+      const next: GameUiSnapshot = {
+        gameStarted: state.gameStarted,
+        gameOver: state.gameOver,
+        debugMode: manager.getDebugMode(),
+        // Game over clears gameStarted, but should never reopen the title screen.
+        everStarted: this.snapshot.everStarted || state.gameStarted,
+        paused: state.paused,
+        levelWon: state.levelWon,
+        levelComplete: state.levelComplete,
+        currentLevel: state.currentLevel,
+        levelScore: state.levelScore,
+        totalScore: state.totalScore,
+        remaining: totalScrews > 0 ? Math.max(0, totalScrews - screwsInContainer) : null,
+        progress,
+        holdingHolesFull: state.holdingHolesFull,
+      };
+      if ((Object.keys(next) as (keyof GameUiSnapshot)[]).some(key => next[key] !== this.snapshot[key])) {
+        this.snapshot = next;
+        for (const listener of this.listeners) listener();
+      }
+    };
+
+    // The completion timer changes game state outside the bus dispatch.
+    this.unsubs.push(manager.subscribeState(rebuild));
+    for (const type of ['game:started', 'game:over', 'debug:mode:toggled', 'game:paused',
+      'game:resumed', 'holding_holes:full', 'holding_holes:available'] as const) {
+      const id = bus.subscribe(type, rebuild);
+      this.unsubs.push(() => bus.unsubscribe(id));
     }
-    this.unsubs = [];
-    this.getGameManager = null;
-    this.wired = false;
+    rebuild();
   }
 
-  // Arrow properties so subscribe/getSnapshot have stable identity across
-  // renders — required by useSyncExternalStore.
+  detach(): void {
+    for (const unsub of this.unsubs) unsub();
+    this.unsubs = [];
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => { this.listeners.delete(listener); };
   };
 
   getSnapshot = (): GameUiSnapshot => this.snapshot;
-
-  // Server snapshot for Next.js prerendering (useSyncExternalStore requires a
-  // third arg during SSR). Returns the pre-game default, which matches the
-  // client's initial render before attach() runs, so hydration is consistent.
   getServerSnapshot = (): GameUiSnapshot => DEFAULT_SNAPSHOT;
-
-  /**
-   * Re-read GameManager and, if any primitive field changed, replace the
-   * snapshot and notify listeners. Referential stability on no-change is
-   * REQUIRED by useSyncExternalStore — returning a fresh object each call
-   * would trigger an infinite render loop.
-   */
-  private rebuild(): void {
-    const gm = this.getGameManager ? this.getGameManager() : null;
-    if (!gm) return;
-    const state = gm.getState();
-    const next: GameUiSnapshot = {
-      gameStarted: state.gameStarted,
-      gameOver: state.gameOver,
-      debugMode: gm.getDebugMode(),
-      everStarted: this.everStarted || state.gameStarted,
-    };
-    if (
-      next.gameStarted !== this.snapshot.gameStarted ||
-      next.gameOver !== this.snapshot.gameOver ||
-      next.debugMode !== this.snapshot.debugMode ||
-      next.everStarted !== this.snapshot.everStarted
-    ) {
-      this.everStarted = next.everStarted;
-      this.snapshot = next;
-      for (const listener of this.listeners) {
-        listener();
-      }
-    }
-  }
 }
 
 export function useGameManagerState(store: GameStore): GameUiSnapshot {

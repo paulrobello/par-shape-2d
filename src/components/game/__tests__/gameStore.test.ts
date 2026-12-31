@@ -19,8 +19,16 @@ import { GameStore } from '../gameStore';
  */
 function createFakeManager() {
   let debugMode = false;
-  let state = { gameStarted: false, gameOver: false };
+  let state = {
+    gameStarted: false, gameOver: false, levelComplete: false, levelWon: false,
+    levelScore: 0, totalScore: 0, currentLevel: 1, screwsRemovedThisLevel: 0,
+    progressData: { totalScrews: 0, screwsInContainer: 0, progress: 0 },
+    paused: false, holdingHolesFull: false,
+  };
+  let notify = () => {};
   return {
+    subscribeState(listener: () => void) { notify = listener; return () => { notify = () => {}; }; },
+    finish() { state = { ...state, levelComplete: true }; notify(); },
     setDebugMode(v: boolean) { debugMode = v; },
     setStarted(v: boolean) { state = { ...state, gameStarted: v }; },
     setOver(v: boolean) { state = { ...state, gameOver: v }; },
@@ -52,7 +60,7 @@ describe('GameStore', () => {
     const a = store.getSnapshot();
     const b = store.getSnapshot();
     expect(a).toBe(b);
-    expect(a).toEqual({
+    expect(a).toMatchObject({
       gameStarted: false,
       gameOver: false,
       debugMode: false,
@@ -64,12 +72,19 @@ describe('GameStore', () => {
     manager.setStarted(true);
     manager.setDebugMode(true);
     store.attach(bus, () => manager);
-    expect(store.getSnapshot()).toEqual({
+    expect(store.getSnapshot()).toMatchObject({
       gameStarted: true,
       gameOver: false,
       debugMode: true,
       everStarted: true,
     });
+  });
+
+  it('reflects delayed completion without another bus event', () => {
+    manager.setStarted(true);
+    store.attach(bus, () => manager);
+    manager.finish();
+    expect(store.getSnapshot().levelComplete).toBe(true);
   });
 
   it('updates the snapshot and notifies a listener when game:started fires', () => {

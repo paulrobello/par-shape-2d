@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useId, useState } from 'react';
 import type { EditorTheme } from '@/editor/utils/theme';
 import { coerceFieldValue, buildInputBoxStyle } from '@/app/editor/utils/formFieldUtils';
 
@@ -34,27 +34,42 @@ export const FormField: React.FC<FormFieldProps> = ({
   disabled,
   theme
 }) => {
+  const inputId = useId();
+  const [draftValue, setDraftValue] = useState(String(value ?? ''));
+  const [isEditing, setIsEditing] = useState(false);
+
   const handleChange = useCallback((event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    onChange(path, coerceFieldValue(event.target.value, type, (event.target as HTMLInputElement).checked));
+    const rawValue = event.target.value;
+    setDraftValue(rawValue);
+    if (type !== 'number') {
+      onChange(path, coerceFieldValue(rawValue, type, (event.target as HTMLInputElement).checked));
+    }
   }, [path, type, onChange]);
 
+  const commitNumber = useCallback(() => {
+    if (type !== 'number' || draftValue.trim() === '') { setIsEditing(false); return; }
+    const parsed = Number(draftValue);
+    if (Number.isFinite(parsed)) {
+      const clamped = Math.max(min ?? -Infinity, Math.min(max ?? Infinity, parsed));
+      const number = path === 'dimensions.sides' || path === 'screwPlacement.perimeterPoints' ? Math.round(clamped) : clamped;
+      if (number !== value) onChange(path, number);
+    }
+    setIsEditing(false);
+  }, [draftValue, min, max, onChange, path, type, value]);
+
   return (
-    <div style={{ marginBottom: '12px' }}>
-      <label style={{
-        display: 'block',
-        fontSize: '12px',
-        fontWeight: 'bold',
-        marginBottom: '4px',
-        color: error ? theme.status.error : theme.text.secondary
-      }}>
+    <div className="inspector-field">
+      <label className="inspector-field__label" htmlFor={inputId} style={{ color: error ? theme.status.error : undefined }}>
         {label}
       </label>
 
       {type === 'select' ? (
         <select
+          id={inputId}
           value={String(value || '')}
           onChange={handleChange}
           disabled={disabled}
+          className="inspector-field__control"
           style={buildInputBoxStyle(theme, error, disabled, 'pointer')}
         >
           {options?.map(option => (
@@ -63,25 +78,38 @@ export const FormField: React.FC<FormFieldProps> = ({
         </select>
       ) : type === 'boolean' ? (
         <input
+          id={inputId}
           type="checkbox"
           checked={Boolean(value) || false}
           onChange={handleChange}
           disabled={disabled}
-          style={{
-            marginTop: '4px',
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            opacity: disabled ? 0.6 : 1,
-          }}
+          className="inspector-field__checkbox"
+          aria-label={label}
+          style={{ cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1 }}
         />
       ) : (
         <input
+          id={inputId}
           type={type}
-          value={String(value || '')}
+          value={isEditing ? draftValue : String(value ?? '')}
           min={min}
           max={max}
           step={step}
           onChange={handleChange}
+          onFocus={() => {
+            if (type === 'number') {
+              setDraftValue(String(value ?? ''));
+              setIsEditing(true);
+            }
+          }}
+          onBlur={commitNumber}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
           disabled={disabled}
+          aria-invalid={Boolean(error)}
+          inputMode={type === 'number' ? 'decimal' : undefined}
+          className="inspector-field__control"
           style={buildInputBoxStyle(theme, error, disabled, 'text')}
         />
       )}

@@ -1,0 +1,163 @@
+.game-page {
+  grid-template-columns: minmax(0, 1fr);
+  --gutter: 14px;
+  display: grid;
+  justify-items: center;
+  align-items: safe center;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 50% 22%, #1d3651 0%, transparent 63%), var(--navy);
+  padding: calc(env(safe-area-inset-top) + var(--gutter)) env(safe-area-inset-right)
+           calc(env(safe-area-inset-bottom) + var(--gutter)) env(safe-area-inset-left);
+}
+
+.game-canvas-container {
+  width: min(96%, 768px, calc((100dvh - 2 * var(--gutter)) * .8));
+}
+
+.game-board {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  container-type: inline-size;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 16px 50px #040a1680, 0 0 0 1px #38516a;
+}
+
+.game-board canvas { width: 100%; height: 100%; cursor: pointer; }
+.title-screen, .game-sheet {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  text-align: center;
+  padding: clamp(16px, 4cqw, 28px);
+  background: #0b1729ed;
+}
+
+.title-screen {
+  background:
+    radial-gradient(ellipse at 50% 28%, #27476370, transparent 55%),
+    radial-gradient(#42618369 1px, transparent 1.25px) center top / 22px 22px,
+    #12233a;
+}
+
+.title-content, .sheet-content { width: 100%; margin: auto; }
+.puzzle-art { width: min(100%, 450px); max-height: 29dvh; margin: 0 auto 10px; filter: drop-shadow(0 12px 10px #06101f61); }
+.title-screen h1, .game-sheet h2 {
+  font-size: clamp(36px, 10.5cqw, 66px);
+  font-weight: 820;
+  line-height: 1.08;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.title-screen h1 span { color: var(--mint); }
+.title-screen p, .game-sheet p {
+  max-width: 36ch;
+  margin: 14px auto 0;
+  color: #c4d6e9;
+  line-height: 1.55;
+  font-size: clamp(15px, 3.4cqw, 18px);
+  text-wrap: pretty;
+}
+.play-actions { display: grid; gap: 10px; width: min(100%, 310px); margin: clamp(20px, 5cqw, 34px) auto 0; }
+.play-actions .ui-button, .editor-link {
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 640;
+  border-radius: 12px;
+}
+.play-actions .primary {
+  min-height: 56px;
+  font-size: 20px;
+  background: linear-gradient(#80f1d3, #50dcb9);
+  box-shadow: inset 0 -3px #08695147, 0 6px 20px #07162975;
+}
+.editor-link, .how-to summary, .debug-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  color: var(--muted);
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.editor-link { border: 1px solid #49617e; color: var(--ink); background: #1b304a; min-height: 49px; font-size: 16px; }
+.editor-link:hover { border-color: var(--mint); background: #223c5b; }
+.how-to summary { width: fit-content; margin: 6px auto; }
+.how-to summary::-webkit-details-marker { display: none; }
+.how-to summary:hover, .debug-switch:hover, .debug-switch[aria-pressed="true"] { color: var(--mint); }
+.how-to p { text-align: left; max-width: 42ch; margin: 6px auto 12px; font-size: 15px; }
+.title-screen small { font-size: 12px; color: #9db2cb; margin-top: 12px; }
+.game-sheet h2 { font-size: clamp(32px, 8cqw, 52px); }
+.status-symbol { display: inline-flex; padding: 16px; margin-bottom: 16px; border-radius: 50%; color: var(--mint); background: var(--selected); }
+.status-symbol.lost { background: #4c2731; color: #ff9388; }
+.game-sheet .shortcut-help { color: var(--muted); font-size: 13px; }
+.game-hud {
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(15.5cqw, 96px);
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 3cqw, 22px);
+  padding-inline: clamp(12px, 4cqw, 24px);
+}
+.hud-readout { flex: 1; display: grid; gap: clamp(4px, 1.5cqw, 9px); }
+.hud-row { display: flex; align-items: baseline; justify-content: space-between; line-height: 1.15; font-size: clamp(14px, 3.4cqw, 19px); }
+.hud-row b { font-size: clamp(17px, 4cqw, 24px); }
+.hud-row span { color: var(--mint); font-weight: 600; }
+.hud-detail, .hud-detail span { color: #bfcee2; font-size: clamp(12px, 2.7cqw, 14px); font-weight: 500; }
+.hud-detail strong { color: #ffd28b; }
+.progress-track { height: clamp(5px, 1.4cqw, 8px); border-radius: 4px; background: #38506a; overflow: hidden; }
+.progress-track div { height: 100%; background: var(--mint); transition: width .3s ease-out; }
+.game-hud button { padding: 0; min-height: 44px; min-width: 44px; border-radius: 12px; background: #223a55; }
+.rotation-notice { display: none; }
+@media (pointer: coarse) {
+  .game-page { --gutter: 0px; }
+  .game-canvas-container { width: 100%; }
+  .game-board {
+    aspect-ratio: auto;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .game-hud { height: min(24cqw, 96px); }
+  .shortcut-help { display: none; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 530px) {
+  .game-board { visibility: hidden; }
+  .rotation-notice {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 14px;
+    background: var(--navy);
+  }
+}
+@media (max-height: 600px) {
+  .puzzle-art { max-height: 21dvh; }
+  .title-screen h1 { font-size: 36px; }
+  .title-screen p { margin-top: 8px; }
+}
+.game-board canvas:focus-visible { outline-offset: -4px; }
+.title-screen:has(details[open]) .puzzle-art { max-height: 12dvh; margin-bottom: 0; }
+@media (max-height: 480px) and (pointer: fine) {
+  .game-page { --gutter: 3px; }
+  .game-board { border-radius: 9px; }
+  .game-hud { padding: 0 6px; gap: 6px; }
+  .game-hud button { min-width: 30px; min-height: 30px; border-radius: 6px; }
+  .hud-row, .hud-row b { font-size: 12px; }
+  .hud-detail, .hud-detail span { font-size: 10px; }
+  .hud-readout { gap: 2px; }
+  .title-screen, .game-sheet { padding: 10px; }
+  .title-screen h1, .game-sheet h2 { font-size: 9.5cqw; }
+  .title-screen p, .game-sheet p { font-size: 13px; margin-top: 6px; }
+  .play-actions { margin-top: 10px; gap: 6px; }
+  .play-actions .ui-button, .editor-link { min-height: 40px; font-size: 15px; }
+  .status-symbol, .title-screen small { display: none; }
+}

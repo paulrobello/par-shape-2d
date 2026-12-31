@@ -199,7 +199,7 @@ export class LayerManager extends BaseSystem {
         // All layers have completed screw generation
         const totalShapes = this.state.layers.reduce((total, l) => total + l.getAllShapes().length, 0);
 
-        // Calculate total screws across all layers for debugging
+        // A fixed denominator keeps the progress bar from retreating as hidden layers appear.
         const totalScrews = this.state.layers.reduce((total, layer) => {
           return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
             // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
@@ -208,24 +208,7 @@ export class LayerManager extends BaseSystem {
           }, 0);
         }, 0);
 
-        // Calculate screws only from initially visible layers for progress tracking
-        // Hidden layers will be added to the count when revealed via showNextHiddenLayer()
-        const initiallyVisibleScrews = this.state.layers.reduce((total, layer) => {
-          // Only count screws from layers that are initially visible
-          if (layer.isVisible) {
-            return total + layer.getAllShapes().reduce((shapeTotal, shape) => {
-              // Use tracked screw count from event, fallback to shape.getAllScrews() if not available
-              const screwCount = this.screwReadinessTracker.getScrewCount(shape.id) ?? shape.getAllScrews().length;
-              return shapeTotal + screwCount;
-            }, 0);
-          }
-          return total;
-        }, 0);
-
-        DebugLogger.logScrew(`LayerManager: ALL layers have completed screw generation. Total layers: ${this.state.layers.length}, Total shapes: ${totalShapes}, Total screws: ${totalScrews}, Initially visible screws: ${initiallyVisibleScrews}`);
-
-        // Always log when emitting total screw count for debugging
-        DebugLogger.logProgress(`[LayerManager] Emitting total:screw:count:set with ${initiallyVisibleScrews} screws`);
+        DebugLogger.logProgress(`[LayerManager] Emitting total:screw:count:set with ${totalScrews} screws`);
 
         // Mark as emitted to prevent loops
         this.screwReadinessTracker.markAllReadyEmitted();
@@ -239,11 +222,10 @@ export class LayerManager extends BaseSystem {
         });
 
         // Emit total screw count for progress tracking
-        // FIXED: Only include initially visible layers, hidden layers added via total:screw:count:add when revealed
         const totalScrewCountEvent = {
           type: 'total:screw:count:set' as const,
           timestamp: Date.now(),
-          totalScrews: initiallyVisibleScrews,
+          totalScrews,
           source: this.systemName
         };
         this.emit(totalScrewCountEvent);
@@ -765,21 +747,6 @@ export class LayerManager extends BaseSystem {
 
       DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Made layer ${hiddenLayer.id} visible with fade-in and enabled physics`);
 
-      // Add the newly visible layer's screws to the total screw count for progress tracking
-      const newLayerScrews = hiddenLayer.getAllShapes().reduce((total, shape) => {
-        return total + shape.getAllScrews().length;
-      }, 0);
-
-      if (newLayerScrews > 0) {
-        DebugLogger.logConditional(DEBUG_CONFIG.logLayerOperations, `[LayerManager] Adding ${newLayerScrews} screws from newly visible layer ${hiddenLayer.id} to total count`);
-        this.emit({
-          type: 'total:screw:count:add',
-          timestamp: Date.now(),
-          additionalScrews: newLayerScrews,
-          source: this.systemName
-        });
-      }
-      
       // Log shape positions to verify they're in visible area
       if (DEBUG_CONFIG.logLayerDebug) {
         hiddenLayer.getAllShapes().forEach(shape => {

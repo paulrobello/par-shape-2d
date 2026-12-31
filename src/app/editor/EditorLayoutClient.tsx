@@ -16,10 +16,11 @@ export default function EditorLayoutClient({
     <div className="editor-layout">
       {children}
       <ToastContainer
-        position="bottom-right"
-        autoClose={3000}
-        hideProgressBar={false}
-        newestOnTop={false}
+        position="top-center"
+        limit={1}
+        autoClose={2000}
+        hideProgressBar
+        newestOnTop
         closeOnClick
         rtl={false}
         pauseOnFocusLoss
@@ -29,7 +30,6 @@ export default function EditorLayoutClient({
         toastStyle={{
           backgroundColor: isDarkMode ? 'rgba(31, 41, 55, 0.95)' : 'rgba(255, 255, 255, 0.95)',
           color: isDarkMode ? '#e5e7eb' : '#111827',
-          backdropFilter: 'blur(8px)',
           borderRadius: '0.375rem',
           border: isDarkMode ? '1px solid rgba(75, 85, 99, 0.5)' : '1px solid rgba(209, 213, 219, 0.5)',
           boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',

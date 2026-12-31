@@ -164,7 +164,7 @@ export class FileManager extends BaseEditorSystem {
   }
 
   isValidFileType(file: File): boolean {
-    return file.type === 'application/json' || file.name.endsWith('.json');
+    return file.type === 'application/json' || file.name.toLowerCase().endsWith('.json');
   }
 
   getAcceptedFileTypes(): string {
@@ -194,6 +194,7 @@ export class FileManager extends BaseEditorSystem {
         type: 'editor:file:load:completed',
         payload: {
           shapeDefinition,
+          created: true,
           filename: shapeDefinition.name || 'Created Shape',
         },
       });

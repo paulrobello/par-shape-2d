@@ -9,7 +9,7 @@ This file provides guidance to Claude Code when working with this repository.
 - `npm run build` - Build for production (use this to verify changes)
 - `npm run lint` - Check code quality
 - `npm run dev` - Start dev server (don't run this, it hangs)
-- `npm start` - Start production server (don't run this, it hangs)
+- `make checkall` - Run lint, type checking, static export and Vitest. Serve `out/` for a local preview.
 
 ## Code Style
 
@@ -34,7 +34,7 @@ This file provides guidance to Claude Code when working with this repository.
 - Event-driven system with 97 game events and 44 editor events (canonical counts; see `docs/game_event_flows.md`)
 - Shared utilities in `src/shared/` (rendering, animation, haptics, debugging)
 - Matter.js physics with poly-decomp-es
-- Mobile-optimized UI with dynamic HUD system and full viewport canvas coverage
+- Responsive game and editor with safe-area-aware controls and canvas rendering
 
 ## Documentation
 

@@ -1,0 +1,54 @@
+.inspector {
+  --inspector-panel: var(--panel, #ffffff);
+  --inspector-field: var(--field, #f8fafc);
+  --inspector-line: var(--line, #d7dee8);
+  --inspector-ink: var(--ink, #172033);
+  --inspector-muted: var(--muted, #667085);
+  --inspector-accent: var(--accent, #2563eb);
+  --inspector-selected: var(--selected, #eff6ff);
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  background: var(--inspector-panel);
+  font-size: 13px;
+}
+
+.inspector__header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 0 13px; border-bottom: 1px solid var(--inspector-line); }
+.inspector__header h2 { margin: 0; color: var(--inspector-ink); font-size: 16px; font-weight: 680; line-height: 1.2; }
+.inspector__actions { display: flex; gap: 6px; }
+.inspector-button { min-height: 36px; border: 1px solid var(--inspector-line); border-radius: 7px; padding: 5px 9px; color: var(--inspector-ink); background: var(--inspector-field); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+.inspector-button:hover, .inspector-button:focus-visible { border-color: var(--inspector-accent); outline: none; }
+.inspector-button--reset { color: var(--inspector-accent); background: var(--inspector-selected); }
+.inspector-section { margin-top: 10px; border: 1px solid var(--inspector-line); border-radius: 8px; overflow: hidden; }
+.inspector-section__toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 38px; border: 0; padding: 9px 11px; color: var(--inspector-ink); background: var(--inspector-field); cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; text-align: left; }
+.inspector-section__toggle:hover, .inspector-section__toggle:focus-visible { background: var(--inspector-selected); outline: none; }
+.inspector-section__chevron { color: var(--inspector-accent); font-size: 17px; line-height: 1; }
+.inspector-section__body { padding: 11px; border-top: 1px solid var(--inspector-line); }
+.inspector-field { margin-bottom: 10px; }
+.inspector-field:last-child { margin-bottom: 0; }
+.inspector-field__label { display: block; margin-bottom: 4px; color: var(--inspector-muted); font-size: 12px; font-weight: 600; }
+.inspector-field__control { min-height: 34px; box-sizing: border-box; padding: 7px 9px !important; border-radius: 7px !important; font-size: 13px !important; }
+.inspector-field__control:focus-visible { border-color: var(--inspector-accent) !important; outline: 2px solid color-mix(in srgb, var(--inspector-accent) 25%, transparent); outline-offset: 1px; }
+.inspector-field__checkbox, .grid-controls__checkbox { width: 18px; height: 18px; accent-color: var(--inspector-accent); }
+.inspector-note, .grid-controls__summary { margin-top: 9px; border-radius: 7px; padding: 9px; background: var(--inspector-selected); color: var(--inspector-muted); font-size: 12px; line-height: 1.4; }
+.inspector-empty { margin: 16px 0; border: 1px dashed var(--inspector-line); border-radius: 8px; padding: 14px; }
+.inspector-empty h3 { margin: 0 0 6px; color: var(--inspector-ink); font-size: 13px; }
+.inspector-empty p { margin: 0; color: var(--inspector-muted); font-size: 12px; line-height: 1.45; }
+.inspector-grid { margin-top: 12px; border-top: 1px solid var(--inspector-line); padding-top: 12px; }
+.grid-controls { color: var(--inspector-ink); }
+.grid-controls__title { margin: 0 0 9px; color: var(--inspector-ink); font-size: 12px; }
+.grid-controls__body { display: grid; gap: 10px; }
+.grid-controls__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--inspector-muted); font-size: 12px; }
+.grid-controls__row label { cursor: pointer; }
+.grid-controls__select { min-height: 32px; border: 1px solid var(--inspector-line); border-radius: 7px; padding: 5px 8px; color: var(--inspector-ink); background: var(--inspector-field); font: inherit; }
+.grid-controls__select:focus-visible { border-color: var(--inspector-accent); outline: 2px solid color-mix(in srgb, var(--inspector-accent) 25%, transparent); }
+.grid-controls__summary { margin-top: 2px; }
+
+@media (max-width: 768px) {
+  .inspector { padding: 12px; }
+  .inspector-button, .grid-controls__row, .grid-controls__select { min-height: 44px; }
+  .inspector-section__toggle { min-height: 42px; }
+  .inspector-field__control { min-height: 44px; font-size: 16px !important; }
+}
