@@ -22,10 +22,7 @@ import {
   ScrewTransferService,
   ScrewEventHandler,
 } from './screw';
-import {
-  ScrewTransferStartedEvent,
-  ScrewTransferCompletedEvent,
-} from '../events/EventTypes';
+import { ScrewTransferStartedEvent } from '../events/EventTypes';
 
 interface ScrewManagerState {
   screws: Map<string, Screw>;
@@ -132,7 +129,8 @@ export class ScrewManager extends BaseSystem {
         onScrewDestroyed: this.handleScrewDestroyed.bind(this),
         onBoundsChanged: (width: number) => this.handleBoundsChanged(width),
         onTransferStarted: this.handleTransferStarted.bind(this),
-        onTransferCompleted: this.handleTransferCompleted.bind(this),
+        // ContainerManager places the screw and owns the single container:filled event.
+        onTransferCompleted: screw => screw.placeInContainer(),
         onCheckTransfers: this.checkAllHoldingHolesForTransfers.bind(this),
         onClearAll: this.clearAllScrews.bind(this),
         onUpdateRemovability: this.updateScrewRemovability.bind(this),
@@ -626,53 +624,6 @@ export class ScrewManager extends BaseSystem {
       startPos: screw.transferStartPosition,
       targetPos: screw.transferTargetPosition
     });
-  }
-
-  private handleTransferCompleted(screw: Screw, event: ScrewTransferCompletedEvent): void {
-    // Place screw in final container position
-    if (event.toContainerIndex >= 0 && event.toHoleIndex >= 0) {
-      const container = this.state.containers[event.toContainerIndex];
-      if (container) {
-        // Clear reservation
-        if (container.reservedHoles[event.toHoleIndex] === screw.id) {
-          container.reservedHoles[event.toHoleIndex] = null;
-        }
-        
-        // Place screw
-        container.holes[event.toHoleIndex] = screw.id;
-        
-        // Check if container is full
-        const filledCount = container.holes.filter(h => h !== null).length;
-        if (filledCount === container.maxHoles) {
-          container.isFull = true;
-          
-          this.emit({
-            type: 'container:filled',
-            timestamp: Date.now(),
-            source: 'ScrewManager',
-            containerIndex: event.toContainerIndex,
-            color: container.color,
-            screws: container.holes.filter(id => id !== null) as string[]
-          });
-
-          // Trigger celebratory haptic feedback for container completion
-          HapticUtils.trigger('container_filled');
-        }
-        
-        // Update container state
-        this.emit({
-          type: 'container:state:updated',
-          timestamp: Date.now(),
-          source: 'ScrewManager',
-          containers: this.state.containers
-        });
-      }
-    }
-    
-    // Mark screw as placed in container (not yet collected)
-    screw.placeInContainer();
-
-    DebugLogger.logScrew(`Transfer completed for screw ${screw.id}`);
   }
 
   private handleContainerRemoved(screwIds: string[]): void {

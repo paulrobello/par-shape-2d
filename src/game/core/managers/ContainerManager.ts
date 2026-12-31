@@ -418,6 +418,7 @@ export class ContainerManager extends BaseSystem {
     DebugLogger.logContainer(`Completed transfer of screw ${screwId} to container ${container.id} hole ${toHoleIndex}`);
 
     if (result.isNowFull) {
+      HapticUtils.trigger('container_filled');
       EventEmissionUtils.emit<ContainerFilledEvent>(
         this.eventBus,
         'container:filled',

@@ -24,3 +24,8 @@ Additional scope included current package releases and fixes for bugs found duri
 ## Game audio
 - Added the Suno instrumental Little Brass Workshop and six ElevenLabs effects. The [audio record](docs/audio/README.md) covers mastering, usage and review status.
 - Verified screw release, landing, blocked taps and a full tray on a generated board. Debug win and loss triggers exercised each result sound. Tested keyboard and emulated touch, persisted levels, missing and corrupt files, three loop boundaries, and a browser without Web Audio.
+
+## Level completion
+- The gear medal assembles above the score and settles into the result screen. The controls unlock after 1.6 seconds. Reduced motion skips the animation and wait.
+- A full touch playthrough uncovered two reports of the same filled tray on overflow transfers. The tray manager now owns the transfer placement event. Replaying Level 1 confirmed 119 distinct screws, 43 filled trays, 1,190 points, one win chime and the correct Level 2 checkpoint.
+- Desktop, short-window and phone checks cover control visibility, advancement, reduced motion and result overflow. The audio and cloud browser checks also passed.
