@@ -21,6 +21,12 @@ The game sends screws to matching trays. Each tray holds up to three screws. An 
 
 Choose **Pause** or press Space or Escape. Resume continues the puzzle. **Restart level** or R regenerates the current board and preserves the points from completed levels. Choose **Try again** after losing or **Next level** after winning.
 
+## Music and effects
+
+Choose **Sound** from the title, pause or result screen to set music and effects levels independently. **Preview sound** plays a sample while you adjust the mix. Mute either channel to keep its volume setting for later. Your choices stay on this device. The editor is silent.
+
+See [Game audio](docs/audio/README.md) for the original recordings, processing and browser checks.
+
 ## Saving progress
 
 Each completed level saves the next unlocked level and banked points on this device. Play starts a fresh board at that level. Partly cleared boards and editor JSON files stay out of the checkpoint.

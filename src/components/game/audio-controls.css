@@ -1,0 +1,36 @@
+.game-preferences { display: flex; flex-wrap: wrap; gap: 10px; }
+.game-preferences > button { flex: 1 1 auto; }
+.game-preferences > p { flex-basis: 100%; }
+.audio-settings-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.audio-settings-button:hover { color: var(--mint); border-color: var(--mint); }
+.audio-dialog { margin: auto; max-height: 90dvh; text-align: left; width: min(330px, calc(100% - 28px)); padding: 0; border: 1px solid #49617e; border-radius: 16px; color: var(--ink); background: #152438; box-shadow: 0 18px 70px #040a16c7; }
+.audio-dialog::backdrop { background: #06101fb8; backdrop-filter: blur(3px); }
+.audio-dialog-panel { padding: 20px; }
+.audio-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.audio-dialog h3 { margin: 0; font-size: 20px; font-weight: 700; }
+.audio-dialog-close { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; font-size: 26px; line-height: 1; }
+.audio-dialog-close:hover { color: var(--ink); background: #223a55; }
+.audio-control-row + .audio-control-row { margin-top: 18px; }
+.audio-control-heading, .audio-slider-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.audio-control-heading label { font-weight: 650; }
+.audio-mute-button { min-width: 48px; min-height: 32px; padding: 0 9px; border: 1px solid #49617e; border-radius: 7px; color: var(--muted); background: #1b304a; font-size: 12px; font-weight: 650; }
+.audio-mute-button[aria-pressed="true"] { border-color: #ff9388; color: #ffb0a7; background: #4c2731; }
+.audio-slider-line { margin-top: 8px; }
+.audio-slider-line input { flex: 1; min-width: 0; height: 34px; accent-color: var(--mint); cursor: pointer; }
+.audio-slider-line output { width: 38px; color: var(--mint); font-size: 13px; text-align: right; }
+.play-actions .audio-preview { width: 100%; min-height: 44px; color: var(--mint); margin-top: 20px; font-size: 14px; }
+
+@media (pointer: coarse) {
+  .audio-mute-button { min-height: 40px; }
+}

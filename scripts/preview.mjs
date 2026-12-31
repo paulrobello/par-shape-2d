@@ -4,7 +4,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../out/', import.meta.url));
-const types = { '.js': 'application/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
+const types = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.js': 'application/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
   '.html': 'text/html', '.json': 'application/json', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.xml': 'application/xml' };
 

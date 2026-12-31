@@ -44,7 +44,7 @@ This standardization provides consistent, predictable event names and easier und
    - Includes physics, shape lifecycle, validation, file operations, and system events
 
 3. **Game EventBus** (`src/game/events/EventBus.ts`)
-   - Singleton extending SharedEventBus with game-specific configuration
+   - Each SystemCoordinator owns one EventBus extending SharedEventBus with game-specific configuration
    - Namespace: 'game'
    - Max history: 1000 events, Loop detection threshold: 50
 
@@ -52,6 +52,12 @@ This standardization provides consistent, predictable event names and easier und
    - 97 game-specific event definitions (the canonical count; the `GameEvent` union in this file is the source of truth)
    - Comprehensive type safety with union types
    - **Race condition protection**: Single event handlers prevent duplicate processing (e.g., `next:level:requested` is handled exclusively by `GameEventCoordinator`)
+
+### Audio playback
+
+[bindGameAudio](../src/game/audio/bindGameAudio.ts) listens on the game instance after initialization. `level:started` and `game:resumed` unlock enabled channels and start the loop. `game:paused` stops active effects and saves the playback offset. `level:win:condition:met` and `game:over` silence the board and play one result cue.
+
+The release and landing cues follow `screw:animation:started`, `screw:animation:completed` and `screw:transfer:completed`. The other cues follow `screw:blocked:clicked` and `container:filled`. Audio never emits game events. Unmounting removes subscriptions and closes the audio context.
 
 ## Event Categories
 

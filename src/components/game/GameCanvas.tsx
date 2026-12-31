@@ -7,6 +7,9 @@ import { EventFlowValidator } from '@/game/core/EventFlowValidator';
 import { GameEvent } from '@/game/events/EventTypes';
 import { getTotalLayersForLevel, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { Icon } from '@/components/Icon';
+import { GameAudio } from '@/game/audio/GameAudio';
+import { bindGameAudio } from '@/game/audio/bindGameAudio';
+import { useAudioSettings } from './AudioControls';
 import { GameScreens } from './GameScreens';
 import './game.css';
 import { initializePolyDecomp } from '@/game/utils/PhysicsInit';
@@ -48,6 +51,8 @@ interface DebugInfo {
 export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coordinatorRef = useRef<SystemCoordinator | null>(null);
+  const mixer = useRef<GameAudio | null>(null);
+  const { settings, update } = useAudioSettings();
   const [store] = useState(() => new GameStore());
   const ui = useGameManagerState(store);
   const [saves, setSaves] = useState<SaveLoadManager | null>(null);
@@ -71,6 +76,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     const coordinator = new SystemCoordinator();
     coordinatorRef.current = coordinator;
     const bus = coordinator.getEventBus();
+    const audio = new GameAudio();
+    mixer.current = audio;
+    let unbindAudio: (() => void) | undefined;
     const validator = new EventFlowValidator(bus);
     let disposed = false;
     let initializing = false;
@@ -79,7 +87,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
     const landscape = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 530px)');
     const pauseIfHidden = () => {
       const manager = coordinator.getGameManager();
-      if ((landscape.matches || document.hidden) && manager && !manager.getState().paused) manager.togglePause();
+      if (landscape.matches || document.hidden) {
+        audio.stopEffects();
+        audio.setPlaying(false);
+        if (manager && !manager.getState().paused) manager.togglePause();
+      }
     };
     document.addEventListener('visibilitychange', pauseIfHidden);
     landscape.addEventListener('change', pauseIfHidden);
@@ -113,6 +125,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         observer.observe(canvas);
         coordinator.start();
         store.attach(bus, () => coordinator.getGameManager());
+        unbindAudio = bindGameAudio(bus, audio);
         window.render_game_to_text = () => coordinator.getGameManager()?.describeBoard() ?? '{}';
         setSaves(coordinator.getGameState()!.getSaveManager());
         validationTimer = window.setTimeout(() => {
@@ -142,6 +155,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       window.clearTimeout(validationTimer);
       window.clearTimeout(hintTimer);
       bus.unsubscribe(hint);
+      unbindAudio?.();
+      audio.dispose();
+      mixer.current = null;
       DebugUtils.cleanupDebugListeners();
       store.detach();
       validator.stopMonitoring();
@@ -149,6 +165,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       coordinatorRef.current = null;
     };
   }, [store]);
+
+  useEffect(() => {
+    mixer.current?.setVolumes(settings.musicMuted ? 0 : settings.music, settings.effectsMuted ? 0 : settings.effects);
+  }, [settings]);
 
   useEffect(() => {
     if (!ui.holdingHolesFull || ui.paused || ui.gameOver) return;
@@ -224,6 +244,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
           <GameScreens
             ui={ui}
             saves={saves}
+            audio={settings}
+            onAudioChange={update}
+            onPreview={playing => {
+              const audio = mixer.current;
+              if (playing) audio?.unlock();
+              else audio?.stopEffects();
+              audio?.setPlaying(playing);
+            }}
+            onTestEffect={() => mixer.current?.play('tray')}
             onRestore={() => {
               manager()?.startGame();
               manager()?.togglePause();

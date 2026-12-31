@@ -1,0 +1,264 @@
+{
+  "encoder": "ffmpeg version 9.1",
+  "assets": [
+    {
+      "source": {
+        "file": "release.mp3",
+        "codec": "mp3",
+        "rate": 44100,
+        "channels": 2,
+        "duration": 0.64,
+        "bytes": 11327,
+        "sha256": "894426fd8ae6f70cb6df75140f7e81f9d41b6bfa7a31462bdaa7651cf7e79d9e",
+        "pcmSha256": "ef2dc41b1435aa5a4231ab11a3f08daefdccd4b835d8b726aa589c8466b458bf",
+        "peakDb": -1.27
+      },
+      "master": {
+        "file": "release.wav",
+        "codec": "pcm_f32le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.253583,
+        "bytes": 44824,
+        "sha256": "e4dd701d1407c77a778e36587e5eba21270314b28fc8144b2a481771a2948edc",
+        "pcmSha256": "be5610cc5466f74c0970cec5fa1e0cc105409395ffa70b1fb85375099cd68a05",
+        "peakDb": -6.16
+      },
+      "runtime": {
+        "file": "release.wav",
+        "codec": "pcm_s16le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.253583,
+        "bytes": 22444,
+        "sha256": "84c63572ee44f22c0ff31abcf9bee41f9cf661db0dd567c6fda30d4ba11f11e1",
+        "pcmSha256": "90405cc2b2bf085b812c7311ebabcff670063b15326cefe4360c3648cd9e1e90",
+        "peakDb": -12,
+        "lufs": -31.85,
+        "truePeakDb": -11.97
+      }
+    },
+    {
+      "source": {
+        "file": "land.mp3",
+        "codec": "mp3",
+        "rate": 44100,
+        "channels": 2,
+        "duration": 0.48,
+        "bytes": 8820,
+        "sha256": "0e0dbf73c1b792ff9e71cd9d580d97b0678620a76066e71896af9bbe21b96b64",
+        "pcmSha256": "0d3a3aba130c0763f5c16587307dac680f8b6c746fa5ba9a5bcab5608248146a",
+        "peakDb": -6.58
+      },
+      "master": {
+        "file": "land.wav",
+        "codec": "pcm_f32le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.113401,
+        "bytes": 20096,
+        "sha256": "df036ca361d9111d3114c67100442e0329f136af93f87b32b3c42411bff088ff",
+        "pcmSha256": "ad5ba75c0771ab84c04c2384c0184855f2443f3e6a030cb77fd98dbccb908491",
+        "peakDb": -5.24
+      },
+      "runtime": {
+        "file": "land.wav",
+        "codec": "pcm_s16le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.113401,
+        "bytes": 10080,
+        "sha256": "e98a04b2eb938f4246bc8bc78cca740a9af6bf75612ba7b861cd4ae77fc74ece",
+        "pcmSha256": "8b2e29ef6624590fd705a13c1c1396c6392f61ef4e9ead342a9b7ffa134f5eb7",
+        "peakDb": -10,
+        "lufs": -34.85,
+        "truePeakDb": -9.97
+      }
+    },
+    {
+      "source": {
+        "file": "blocked.mp3",
+        "codec": "mp3",
+        "rate": 44100,
+        "channels": 2,
+        "duration": 0.48,
+        "bytes": 8820,
+        "sha256": "437b194f8efddc9704778ff8683714db308556274e12b043eb951dded7f4e84e",
+        "pcmSha256": "008d541d92bf5748af1a7218cc46d92462e49b3892d727e7318287245d649b8c",
+        "peakDb": -29.71
+      },
+      "master": {
+        "file": "blocked.wav",
+        "codec": "pcm_f32le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.36,
+        "bytes": 63596,
+        "sha256": "9d3b987be026fdc1583d0dcdb2d726bbd8b4536c91b5e32da73b1d680df867d1",
+        "pcmSha256": "2a83506ba5b982d7d6d5453cf9d948d854964e0ca7a02aff1ef11dd0bd0c59be",
+        "peakDb": -33.4
+      },
+      "runtime": {
+        "file": "blocked.wav",
+        "codec": "pcm_s16le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.36,
+        "bytes": 31830,
+        "sha256": "3adfbca0eb5b43645de86c0994899039f3146b09879e061cf413a9d5e066de9e",
+        "pcmSha256": "93cd18b2a8878aea3cfaddf620e9eb1dc582f355d6c536ac4d4d11340896c9b7",
+        "peakDb": -13,
+        "lufs": -24.95,
+        "truePeakDb": -13
+      }
+    },
+    {
+      "source": {
+        "file": "tray.mp3",
+        "codec": "mp3",
+        "rate": 44100,
+        "channels": 2,
+        "duration": 0.92,
+        "bytes": 15925,
+        "sha256": "9c015e14a590d7cfaa66b7df90ec078a1e820e7c300d60092a500cde3c577c37",
+        "pcmSha256": "f078eae92a48f3d725fb57bfad13cff94ef45d2c804865200baebfbfe96c279b",
+        "peakDb": 0.62
+      },
+      "master": {
+        "file": "tray.wav",
+        "codec": "pcm_f32le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.677891,
+        "bytes": 119672,
+        "sha256": "b89d4654a6c7451b842653e4c2e7356f0d2c92ccc925fbe4ca4db62897ca797c",
+        "pcmSha256": "a75f08314d4e231c7c72c05a1a77a5d47e18ff76b81159e5fcd672f1fe764a92",
+        "peakDb": -1.54
+      },
+      "runtime": {
+        "file": "tray.wav",
+        "codec": "pcm_s16le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.677891,
+        "bytes": 59868,
+        "sha256": "0491ec03b07e033f75c06cbec754fd05fe3fd403fc8f17d05d58d409d25d0584",
+        "pcmSha256": "5a120e8d77fd8b4b8ea8b19882c153139c7b13598e72ba017f738e5c7192ec52",
+        "peakDb": -10,
+        "lufs": -30.79,
+        "truePeakDb": -9.94
+      }
+    },
+    {
+      "source": {
+        "file": "win.mp3",
+        "codec": "mp3",
+        "rate": 44100,
+        "channels": 2,
+        "duration": 1.64,
+        "bytes": 27210,
+        "sha256": "d26b7d35b242d598b1e06b30aba833788be31f95f52899d9fce21c51e3d8674d",
+        "pcmSha256": "5e9a56006b8de38daa0b404a3ee72638b3575893ca098b1f27968599d9394377",
+        "peakDb": -12.93
+      },
+      "master": {
+        "file": "win.wav",
+        "codec": "pcm_f32le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 1.106667,
+        "bytes": 195308,
+        "sha256": "bcefde5f13d62d60f43e9c6d15afe4bd61ceaac89f5e1c1c52b9c09bd621791d",
+        "pcmSha256": "0975ca2c39327e030fc46a98300eb82e78708adb3b1060fed1d3b6c14cf79497",
+        "peakDb": -13.57
+      },
+      "runtime": {
+        "file": "win.wav",
+        "codec": "pcm_s16le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 1.106667,
+        "bytes": 97686,
+        "sha256": "7bea9e740b425da43b5c67ee997de2e9b0cd2feb1571e0281bc9f3b408368b67",
+        "pcmSha256": "00b03234bddab18e4f9b6d30daf0f9f7f947f57c014fa7be0ae6e0c4ade522d7",
+        "peakDb": -10,
+        "lufs": -23.51,
+        "truePeakDb": -9.29
+      }
+    },
+    {
+      "source": {
+        "file": "loss.mp3",
+        "codec": "mp3",
+        "rate": 44100,
+        "channels": 2,
+        "duration": 1.12,
+        "bytes": 18851,
+        "sha256": "63c123132f3f7d6067ba95d91c1d5b5036420e10ca104fc0ccdf28b0a723e062",
+        "pcmSha256": "2fbc409fa5728e083d0333cd05375e76be1d8c9ccda6c6b00e9a0fdf83a91db7",
+        "peakDb": -0.82
+      },
+      "master": {
+        "file": "loss.wav",
+        "codec": "pcm_f32le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.635397,
+        "bytes": 112176,
+        "sha256": "da89707b7fcb0fd6233e4592b057be2b49e8ca4c2a733c6da33c723f6c2a6551",
+        "pcmSha256": "edf21d83d622ec76261be566c263a8b7ae432878a91c97c48ead79667cd5ede9",
+        "peakDb": -8.57
+      },
+      "runtime": {
+        "file": "loss.wav",
+        "codec": "pcm_s16le",
+        "rate": 44100,
+        "channels": 1,
+        "duration": 0.635397,
+        "bytes": 56120,
+        "sha256": "b8d2b4ab29a0341b16532df7f7c70d5143483b3c0ad526141bc4e93c1f552e60",
+        "pcmSha256": "283e285cdadfe624b1c844726ad88acbdc6d66a2fbe93f8216ba005bb9f84153",
+        "peakDb": -12.01,
+        "lufs": -25.9,
+        "truePeakDb": -12
+      }
+    },
+    {
+      "source": {
+        "file": "Little Brass Workshop.wav",
+        "codec": "pcm_s16le",
+        "rate": 48000,
+        "channels": 2,
+        "duration": 110,
+        "bytes": 21133822,
+        "sha256": "45027a3fd25bd22005fc59865022f490f651e7d60c743dcd438e423af5290daf",
+        "pcmSha256": "264a398a6bcdd7a6c89013c14ba3838889db6769cfa7077749191da1f75353ff",
+        "peakDb": -4.02
+      },
+      "master": {
+        "file": "workshop.wav",
+        "codec": "pcm_f32le",
+        "rate": 48000,
+        "channels": 2,
+        "duration": 87.945,
+        "bytes": 33771066,
+        "sha256": "6937fea503fdd6aa4896ac962c12012b89ba901abea4d2c1e75aa6ef211b63aa",
+        "pcmSha256": "9099e5f3232d995998206a3a73e493bc25923d9445f0888dc958aee8de11d0f7",
+        "peakDb": -7.82
+      },
+      "runtime": {
+        "file": "workshop.mp3",
+        "codec": "mp3",
+        "rate": 48000,
+        "channels": 2,
+        "duration": 87.945,
+        "bytes": 1408274,
+        "sha256": "f1f16617c25ed865c4201465e9ebd75a8f15dde36f5aac9dd3bec8a0db4f5608",
+        "pcmSha256": "42eebce2b5425c57f32e50f5499693ec9a0a1b7c13647bfd71edd7aa6b3b7e30",
+        "peakDb": -7.84,
+        "lufs": -19.31,
+        "truePeakDb": -7.81
+      }
+    }
+  ]
+}

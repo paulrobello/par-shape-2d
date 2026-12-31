@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-31",
+  "music": {
+    "provider": "Suno",
+    "title": "Little Brass Workshop",
+    "model": "v6.1",
+    "mode": "Advanced",
+    "style": "Original instrumental puzzle game groove, 108 BPM in steady 4/4. A tiny clockwork workshop at morning light. Warm muted electric piano chords with playful syncopated marimba answers, rounded fingered bass and soft brushed kick. A sparse two-bar idea with little variations every eight bars, unhurried and quietly upbeat. Keep the upper midrange spacious for mechanical sound effects. Intimate dry stereo mix, gentle attacks. Start immediately in the groove, maintain the same pulse and dynamics for two minutes, and return to the opening harmony over the last eight bars for a continuous loop.",
+    "exclude": "vocals, speech, choir, whistling, bright bells, metallic clicks, ticking clocks, heavy drums, snare fills, piercing synths, sub bass, cinematic swells, dramatic breaks, fade in, fade out, long reverb",
+    "lyrics": "",
+    "duration": "2:00",
+    "maxMode": false,
+    "weirdness": 28,
+    "styleInfluence": 80,
+    "variety": 0,
+    "personalize": false,
+    "songId": "6f21063c-549a-4bd7-a5fc-cefe8be9f459",
+    "planShownAtExport": "Premier",
+    "take": 1,
+    "generations": 1,
+    "retries": 0
+  },
+  "effects": {
+    "provider": "ElevenLabs",
+    "plan": "Starter",
+    "model": "eleven_text_to_sound_v2",
+    "format": "mp3_44100_128",
+    "promptInfluence": 0.65,
+    "loop": false,
+    "cues": {
+      "release": [
+        0.65,
+        "A miniature brass screw rapidly unscrews and pops free in one quick twist. Close dry tactile ratchet zip ending in a small clean springy tick. Soft and satisfying, immediate, very short, isolated, no music or voices."
+      ],
+      "land": [
+        0.5,
+        "Single tiny metal peg snapping snugly into a felt lined wooden socket, a soft bright click with a warm hollow plock underneath. Crisp attack, very short decay, dry close-up, no ambience or voice."
+      ],
+      "blocked": [
+        0.5,
+        "One stubby rubber mallet nudges a stuck wooden block. A low, muted double knock in quick succession, soft and slightly comic, compact dry studio sound, no voice or music."
+      ],
+      "tray": [
+        0.95,
+        "Satisfying small mechanical latch clicking shut followed by a bright delicate brass ping as a puzzle tray fills. Quick, tidy, close, polished toy mechanism, short natural decay. No background noise or speech."
+      ],
+      "win": [
+        1.65,
+        "Delightful mechanical puzzle victory sound effect, a quick rising cascade of tiny sparkling chimes and a single clear warm glass ping with a silky short decay. Delicate and joyful. No beat, voices or applause."
+      ],
+      "loss": [
+        1.15,
+        "A small toy spring winds down with a short descending soft wooden clunk and rubbery boop. Gentle playful disappointment, clean dry isolated game effect, no harsh buzzer, speech or music."
+      ]
+    },
+    "requests": 6,
+    "requestedSeconds": 5.4,
+    "meterDelta": 56,
+    "retries": 0
+  }
+}

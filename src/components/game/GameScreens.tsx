@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon';
 import type { GameUiSnapshot } from './gameStore';
 import { InstallGame } from '@/components/launch/InstallGame';
 import { PuzzleArt } from './PuzzleArt';
+import { AudioControls, type AudioSettings } from './AudioControls';
 
 interface ScreenProps {
   ui: GameUiSnapshot;
@@ -16,6 +17,10 @@ interface ScreenProps {
   onDebug: () => void;
   blocked: boolean;
   countdown: number | null;
+  audio: AudioSettings;
+  onPreview: (playing: boolean) => void;
+  onTestEffect: () => void;
+  onAudioChange: (next: AudioSettings) => void;
 }
 
 function EditorLink() {
@@ -23,8 +28,14 @@ function EditorLink() {
   return <a href="/editor/" className="editor-link"><Icon name="editor" size={18} /> Shape editor</a>;
 }
 
-export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, onNext, onDebug, blocked, countdown }: ScreenProps) {
+export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, onNext, onDebug, blocked, countdown, audio, onAudioChange, onPreview, onTestEffect }: ScreenProps) {
   const { progress, controls } = useCloudControls(saves, ui.everStarted, onRestore);
+  const preferences = (
+    <div className="game-preferences">
+      {controls}
+      <AudioControls settings={audio} onChange={onAudioChange} onPreview={onPreview} onTestEffect={onTestEffect} />
+    </div>
+  );
   if (!ui.everStarted) {
     return (
       <section className="title-screen">
@@ -35,7 +46,7 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
           <div className="play-actions">
             <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> {progress.level > 1 ? `Play level ${progress.level}` : 'Play'}</button>
             <EditorLink />
-            {controls}
+            {preferences}
           </div>
           <details className="how-to" onToggle={event => { if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' }); }}>
             <summary><Icon name="info" size={17} /> How to play</summary>
@@ -73,7 +84,7 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
               Debug {ui.debugMode ? 'on' : 'off'}
             </button>}
             <EditorLink />
-            {controls}
+            {preferences}
           </div>
           {paused && <p className="shortcut-help">Space or Esc to resume · R to restart{ui.debugMode && <><br />C to complete · G for game over</>}</p>}
         </div>

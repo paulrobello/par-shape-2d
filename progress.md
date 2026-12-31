@@ -19,4 +19,8 @@ Additional scope included current package releases and fixes for bugs found duri
 - The project gate passed 365 tests, lint, type checking and a static export of both routes. Browser checks used hardware rendering and emulated touch. Completion and advancement were exercised with the debug win trigger. A normal play session exercised scoring and game over.
 - The subsequent pass removed the ignored frame-ancestors directive from HTML. It would require a response header to enforce framing restrictions. The cloud save client adds the exact game-save service origin to connect-src.
 - A 300-unit drop took 34 fixed steps after tuning, down from 47. A 45-degree pivot took 26 steps, down from 38. The paused game and editor each produced zero canvas fills and strokes over 60 frames, down from 22,140 and 38,580 on the same scenes.
-- The launch kit includes the icon generator, per-route social cards, install entry, version notice and SEO. Cloud saves sync level checkpoints after opt-in. Both browser verification scripts use isolated contexts. Physical-device install and restore between two devices with a real Google account remain unverified.
+- The launch kit includes the icon generator, per-route social cards, install entry, version notice and SEO. Cloud saves sync level checkpoints after opt-in. The launch and cloud browser checks use isolated contexts. Physical-device install and restore between two devices with a real Google account remain unverified.
+
+## Game audio
+- Added the Suno instrumental Little Brass Workshop and six ElevenLabs effects. The [audio record](docs/audio/README.md) covers mastering, usage and review status.
+- Verified screw release, landing, blocked taps and a full tray on a generated board. Debug win and loss triggers exercised each result sound. Tested keyboard and emulated touch, persisted levels, missing and corrupt files, three loop boundaries, and a browser without Web Audio.

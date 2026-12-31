@@ -1,4 +1,5 @@
 const paths = {
+  volume: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
   cloud: 'M7 19h11a4.5 4.5 0 0 0 .6-9A7 7 0 0 0 5.1 9 5.1 5.1 0 0 0 7 19z',
   play: 'M6 4.5v15l13-7.5z',
   pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
