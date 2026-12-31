@@ -490,12 +490,11 @@ graph TB
 - **Win condition evaluation**: Determines when all game objectives are met
 
 #### **SaveLoadManager** (`src/game/core/managers/SaveLoadManager.ts`)
-**Responsibility**: Game state persistence
-- Complete game state serialization
-- Cross-system state collection
-- LocalStorage management
-- State validation and restoration
-- **Race Condition Safe**: Uses event-driven state collection
+The local save contains the next unlocked level and total score from completed levels. `SaveLoadManager` reads the previous local format if no checkpoint exists. It saves on `level:transition:completed` after scoring. `GameStateCore` uses the checkpoint on Play and generates a new level. A hidden tab relinquishes its Web Lock. Browsers without Web Locks recheck the stored checkpoint before writing.
+
+Optional Google sync uses `@paulrobello/game-saves`. The production game connects to `https://rtdb.pardev.net` using a cookie session only after opt-in. The dedicated `par_shape_2d` database uses the package's schema with `userId` ownership and the unique `by_user_game` index. Anonymous access is disabled. Verified email accounts can access their own rows. No administrator credential is part of the export.
+
+The client validates both the main checkpoint and recovery copies. It writes the previous local progress to a separate recovery key before accepting a replacement. Preview, conflict, and stale-revision states require an explicit choice. The cloud adapter retains up to three historical copies.
 
 #### **GameRenderManager** (`src/game/core/managers/GameRenderManager.ts`)
 

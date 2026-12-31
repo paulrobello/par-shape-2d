@@ -250,6 +250,7 @@ export class GameManager extends BaseSystem {
 
   private handleKeyDown(event: KeyboardEvent): void {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented ||
+        document.querySelector('dialog[open]') ||
         window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 530px)').matches) return;
     const key = event.key.toLowerCase();
     const control = event.target instanceof HTMLElement && event.target.closest('button, a, input, select, textarea, summary');
@@ -375,6 +376,9 @@ export class GameManager extends BaseSystem {
   // Game control handlers
   public startGame(): void {
     if (this.getIsDestroyed()) return;
+    if (this.uiManager.isMenuOverlayVisible()) this.togglePause();
+    this.uiManager.resetUIState();
+    this.focusedScrew = null;
     const gameState = this.state.systemCoordinator?.getGameState();
     gameState?.startGame();
   }

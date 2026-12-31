@@ -21,6 +21,14 @@ The game sends screws to matching trays. Each tray holds up to three screws. An 
 
 Choose **Pause** or press Space or Escape. Resume continues the puzzle. **Restart level** or R regenerates the current board and preserves the points from completed levels. Choose **Try again** after losing or **Next level** after winning.
 
+## Saving progress
+
+Each completed level saves the next unlocked level and banked points on this device. Play starts a fresh board at that level. Partly cleared boards and editor JSON files stay out of the checkpoint.
+
+On [the public game](https://screws.pardev.net/), choose **Cloud saves** on the title or pause screen, then **Sign in with Google** using a verified email. Guest play sends no save requests. At first connection, review both copies and choose what to keep. **Load cloud save** previews the remote progress before you replace anything. A device recovery copy is kept before a restore.
+
+Signing out leaves both copies in place and can sign you out of other games on the same service. **Delete cloud save** requires separate confirmation and removes the online copy and its history. The device save remains.
+
 ## HUD Layout
 
 The top row shows the level, current score and Pause button. The progress bar and screw count cover all layers. The score updates when a tray fills and progress updates when the tray leaves the board. Trays and spare slots sit above the puzzle.
@@ -168,6 +176,10 @@ Serve `out/` with a static server to preview the production build. See [Contribu
 The game and editor have separate canonical URLs, share images and structured data. The install manifest points to the game and includes an editor shortcut. The app checks for releases and offers **Reload** or **Later** without interrupting play. Installing the app still requires a connection.
 
 Run `npm run icons` with librsvg installed to regenerate the ICO and PNG files from `public/favicon.svg`. For new share cards, run `npm run build` and `npm run share-images` with Playwright Chromium installed on a GPU host. Set `CHROMIUM_PATH` to use an existing Chromium binary. Rebuild to include the new images in `out/` and run `node scripts/verify-launch.mjs` for the browser checks.
+
+## Checking cloud saves
+
+After a production build, run `node scripts/verify-cloud.mjs` with the same Playwright setup as the launch checks. This test serves the export inside isolated contexts and intercepts all authentication and storage requests. It never uses a live account.
 
 ## Deployment
 

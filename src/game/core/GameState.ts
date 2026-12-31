@@ -65,10 +65,6 @@ export class GameState extends BaseSystem {
     // Handle state requests from SaveLoadManager
     this.subscribe('container:state:request', this.handleContainerStateRequest.bind(this));
     this.subscribe('holding:hole:state:request', this.handleHoldingHoleStateRequest.bind(this));
-    
-    // Handle state restoration
-    this.subscribe('container:state:restore', this.handleContainerStateRestore.bind(this));
-    this.subscribe('holding:hole:state:restore', this.handleHoldingHoleStateRestore.bind(this));
   }
 
   private handleLayerShapesReady(event: LayerShapesReadyEvent): void {
@@ -131,16 +127,6 @@ export class GameState extends BaseSystem {
       const holdingHoles = this.holdingHoleManager.getHoldingHoles();
       event.callback(holdingHoles);
     }
-  }
-
-  private handleContainerStateRestore(): void {
-    // The ContainerManager will handle its own restoration via events
-    DebugLogger.logContainer('GameState: Container state restoration handled by ContainerManager');
-  }
-
-  private handleHoldingHoleStateRestore(): void {
-    // The HoldingHoleManager will handle its own restoration via events
-    DebugLogger.logScrew('GameState: Holding hole state restoration handled by HoldingHoleManager');
   }
 
   private requestScrewTransfer(screwId: string, holeIndex: number, targetContainer: Container): void {
@@ -230,7 +216,7 @@ export class GameState extends BaseSystem {
   public startGame(): void {
     if (this.getIsDestroyed()) return;
 
-    this.gameStateCore.startGame();
+    this.gameStateCore.startGame(this.saveLoadManager.getSnapshot().progress);
 
     // Initialize holding holes at game start
     this.holdingHoleManager.initializeHoldingHoles();
@@ -303,6 +289,10 @@ export class GameState extends BaseSystem {
 
   public findAvailableContainer(color: ScrewColor): Container | null {
     return this.containerManager.findAvailableContainer(color);
+  }
+
+  public getSaveManager(): SaveLoadManager {
+    return this.saveLoadManager;
   }
 
   public hasGameInProgress(): boolean {

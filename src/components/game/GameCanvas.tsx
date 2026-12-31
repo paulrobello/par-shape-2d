@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState } from 'react';
+import type { SaveLoadManager } from '@/game/core/managers/SaveLoadManager';
 import { SystemCoordinator } from '@/game/core/SystemCoordinator';
 import { EventFlowValidator } from '@/game/core/EventFlowValidator';
 import { GameEvent } from '@/game/events/EventTypes';
@@ -49,7 +50,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
   const coordinatorRef = useRef<SystemCoordinator | null>(null);
   const [store] = useState(() => new GameStore());
   const ui = useGameManagerState(store);
-  const [isInitialized, setIsInitialized] = useState(false);
+  const [saves, setSaves] = useState<SaveLoadManager | null>(null);
   const debugMode = ui.debugMode;
   const [debugInfo, setDebugInfo] = useState<DebugInfo | null>(null);
   const [eventStats, setEventStats] = useState<{
@@ -113,7 +114,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
         coordinator.start();
         store.attach(bus, () => coordinator.getGameManager());
         window.render_game_to_text = () => coordinator.getGameManager()?.describeBoard() ?? '{}';
-        setIsInitialized(true);
+        setSaves(coordinator.getGameState()!.getSaveManager());
         validationTimer = window.setTimeout(() => {
           validator.validateEventFlow();
           setEventStats(validator.getEventStats());
@@ -215,13 +216,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
       <div className="game-board">
         <canvas ref={canvasRef} tabIndex={ui.gameStarted && !ui.paused && !ui.levelComplete ? 0 : -1}
           aria-label="Puzzle board. Use arrow keys to cycle through exposed screws and Enter to remove one." />
-        {!isInitialized ? (
+        {!saves ? (
           <div className="game-sheet" role="status">
             {failed ? <div>Couldn’t start the game. <button className="ui-button" onClick={() => location.reload()}>Reload</button></div> : 'Preparing the board…'}
           </div>
         ) : (
           <GameScreens
             ui={ui}
+            saves={saves}
+            onRestore={() => {
+              manager()?.startGame();
+              manager()?.togglePause();
+            }}
             blocked={blocked}
             countdown={countdown}
             onPlay={() => manager()?.startGame()}

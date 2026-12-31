@@ -18,6 +18,7 @@ const appVersion = process.env.NODE_ENV === 'production' ? buildVersion() : '';
 const nextConfig: NextConfig = {
     allowedDevOrigins: ['local-origin.dev', '*.local-origin.dev', 'localhost', '[::1]', '127.0.0.1', '[::ffff:127.0.0.1]', '0.0.0.0', '[::0]'],
     output: 'export',
+    transpilePackages: ['@paulrobello/game-saves'],
     images: {
         unoptimized: true,
     },

@@ -1,3 +1,5 @@
+import { useCloudControls } from '@/components/cloud/CloudSaves';
+import type { SaveLoadManager } from '@/game/core/managers/SaveLoadManager';
 import { Icon } from '@/components/Icon';
 import type { GameUiSnapshot } from './gameStore';
 import { InstallGame } from '@/components/launch/InstallGame';
@@ -5,6 +7,8 @@ import { PuzzleArt } from './PuzzleArt';
 
 interface ScreenProps {
   ui: GameUiSnapshot;
+  saves: SaveLoadManager;
+  onRestore: () => void;
   onPlay: () => void;
   onPause: () => void;
   onRetry: () => void;
@@ -19,7 +23,8 @@ function EditorLink() {
   return <a href="/editor/" className="editor-link"><Icon name="editor" size={18} /> Shape editor</a>;
 }
 
-export function GameScreens({ ui, onPlay, onPause, onRetry, onNext, onDebug, blocked, countdown }: ScreenProps) {
+export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, onNext, onDebug, blocked, countdown }: ScreenProps) {
+  const { progress, controls } = useCloudControls(saves, ui.everStarted, onRestore);
   if (!ui.everStarted) {
     return (
       <section className="title-screen">
@@ -28,8 +33,9 @@ export function GameScreens({ ui, onPlay, onPause, onRetry, onNext, onDebug, blo
           <h1>PAR Shape <span>2D</span></h1>
           <p>Remove exposed screws to fill matching color trays and clear the board.</p>
           <div className="play-actions">
-            <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> Play</button>
+            <button className="ui-button primary" onClick={onPlay}><Icon name="play" /> {progress.level > 1 ? `Play level ${progress.level}` : 'Play'}</button>
             <EditorLink />
+            {controls}
           </div>
           <details className="how-to" onToggle={event => { if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' }); }}>
             <summary><Icon name="info" size={17} /> How to play</summary>
@@ -67,6 +73,7 @@ export function GameScreens({ ui, onPlay, onPause, onRetry, onNext, onDebug, blo
               Debug {ui.debugMode ? 'on' : 'off'}
             </button>}
             <EditorLink />
+            {controls}
           </div>
           {paused && <p className="shortcut-help">Space or Esc to resume · R to restart{ui.debugMode && <><br />C to complete · G for game over</>}</p>}
         </div>

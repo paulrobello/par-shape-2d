@@ -145,9 +145,9 @@ All game systems emit a `system:initialized` event upon successful initializatio
 - **Transfer Requests**: `screw:transfer:request`, `holding_holes:check_transfers`
 - **Color Requests**: `screw:colors:requested`
 
-### State Restoration Events
-- **Restore State**: `game:state:restore`, `container:state:restore`, `holding:hole:state:restore`
-- **Completion**: `game:restored`
+### Checkpoint events
+
+On `restore:requested`, the save manager reads the local checkpoint and reports `restore:completed`. Play starts at the restored level. On `level:transition:completed`, the manager asks for the banked score via `game:state:request`, saves the next level and reports `save:completed`. The current format has no physics bodies, active trays or spare slots.
 
 ## Event Emitters and Subscribers Matrix
 
@@ -175,7 +175,7 @@ All game systems emit a `system:initialized` event upon successful initializatio
 | **ContainerManager** | `container:filled`, `container:initialize`, `screw:transfer:*`, `screw:collected`, `bounds:changed`, `layers:updated`, `layer:indices:updated` |
 | **GameRenderManager** | Render-related events, bounds changes |
 | **GameDebugManager** | `debug:mode:toggled`, `debug:info:requested` |
-| **SaveLoadManager** | `save:requested`, `restore:requested` |
+| **SaveLoadManager** | `save:requested`, `restore:requested`, `level:transition:completed` |
 
 ## Input Handling Event Architecture
 

@@ -3,6 +3,7 @@
  * Handles only essential game state, scoring, and level management
  */
 
+import type { Checkpoint } from '../saves/checkpoint';
 import { BaseSystem } from './BaseSystem';
 import { EventBus } from '../events/EventBus';
 import { GameState as IGameState, Level } from '@/types/game';
@@ -249,9 +250,13 @@ export class GameStateCore extends BaseSystem {
    * Resets the `gameOver`/`levelComplete` flags and emits `game:started`
    * followed by `level:started` for the current level. Marks unsaved changes.
    */
-  public startGame(): void {
+  public startGame(checkpoint?: Checkpoint): void {
     if (this.getIsDestroyed()) return;
 
+    if (checkpoint) {
+      this.state = { ...this.createInitialState(), currentLevel: checkpoint.level, totalScore: checkpoint.totalScore };
+      this.level = { ...this.createInitialLevel(), number: checkpoint.level, totalLayers: getTotalLayersForLevel(checkpoint.level) };
+    }
     this.state.gameStarted = true;
     this.state.gameOver = false;
     this.state.levelComplete = false;
@@ -267,6 +272,7 @@ export class GameStateCore extends BaseSystem {
       level: this.state.currentLevel
     });
 
+    this.emit({ type: 'total:score:updated', totalScore: this.state.totalScore });
     this.markUnsavedChanges();
   }
 
