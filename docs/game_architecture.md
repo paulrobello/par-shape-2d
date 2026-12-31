@@ -150,7 +150,7 @@ Comprehensive utilities prevent code duplication and ensure consistency:
     - Transfer: 400ms duration
     - Shake: 300ms duration with 8 oscillations, 3px amplitude
     - Container Fade: 500ms duration
-    - Level Completion Burst: 5500ms duration (optimized to complete before 6s overlay)
+    - Level Completion Burst: 1450ms duration (`ANIMATION_CONSTANTS.levelCompletion.burstDuration`)
   - **Screw Rotation**: Configurable rotation speeds for collection (1 rps) and transfer (1.5 rps) animations
   - **Blocked Screw Feedback**: ANIMATION_CONSTANTS.shake configuration with alternating horizontal/vertical movement
 - **Constants**: Centralized configuration values and game constants shared across all systems
@@ -280,9 +280,9 @@ graph TB
     %% Key Data Flows
     EventBus -.->|screw:clicked| ScrewManager
     EventBus -.->|screw:collected| ContainerManager
-    EventBus -.->|screw:collected| ProgressTracker
+    EventBus -.->|container:removed| ProgressTracker
     EventBus -.->|container:filled| GameStateCore
-    EventBus -.->|level:completed| GameManager
+    EventBus -.->|level:win:condition:met| GameStateCore
     EventBus -.->|remaining:screws:requested| ScrewEventHandler
     
     %% Styling
@@ -338,7 +338,7 @@ graph TB
 
 **Key Events Emitted**:
 - `game:started`, `game:paused`, `game:resumed`, `game:over`
-- `level:started`, `level:complete`
+- `next:level:requested` - Advances after confirmation
 - `screw:clicked` - Primary screw interaction event
 - `bounds:changed` - Canvas dimension updates (initialization + resize)
 
@@ -351,9 +351,9 @@ graph TB
 - State persistence coordination
 
 **Key Events Handled**:
-- `screw:collected` - Updates progress and scores
-- `container:filled` - Tracks container completion
-- `level:completed` - Handles level completion logic
+- `screw:collected` - Marks progress as changed
+- `container:filled` - Adds points to the level score
+- `level:win:condition:met` - Banks points once and starts the result transition
 
 #### **ScrewManager** (`src/game/systems/ScrewManager.ts`)
 **Responsibility**: Complete screw lifecycle management with ownership tracking
@@ -516,223 +516,19 @@ On short phone screens in landscape, a rotation notice temporarily hides the gam
 
 ## Level Completion Architecture
 
-### Single Responsibility Principle
+### Progress and scoring
 
-The game follows a **strict single responsibility pattern** for level completion:
-
-#### **ProgressTracker: Authoritative Source**
-- **Sole determinant** of level completion based on actual game objectives
-- Monitors screw collection progress across all containers
-- Emits `level:completed` when all screws are properly collected
-- **Score Management**: Adds level score to total score upon completion
-- **Win Condition Logic**: Evaluates when level objectives are fully met
-
-#### **LayerManager: Visual Management Only**
-- Handles layer instantiation, visibility, and physics organization
-- Emits `all:layers:cleared` for UI state updates
-- **Does NOT determine level completion** - purely layer management
-- Layer clearing is independent of actual game progress
-
-#### **Benefits of This Architecture**
-- **Clear Separation**: Each system has a single, well-defined responsibility
-- **Accurate Completion**: Level completion based on actual game objectives (screw collection)
-- **No Race Conditions**: Single authoritative source prevents competing completion logic
-- **Maintainable**: Easy to reason about and debug completion flow
+A filled tray awards ten points per screw in `GameStateCore`. Once the tray fades away, `ProgressTracker` counts its screws toward the level objective. Reaching 100% or confirming no remaining screws after the last tray disappears can each signal `level:win:condition:met`. The core banks the level score and emits `level:transition:completed` once, even when both checks succeed. Saving the next checkpoint does not depend on finishing the animation.
 
 ### Level Completion Visual Effects
 
-The game features a sophisticated visual celebration system that provides spectacular "eye candy" when the level is completed. This system demonstrates the game's professional polish and creates satisfying player feedback.
+[GameScreens](../src/components/game/GameScreens.tsx) keeps the same result sheet mounted through the celebration (`levelWon`) and the interactive result (`levelComplete`). [VictoryArt](../src/components/game/VictoryArt.tsx) assembles the brass gear, wings, star and screw. Only the displayed points count up. The underlying score is already final.
 
-#### **System Overview**
+[LevelCompletionBurstEffect](../src/shared/rendering/components/LevelCompletionBurstEffect.ts) draws the backdrop, confetti, washers and glints underneath the medal. Each particle's position and rotation depend on elapsed time. The canvas burst runs for 1,450 ms and the sheet becomes opaque before it ends. The win sound follows the win event through [bindGameAudio](../src/game/audio/bindGameAudio.ts).
 
-The level completion effects system creates a multi-layered animated celebration that triggers automatically when the last container box is removed from the game. The system is designed to:
+[GameEventCoordinator](../src/game/core/managers/GameEventCoordinator.ts) starts a single 1,600 ms timer on the banked transition. After it expires, the player can choose **Next level** or press Enter or Space. Reduced motion shows the finished medal and scores immediately, skips canvas particles and removes the delay. Loading another level discards any unfinished burst.
 
-- **Provide Immediate Visual Feedback**: Players instantly see that they've accomplished the level objective
-- **Create Emotional Satisfaction**: The burst and sparkle effects create a sense of achievement
-- **Maintain Performance**: Self-contained animation with proper cleanup and optimization
-- **Support Debugging**: Comprehensive debug tools for development and testing
-
-#### **LevelCompletionBurstEffect Class**
-
-Located at `src/shared/rendering/components/LevelCompletionBurstEffect.ts`, this class is a fully self-contained animation system:
-
-##### **Particle Systems**
-1. **Burst Particles (25 particles in production)**
-   - Shoot outward radially from the center of the canvas
-   - Use `easeOutCubic` easing for natural deceleration
-   - Doubled velocity with 300px burst radius (2x speed)
-   - Varying distances (0.8-1.2x radius) for organic spread
-   - Size: 4px base with ±20% variation for natural look
-   - Colors: Gold (#FFD700), Orange-red (#FF6B35), Orange (#F7931E), Yellow (#FFFF00), Deep pink (#FF1493)
-   - Glow and shadow effects for premium visual quality
-   - Production count is set by `ContainerManager` (25); the effect's own `DEFAULT_CONFIG` default is 20
-
-2. **Sparkle Particles (50 particles in production)**
-   - Randomly positioned within sparkle radius around burst center
-   - Twinkling animation with individual phase offsets
-   - Scale animation between 0.5x and 2x for dynamic sparkle effect
-   - Size: 2.5px base with ±40% variation
-   - Colors: White (#FFFFFF), Light blue (#E6F3FF), Cornsilk (#FFF8DC), Alice blue (#F0F8FF), Lemon chiffon (#FFFACD)
-   - 6 full twinkle cycles over effect duration
-   - Production count is set by `ContainerManager` (50); the effect's own `DEFAULT_CONFIG` default is 30
-
-3. **Wave Text Animation**
-   - Large "COMPLETE" text in professional green (#2ECC71)
-   - 48px bold Arial font with stroke and glow effects
-   - Individual letter wave motion with sine wave calculation
-   - 20px wave amplitude, 2Hz frequency for smooth motion
-   - Per-letter phase offsets create flowing wave across the word
-   - Fade in/out transitions for professional appearance
-
-##### **Animation Timeline (5.5 seconds total)**
-```
-0.0-1.5s: Burst Phase
-├── Burst particles expand rapidly (easeOutCubic)
-├── Particles reach maximum spread at 1.5s
-└── High-energy explosive motion
-
-1.5-5.5s: Burst Fade Phase
-├── Particles fade from 100% to 0% opacity
-└── Gradual dissipation effect
-
-0.2-5.0s: Sparkle Phase (overlaps with burst)
-├── Sparkle particles begin twinkling
-├── 6 full twinkle cycles
-├── Random phase offsets prevent uniform motion
-└── Gradual fade out over time
-
-0.2-4.5s: Wave Text Phase (overlaps with sparkles)
-├── Text fades in over first 20% of phase
-├── Continuous wave motion across letters
-├── Full opacity in middle 60% of phase
-└── Fade out over final 20% of phase
-
-5.0-5.5s: Final Fade
-├── All effects fade to completion
-├── Automatic cleanup and resource release
-└── Event emission for effect completion
-```
-
-#### **Integration Architecture**
-
-##### **Trigger System**
-- **Detection**: `ContainerManager.checkForLastContainerRemoval()` monitors container count
-- **Condition**: Triggers when `remainingContainers.length === 0`
-- **Position**: Uses the last removed container's position as burst center
-- **Timing**: Starts immediately when condition is met, before level complete overlay
-
-##### **Event Flow**
-```typescript
-// Events emitted by the level completion system
-'level:completion:burst:started' {
-  position: { x: number; y: number },
-  duration: number
-}
-
-'level:completion:burst:completed' {
-  position: { x: number; y: number }
-}
-```
-
-##### **Render Pipeline Integration**
-1. **Location**: `GameRenderManager.renderBurstEffect()` calls effect rendering
-2. **Order**: Rendered after game elements but before UI overlay
-3. **Context**: Uses main game canvas context with proper transforms
-4. **Performance**: Only renders when effect is active, automatic cleanup
-
-#### **Configuration and Customization**
-
-The `BurstEffectConfig` interface allows full customization:
-
-```typescript
-interface BurstEffectConfig {
-  duration?: number;              // DEFAULT_CONFIG: ANIMATION_CONSTANTS.levelCompletion.burstDuration (5500ms)
-  burstParticleCount?: number;    // DEFAULT_CONFIG: 20 (production override: 25 via ContainerManager)
-  sparkleParticleCount?: number;  // DEFAULT_CONFIG: 30 (production override: 50 via ContainerManager)
-  burstRadius?: number;           // DEFAULT_CONFIG: 120px (production override: 300px via ContainerManager)
-  sparkleRadius?: number;         // DEFAULT_CONFIG: 80px (production override: 240px via ContainerManager)
-  burstParticleSize?: number;     // DEFAULT_CONFIG: 4px
-  sparkleParticleSize?: number;   // DEFAULT_CONFIG: 2.5px
-  textFontSize?: number;          // DEFAULT_CONFIG: 48px
-  textWaveAmplitude?: number;     // DEFAULT_CONFIG: 20px
-  textWaveFrequency?: number;     // DEFAULT_CONFIG: 2Hz
-}
-```
-
-Defaults come from `DEFAULT_CONFIG` in `src/shared/rendering/components/LevelCompletionBurstEffect.ts`. The `ContainerManager` call sites override the particle counts and radii for production (25 burst / 50 sparkle). The effect duration is always `ANIMATION_CONSTANTS.levelCompletion.burstDuration` (5500ms).
-
-#### **Debug and Development Support**
-
-##### **Debug Key Integration**
-- **Key**: Press 'C' while in debug mode to manually trigger effect
-- **Method**: `ContainerManager.triggerDebugBurstEffect()`
-- **Position**: Uses screen center for debug triggering
-- **Events**: Emits same events as normal completion for full testing
-
-##### **Debug Logging**
-- **Flag**: `DEBUG_CONFIG.logLevelCompletionEffects` controls all effect logging
-- **Coverage**: Effect creation, animation updates, rendering calls, completion
-- **Performance**: Throttled logging to prevent spam in render loop
-- **Debugging**: Helps track effect lifecycle and troubleshoot issues
-
-##### **Menu Integration**
-- **Display**: Debug keys shown in pause menu when debug mode is active
-- **Instructions**: Clear labeling for 'C' key functionality
-- **Visibility**: Gold color (#FFD700) distinguishes debug instructions
-
-#### **Performance Optimization**
-
-##### **Efficient Rendering**
-- **Conditional Rendering**: Only renders when `isActive()` returns true
-- **Opacity Culling**: Particles below 0.01 opacity are skipped
-- **Automatic Cleanup**: Effect nullifies itself on completion
-- **Memory Management**: Temporary canvas for text measurement is local
-
-##### **Animation Efficiency**
-- **Delta Time Based**: Smooth animation regardless of frame rate
-- **Progress Tracking**: Single progress value drives all animations
-- **Easing Functions**: Leverages shared `EasingFunctions` utility
-- **State Management**: Minimal state updates per frame
-
-#### **Technical Implementation Details**
-
-##### **Class Structure**
-```typescript
-export class LevelCompletionBurstEffect {
-  private animationState: EffectAnimationState | null;
-  private config: Required<BurstEffectConfig>;
-  
-  // Public API
-  start(centerPosition: Vector2): void
-  update(deltaTime: number): boolean
-  render(ctx: CanvasRenderingContext2D): void
-  isActive(): boolean
-  stop(): void
-  
-  // Private implementation
-  private createWaveTextLetters(): WaveTextLetter[]
-  private renderWaveText(): void
-  private getRandomBurstColor(): string
-  private getRandomSparkleColor(): string
-}
-```
-
-##### **State Management**
-- **Single State Object**: `EffectAnimationState` contains all animation data
-- **Null When Inactive**: Clear active/inactive distinction
-- **Immutable Config**: Configuration frozen at creation time
-- **Progress-Driven**: All animations derived from single progress value (0-1)
-
-#### **Future Enhancement Opportunities**
-
-While the current implementation is complete and polished, potential enhancements include:
-
-- **Sound Integration**: Audio effects synchronized with visual animation
-- **Haptic Feedback**: Mobile device vibration on effect trigger
-- **Particle Physics**: Physics-based particle movement for more realism
-- **Color Theming**: Dynamic colors based on level or achievement type
-- **Scale Adaptation**: Responsive sizing based on screen dimensions
-- **Multiple Effects**: Different celebration styles for different achievements
+To inspect the sequence quickly, start a level, enable debug with D and press C. This also advances the checkpoint. Use a separate browser profile to preserve player progress.
 
 ## Game Logic Flows
 
@@ -789,40 +585,7 @@ sequenceDiagram
 
 ### 2. Level Progression Flow (ProgressTracker Authoritative)
 
-```mermaid
-sequenceDiagram
-    participant GM as GameManager
-    participant GSC as GameStateCore
-    participant PT as ProgressTracker
-    participant CM as ContainerManager
-    participant LM as LayerManager
-    participant EB as EventBus
-
-    EB->>PT: 'screw:collected'
-    PT->>PT: Update progress counters
-    PT->>EB: emit('progress:updated')
-    
-    alt All containers removed
-        EB->>PT: 'container:all_removed'
-        PT->>EB: emit('remaining:screws:requested')
-        
-        Note over PT: Count remaining screws in shapes + holes
-        
-        alt No screws remaining (AUTHORITATIVE)
-            PT->>EB: emit('level:win:condition:met')
-            EB->>GSC: Process win condition & add score
-            Note over GSC: Add level score to total score
-            GSC->>EB: emit('level:transition:completed')
-            EB->>GM: Handle level transition
-            GM->>LM: Clear current layers (visual only)
-            GM->>LM: Generate next level
-            GM->>EB: emit('level:started')
-        end
-    end
-    
-    Note over PT,LM: LayerManager clearing is independent of completion
-    Note over PT: ProgressTracker is SOLE completion authority
-```
+See the [level progression and celebration diagrams](game_event_flows.md#4-level-progression-flow) for the event order.
 
 ### 3. Container Management Flow (Fixed-Slot System)
 
@@ -904,11 +667,9 @@ The game uses distributed state management with eventual consistency:
 - Atomic operations prevent state corruption
 - Validation at every state transition
 
-#### **Persistence Strategy**:
-- Complete state snapshots saved to localStorage
-- Cross-system state collection via events
-- Incremental state changes during gameplay
-- Automatic save triggers (level completion, game over)
+#### Persistence strategy
+
+The checkpoint in local storage contains the next unlocked level and banked points. In-progress board state stays in memory. See [SaveLoadManager](#saveloadmanager-srcgamecoremanagerssaveloadmanagerts) for optional cloud sync.
 
 ### Event Flow Patterns
 
@@ -916,7 +677,7 @@ The game uses distributed state management with eventual consistency:
 - `screw:clicked`, `game:started`, `save:requested`
 
 #### **State Events**: System state changes
-- `screw:collected`, `container:filled`, `level:complete`
+- `screw:collected`, `container:filled`, `level:transition:completed`
 
 #### **Request-Response Events**: Data queries between systems
 - `remaining:screws:requested` → callback with screw counts
@@ -966,7 +727,7 @@ class MySystem extends BaseSystem {
       .on('screw:clicked', this.handleScrewClicked.bind(this))
       .on('container:filled', this.handleContainerFilled.bind(this))
       .throttle('update:request', this.handleUpdate.bind(this), 100)
-      .once('level:complete', this.handleLevelComplete.bind(this))
+      .once('level:transition:completed', this.handleLevelComplete.bind(this))
       .register();
   }
 

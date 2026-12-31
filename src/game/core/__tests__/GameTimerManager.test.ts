@@ -37,3 +37,34 @@ describe('full holding slots', () => {
     expect(lose).not.toHaveBeenCalled();
   });
 });
+
+describe('level celebration', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('enables advancement after the medal settles and cancels it on restart', () => {
+    vi.useFakeTimers();
+    const timer = new GameTimerManager();
+    const show = vi.fn();
+    timer.startLevelCompleteTimer(show);
+    vi.advanceTimersByTime(1599);
+    expect(show).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(show).toHaveBeenCalledOnce();
+    timer.startLevelCompleteTimer(show);
+    timer.clearAllTimers();
+    vi.runAllTimers();
+    expect(show).toHaveBeenCalledOnce();
+  });
+
+  it('does not hold the result screen for reduced motion', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const show = vi.fn();
+    new GameTimerManager().startLevelCompleteTimer(show);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(show).toHaveBeenCalledOnce();
+  });
+});

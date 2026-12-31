@@ -8,17 +8,13 @@
  * Extracted from ContainerManager (QA-006) so the manager keeps container
  * lifecycle / planning / transfer and delegates the completion celebration here,
  * mirroring the ContainerSlotRegistry / LayerScrewReadinessTracker precedent.
- *
- * The canvas-backed effect is injected via a factory so this orchestration is
- * unit-testable in the node vitest environment: the real effect's `start()`
- * measures the "COMPLETE" text through a temp canvas (`document.createElement`),
- * which needs a DOM the node env does not provide.
  */
 
 import { Vector2 } from '@/types/game';
 import {
   LevelCompletionBurstEffect,
   BurstEffectConfig,
+  COMPLETION_BURST_CONFIG,
 } from '@/shared/rendering/components/LevelCompletionBurstEffect';
 import { ANIMATION_CONSTANTS, DEBUG_CONFIG } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
@@ -38,7 +34,7 @@ export interface BurstEventSink {
   triggerHaptic(): void;
 }
 
-/** Constructs the canvas-backed effect. Injectable so tests can avoid the DOM. */
+/** Constructs the canvas-backed effect. Injectable for lifecycle tests. */
 export type BurstEffectFactory = (config: BurstEffectConfig) => LevelCompletionBurstEffect;
 
 export interface LevelCompletionBurstControllerDeps {
@@ -46,18 +42,6 @@ export interface LevelCompletionBurstControllerDeps {
   /** Defaults to the real {@link LevelCompletionBurstEffect} factory. */
   createEffect?: BurstEffectFactory;
 }
-
-/**
- * Optimized burst used for the level-completion celebration: larger radii and
- * denser particles than the effect's own defaults. Ported verbatim from the two
- * inline `new LevelCompletionBurstEffect({...})` sites that lived in ContainerManager.
- */
-const COMPLETION_BURST_CONFIG: BurstEffectConfig = {
-  burstRadius: 300,
-  sparkleRadius: 240,
-  burstParticleCount: 25,
-  sparkleParticleCount: 50,
-};
 
 export class LevelCompletionBurstController {
   private effect: LevelCompletionBurstEffect | null = null;
@@ -94,14 +78,16 @@ export class LevelCompletionBurstController {
   }
 
   private start(center: Vector2, emitAllRemoved: boolean): void {
-    this.effect = this.createEffect(COMPLETION_BURST_CONFIG);
-    this.effect.start(center);
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.effect = reduced ? null : this.createEffect(COMPLETION_BURST_CONFIG);
+    this.effect?.start(center);
 
-    this.deps.sink.emitBurstStarted(center, ANIMATION_CONSTANTS.levelCompletion.burstDuration);
+    this.deps.sink.emitBurstStarted(center, reduced ? 0 : ANIMATION_CONSTANTS.levelCompletion.burstDuration);
     this.deps.sink.triggerHaptic();
     if (emitAllRemoved) {
       this.deps.sink.emitAllContainersRemoved();
     }
+    if (reduced) this.deps.sink.emitBurstCompleted();
   }
 
   /**

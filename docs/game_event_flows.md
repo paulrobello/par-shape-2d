@@ -177,7 +177,7 @@ On `restore:requested`, the save manager reads the local checkpoint and reports 
 
 | System | Primary Events Subscribed |
 |--------|---------------------------|
-| **GameEventCoordinator** | `game:started`, `game:over`, `level:transition:completed`, `level:win:condition:met`, `next:level:requested`, `debug:*`, `score:*`, `progress:updated`, `holding_hole:filled`, `container:filled`, `screw:*` animations/transfers, `layers:updated`, `layer:indices:updated`, `holding_holes:full`, `holding_holes:available`, `physics:collision:detected`, and more (30+ total subscriptions) |
+| **GameEventCoordinator** | `game:started`, `game:over`, `level:transition:completed`, `next:level:requested`, `debug:*`, `score:*`, `progress:updated`, `holding_hole:filled`, `container:filled`, `screw:*` animations/transfers, `layers:updated`, `layer:indices:updated`, `holding_holes:full`, `holding_holes:available`, `physics:collision:detected`, and more (30+ total subscriptions) |
 | **ContainerManager** | `container:filled`, `container:initialize`, `screw:transfer:*`, `screw:collected`, `bounds:changed`, `layers:updated`, `layer:indices:updated` |
 | **GameRenderManager** | Render-related events, bounds changes |
 | **GameDebugManager** | `debug:mode:toggled`, `debug:info:requested` |
@@ -476,85 +476,52 @@ sequenceDiagram
 
 ### 4. Level Progression Flow
 
-**Properly coordinated through GameEventCoordinator to prevent duplicate processing:**
-
 ```mermaid
 sequenceDiagram
-    participant User
-    participant GM as GameManager
-    participant GEC as GameEventCoordinator
-    participant GSC as GameStateCore
-    participant PT as ProgressTracker
     participant CM as ContainerManager
-    participant SEH as ScrewEventHandler
-    participant LM as LayerManager
-    participant EB as EventBus
-
-    EB->>PT: 'screw:collected'
-    PT->>PT: Update progress counters
-    PT->>EB: emit('progress:updated')
-    
-    alt All containers removed
-        EB->>PT: 'container:all_removed'
-        PT->>EB: emit('remaining:screws:requested')
-        EB->>SEH: Process remaining screw count request
-        SEH->>SEH: Count screws in visible shapes + holding holes
-        SEH->>PT: Return total remaining screws + visible colors (callback)
-        
-        alt No screws remaining
-            PT->>EB: emit('level:win:condition:met')
-            EB->>GSC: Process win condition
-            Note over GSC: Add level score to total score
-            GSC->>EB: emit('level:transition:completed')
-            EB->>GEC: Handle level transition
-            GEC->>LM: Clear all layers
-            LM->>EB: emit('all:layers:cleared')
-            
-            Note over GEC: Show level complete screen after 6s delay
-            Note over GEC: React displays Next level
-        end
+    participant PT as ProgressTracker
+    participant Core as GameStateCore
+    participant GEC as GameEventCoordinator
+    participant UI as GameScreens
+    CM->>Core: container:filled (award level points)
+    CM->>PT: container:removed (count screws)
+    alt Progress reached 100%
+        PT->>Core: level:win:condition:met
+    else Last tray removed and no screws remain
+        PT->>Core: level:win:condition:met
     end
-    
-    User->>GM: Choose Next level or press Enter or Space
-    GM->>EB: emit('next:level:requested')
-    EB->>GEC: Route to GameEventCoordinator (ONLY handler)
-    GEC->>GEC: Clear level complete timers
-    GEC->>GM: Hide level complete screen
-    GEC->>GM: Call GameState.nextLevel()
-    GM->>GM: Initialize next level
-    GM->>EB: emit('level:started')
-    
-    Note over GEC: Single handler prevents duplicate level progression
+    Core->>Core: Bank score once
+    Core->>GEC: level:transition:completed
+    Core->>SaveLoadManager: level:transition:completed
+    GEC->>UI: Show levelWon via game state
+    Note over UI: Reveal the medal and count up the score
+    GEC->>UI: Enable actions via levelComplete
+    UI->>GEC: next:level:requested through GameManager
+    GEC->>Core: Advance through GameState.nextLevel()
+    Core->>GEC: level:started
 ```
 
 ### 5. Level Completion Burst Effect Flow
 
-**Triggered when the last container is removed:**
-
 ```mermaid
 sequenceDiagram
     participant CM as ContainerManager
+    participant Burst as LevelCompletionBurstController
     participant EB as EventBus
-    participant GRM as GameRenderManager
-    participant BE as BurstEffect
-    
-    CM->>CM: checkForLastContainerRemoval()
-    alt remainingContainers.length === 0
-        CM->>BE: Create LevelCompletionBurstEffect
-        CM->>BE: start(centerPosition)
-        CM->>EB: emit('level:completion:burst:started')
-        CM->>CM: HapticUtils.trigger('level_complete')
-        
-        Note over BE: 5.5s burst animation plays (ANIMATION_CONSTANTS.levelCompletion.burstDuration)
-        Note over BE: - 25 burst particles
-        Note over BE: - 50 sparkle particles
-        Note over BE: - "COMPLETE" wave text
-        
-        BE->>BE: Animation completes
-        CM->>EB: emit('level:completion:burst:completed')
-        CM->>EB: emit('container:all_removed')
+    CM->>Burst: onLastContainerRemoved(center)
+    Burst->>EB: level:completion:burst:started
+    Burst->>Burst: Trigger level haptic
+    Burst->>EB: container:all_removed
+    opt Motion enabled
+        loop Until 1450 ms of simulation
+            CM->>Burst: update(deltaTime)
+            CM->>Burst: render(ctx)
+        end
     end
+    Burst->>EB: level:completion:burst:completed
 ```
+
+The artwork and score remain mounted across the handoff. The result timer enables **Next level** after 1,600 ms. Reduced motion skips the particle loop and the wait.
 
 ### 6. Game Over Trigger Flow (Holding Holes Full)
 
@@ -700,78 +667,9 @@ sequenceDiagram
 - **Used by ContainerManager**: For intelligent container replacement decisions using visible colors only
 - **Used by ProgressTracker**: For accurate win condition detection based on visible layer progress
 
-### 10. Level Completion Burst Effect Flow
+### 10. Debug completion
 
-The level completion visual effects system provides spectacular animation when the last container is removed:
-
-```mermaid
-sequenceDiagram
-    participant CM as ContainerManager
-    participant LCE as LevelCompletionBurstEffect
-    participant GRM as GameRenderManager
-    participant EB as EventBus
-    participant GM as GameManager (Debug)
-
-    Note over CM: Container filled and fade animation starts
-    
-    CM->>CM: handleContainerFilled() - fade animation (500ms)
-    
-    Note over CM: After fade animation completes
-    
-    CM->>CM: checkForLastContainerRemoval(containerPosition)
-    
-    alt Last container removed (remainingContainers.length === 0)
-        CM->>LCE: new LevelCompletionBurstEffect()
-        CM->>LCE: start(centerPosition)
-        
-        Note over LCE: Initialize particle systems:<br/>- 25 burst particles (radial, optimized)<br/>- 50 sparkle particles (random, performance-tuned)<br/>- "COMPLETE" wave text letters (48px font)
-        
-        CM->>EB: emit('level:completion:burst:started')
-        CM->>EB: emit('container:all_removed')
-        
-        Note over CM,LCE: Update loop (5.5 seconds - optimized for clean overlay transition)
-        
-        loop Animation Update (60fps)
-            CM->>LCE: update(deltaTime)
-            
-            Note over LCE: Update all effects:<br/>- Burst particles (0-1.5s expand, 1.5-5.5s fade)<br/>- Sparkle particles (0.2-5.0s twinkling)<br/>- Wave text (0.2-4.5s wave animation)
-            
-            GRM->>CM: renderBurstEffect(ctx)
-            CM->>LCE: render(ctx) [if active]
-            
-            Note over LCE: Render with proper layering:<br/>- Burst particles with glow<br/>- Sparkle particles with twinkle<br/>- Wave text with sine motion
-        end
-        
-        alt Animation Complete (progress >= 1.0)
-            LCE->>CM: update() returns true
-            CM->>EB: emit('level:completion:burst:completed')
-            CM->>CM: burstEffect = null (cleanup)
-        end
-    end
-    
-    Note over GM: Debug Mode Alternative
-    
-    alt Debug Key Pressed ('C' in debug mode)
-        GM->>CM: triggerDebugBurstEffect()
-        CM->>LCE: new LevelCompletionBurstEffect()
-        CM->>LCE: start(centerPosition) [screen center]
-        CM->>EB: emit('level:completion:burst:started')
-        
-        Note over GM,CM: Same animation loop as above
-    end
-```
-
-**Key Features:**
-- **Automatic Triggering**: Starts when last container box is removed from game
-- **Multi-Layer Animation**: Three synchronized particle systems with staggered fade-out timing
-- **Performance Optimized**: 
-  - Single-layer glow rendering (70% reduction in draw calls)
-  - Optimized particle counts (25 burst, 50 sparkle)
-  - Early opacity culling (threshold 0.05)
-  - Delta-time based animation with automatic cleanup
-- **Clean Overlay Transition**: 5.5s animation completes before 6s level completion overlay
-- **Debug Support**: Manual triggering via 'C' key in debug mode for testing
-- **Event Integration**: Proper event emission for system coordination
+Pressing C in debug mode calls `triggerDebugBurstEffect()` and emits `level:win:condition:met`. This exercises the [celebration](#5-level-completion-burst-effect-flow) and checkpoint save without emitting `container:all_removed`.
 
 ### 11. Ownership Transfer and Disposal Safety Flow
 

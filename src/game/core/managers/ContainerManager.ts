@@ -138,6 +138,7 @@ export class ContainerManager extends BaseSystem {
 
     this.levelGeneration++;
     this.timers.clearAll();
+    this.burst.dispose();
     this.currentPlan = null;
 
     // For level initialization, clear existing containers and create fresh ones
@@ -586,9 +587,8 @@ export class ContainerManager extends BaseSystem {
    * Check if this was the last container removal and trigger burst effect if needed
    */
   private checkForLastContainerRemoval(): void {
-    const remainingContainers = this.slots.all().filter(c => !c.isMarkedForRemoval);
-
-    if (remainingContainers.length === 0) {
+    // Concurrent fades must finish before celebrating the final physical removal.
+    if (this.slots.all().length === 0) {
       this.burst.onLastContainerRemoved(this.getCanvasCenter());
     }
   }

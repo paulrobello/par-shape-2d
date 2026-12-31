@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon';
 import type { GameUiSnapshot } from './gameStore';
 import { InstallGame } from '@/components/launch/InstallGame';
 import { PuzzleArt } from './PuzzleArt';
+import { VictoryArt, VictoryScores } from './VictoryArt';
 import { AudioControls, type AudioSettings } from './AudioControls';
 
 interface ScreenProps {
@@ -61,23 +62,40 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
     );
   }
 
-  if (ui.gameOver || ui.levelComplete || ui.paused) {
-    const won = ui.levelComplete;
-    const paused = ui.paused && !won && !ui.gameOver;
+  if (ui.levelWon || ui.levelComplete) {
+    return (
+      <section className="game-sheet victory" aria-labelledby="win-title">
+        <div className="sheet-content">
+          <VictoryArt />
+          <h2 id="win-title" role="status">Level {ui.currentLevel} <span>complete!</span></h2>
+          <VictoryScores earned={ui.levelScore} total={ui.totalScore} />
+          <div className="play-actions" inert={!ui.levelComplete}>
+            <button className="ui-button primary" onClick={onNext}>
+              Next level <Icon name="next" />
+            </button>
+            <EditorLink />
+            {preferences}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (ui.gameOver || ui.paused) {
+    const paused = !ui.gameOver;
     return (
       <section className="game-sheet" aria-labelledby="result">
         <div className="sheet-content">
           <div className={`status-symbol${ui.gameOver ? ' lost' : ''}`}>
-            <Icon name={won ? 'check' : paused ? 'pause' : 'again'} size={32} />
+            <Icon name={paused ? 'pause' : 'again'} size={32} />
           </div>
-          <h2 id="result" role="status">{won ? 'Level complete' : paused ? 'Paused' : 'Game over'}</h2>
+          <h2 id="result" role="status">{paused ? 'Paused' : 'Game over'}</h2>
           <p>Level {ui.currentLevel} · {ui.levelScore.toLocaleString()} points</p>
-          {won && <p>Total score {ui.totalScore.toLocaleString()}</p>}
           {ui.gameOver && <p>Keep a spare slot open by matching tray colors first.</p>}
           <div className="play-actions">
-            <button className="ui-button primary" onClick={won ? onNext : paused ? onPause : onRetry}>
-              <Icon name={won ? 'next' : paused ? 'play' : 'again'} />
-              {won ? 'Next level' : paused ? 'Resume' : 'Try again'}
+            <button className="ui-button primary" onClick={paused ? onPause : onRetry}>
+              <Icon name={paused ? 'play' : 'again'} />
+              {paused ? 'Resume' : 'Try again'}
             </button>
             {paused && <button className="ui-button" onClick={onRetry}><Icon name="again" /> Restart level</button>}
             {paused && <button className="debug-switch" aria-pressed={ui.debugMode} onClick={onDebug}>
@@ -92,7 +110,7 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
     );
   }
 
-  const notice = ui.levelWon ? 'Level cleared!' : ui.holdingHolesFull ? `Slots full! Match a tray · ${countdown ?? 5}s` :
+  const notice = ui.holdingHolesFull ? `Slots full! Match a tray · ${countdown ?? 5}s` :
     blocked ? 'Blocked — clear the shape above' : '';
   return (
     <div className="game-hud">
@@ -108,9 +126,9 @@ export function GameScreens({ ui, saves, onRestore, onPlay, onPause, onRetry, on
           {notice ? <strong>{notice}</strong> : <><span>{ui.remaining ?? '…'} screws left</span><span>{Math.round(ui.progress)}%</span></>}
         </div>
       </div>
-      {!ui.levelWon && <button className="ui-button" aria-label="Pause game" title="Pause (Space or Esc)" onClick={onPause}>
+      <button className="ui-button" aria-label="Pause game" title="Pause (Space or Esc)" onClick={onPause}>
         <Icon name="pause" />
-      </button>}
+      </button>
     </div>
   );
 }

@@ -234,7 +234,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ className = '' }) => {
   return (
     <div className={`game-canvas-container ${className}`}>
       <div className="game-board">
-        <canvas ref={canvasRef} tabIndex={ui.gameStarted && !ui.paused && !ui.levelComplete ? 0 : -1}
+        <canvas ref={canvasRef} tabIndex={ui.gameStarted && !ui.paused && !ui.levelWon && !ui.levelComplete ? 0 : -1}
           aria-label="Puzzle board. Use arrow keys to cycle through exposed screws and Enter to remove one." />
         {!saves ? (
           <div className="game-sheet" role="status">

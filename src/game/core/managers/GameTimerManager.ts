@@ -4,6 +4,7 @@
  */
 
 import { IGameTimerManager, TimerState } from './GameManagerTypes';
+import { ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
 import { DebugLogger } from '@/shared/utils/DebugLogger';
 
 export class GameTimerManager implements IGameTimerManager {
@@ -64,19 +65,15 @@ export class GameTimerManager implements IGameTimerManager {
   }
 
   startLevelCompleteTimer(callback: () => void): void {
-    // Clear any existing level complete timer
-    if (this.state.levelCompleteTimer) {
-      clearTimeout(this.state.levelCompleteTimer);
+    this.clearLevelCompleteTimer();
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      callback();
+      return;
     }
-
-    DebugLogger.logGame('🎯 Starting 6-second delay before showing completion screen');
-
-    // Start 6-second delay before showing level complete screen
     this.state.levelCompleteTimer = setTimeout(() => {
       this.state.levelCompleteTimer = null;
-      DebugLogger.logGame('✨ Showing level complete screen after 6-second delay');
       callback();
-    }, 6000);
+    }, ANIMATION_CONSTANTS.levelCompletion.resultDelay);
   }
 
   clearAllTimers(): void {

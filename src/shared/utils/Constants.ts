@@ -436,7 +436,8 @@ export const ANIMATION_CONSTANTS = {
   },
   // Level completion effects
   levelCompletion: {
-    burstDuration: 5500, // Level completion burst effect duration in ms - ensures particles fade out before 6s overlay
+    burstDuration: 1450,
+    resultDelay: 1600,
   },
 } as const;
 

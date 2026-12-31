@@ -104,15 +104,7 @@ Select mode lets you add or remove screws on the shape. Manual placements are sa
 * **Haptic Integration**: HapticUtils patterns synchronized with animations for enhanced feedback
 * **Progress Bar**: CSS width transitions with reduced-motion support
 * **Container Transitions**: Professional fade in/out animations using ANIMATION_CONSTANTS.container.fadeDuration (500ms)
-* **Level Completion Effects**: Spectacular burst and sparkle animation system:
-  - **Duration**: ANIMATION_CONSTANTS.levelCompletion.burstDuration (5.5 seconds) - optimized to fade out before 6s overlay
-  - **Burst Particles**: 25 optimized radial particles with easeOutCubic motion and single-layer glow effects
-  - **Sparkle Effects**: 50 performance-optimized twinkling particles with random positioning and phase offsets
-  - **Wave Text Animation**: Large green "COMPLETE" text with per-letter wave motion (48px font, 20px amplitude)
-  - **Timing Phases**: Staggered fade-out (text: 4.5s, sparkles: 5.0s, burst: 5.5s) for clean overlay transition
-  - **Performance**: Single-layer glow rendering and early opacity culling for smooth 60fps animation
-  - **Trigger**: Automatically starts when last container box is removed
-  - **Haptic Feedback**: Extended celebration pattern for level completion
+* **Level completion**. A winged gear medal assembles to the win chime as your level and total scores count up. Choose **Next level** after 1.6 seconds. With reduced motion enabled, the final result and controls appear immediately.
 * **Visual Polish**: Enhanced shadows, glows, and rounded corners throughout UI
 
 ## Graphics
@@ -182,6 +174,10 @@ Serve `out/` with a static server to preview the production build. See [Contribu
 The game and editor have separate canonical URLs, share images and structured data. The install manifest points to the game and includes an editor shortcut. The app checks for releases and offers **Reload** or **Later** without interrupting play. Installing the app still requires a connection.
 
 Run `npm run icons` with librsvg installed to regenerate the ICO and PNG files from `public/favicon.svg`. For new share cards, run `npm run build` and `npm run share-images` with Playwright Chromium installed on a GPU host. Set `CHROMIUM_PATH` to use an existing Chromium binary. Rebuild to include the new images in `out/` and run `node scripts/verify-launch.mjs` for the browser checks.
+
+## Checking the win animation
+
+After a production build, run `node scripts/verify-victory.mjs` with Playwright Chromium to exercise the result screen, reduced motion, keyboard and touch advancement, and the checkpoint during the celebration. The script uses isolated local previews.
 
 ## Checking cloud saves
 

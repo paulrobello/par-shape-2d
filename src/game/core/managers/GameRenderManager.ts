@@ -152,6 +152,10 @@ export class GameRenderManager implements IGameRenderManager {
 
     // Render game elements
     this.renderGame();
+    if (gameState.levelWon) {
+      this.renderBurstEffect();
+      return;
+    }
 
     // Render debug info if enabled
     if (debugState.debugMode) {
@@ -174,9 +178,6 @@ export class GameRenderManager implements IGameRenderManager {
     
     // Render shapes and screws on top of HUD elements
     this.renderShapesAndScrews(); // All screws (static and animating) render on top
-    
-    // Render burst effect on top of game elements
-    this.renderBurstEffect();
   }
 
   private renderBackground(): void {

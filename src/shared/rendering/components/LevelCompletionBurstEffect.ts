@@ -1,469 +1,131 @@
-/**
- * Level completion burst and sparkle effect
- * Provides visual celebration when the last container is removed
- */
-
-import { Vector2 } from '@/types/game';
-import { AnimationState } from '@/shared/utils/AnimationUtils';
-import { GeometryRenderer } from '@/shared/rendering/core/GeometryRenderer';
-import { applyEasing } from '@/shared/utils/EasingFunctions';
+import type { Vector2 } from '@/types/game';
 import { ANIMATION_CONSTANTS } from '@/shared/utils/Constants';
 
-/**
- * Configuration for the burst effect
- */
 export interface BurstEffectConfig {
-  /** Duration of the entire effect in milliseconds */
   duration?: number;
-  /** Number of burst particles shooting outward */
-  burstParticleCount?: number;
-  /** Number of sparkle particles twinkling */
-  sparkleParticleCount?: number;
-  /** Maximum distance burst particles travel */
   burstRadius?: number;
-  /** Area radius for sparkle particle placement */
   sparkleRadius?: number;
-  /** Base size for burst particles */
-  burstParticleSize?: number;
-  /** Base size for sparkle particles */
-  sparkleParticleSize?: number;
-  /** Font size for the COMPLETE text */
-  textFontSize?: number;
-  /** Wave amplitude for text animation */
-  textWaveAmplitude?: number;
-  /** Wave frequency for text animation */
-  textWaveFrequency?: number;
+  burstParticleCount?: number;
+  sparkleParticleCount?: number;
 }
 
-/**
- * Default configuration values
- */
-const DEFAULT_CONFIG: Required<BurstEffectConfig> = {
-  duration: ANIMATION_CONSTANTS.levelCompletion.burstDuration, // 5500ms (defined in ANIMATION_CONSTANTS.levelCompletion.burstDuration)
-  burstParticleCount: 20, // Increased from 10 for good visual impact but optimized for performance
-  sparkleParticleCount: 30, // Increased from 18 but reduced from doubled values for better performance
-  burstRadius: 120,
-  sparkleRadius: 80,
-  burstParticleSize: 4,
-  sparkleParticleSize: 2.5,
-  textFontSize: 48, // Slightly smaller for better fit
-  textWaveAmplitude: 20, // Increased wave amplitude for more visibility
-  textWaveFrequency: 2,
+export const COMPLETION_BURST_CONFIG = {
+  burstRadius: 300,
+  sparkleRadius: 240,
+  burstParticleCount: 25,
+  sparkleParticleCount: 50,
 };
 
-/**
- * Individual burst particle state
- */
-interface BurstParticle {
-  /** Starting position */
-  startPosition: Vector2;
-  /** Target position */
-  targetPosition: Vector2;
-  /** Current position */
-  currentPosition: Vector2;
-  /** Particle size */
-  size: number;
-  /** Current opacity */
-  opacity: number;
-  /** Color variation */
-  color: string;
-}
+const COLORS = ['#72f6cc', '#ffd166', '#6ecbff', '#ff806e', '#bb9aff'];
+const TAU = Math.PI * 2;
 
-/**
- * Individual sparkle particle state
- */
-interface SparkleParticle {
-  /** Fixed position */
-  position: Vector2;
-  /** Base size */
-  baseSize: number;
-  /** Current scale multiplier */
-  scale: number;
-  /** Current opacity */
-  opacity: number;
-  /** Phase offset for twinkling */
-  phaseOffset: number;
-  /** Color */
-  color: string;
-}
-
-/**
- * Individual letter state for wave text animation
- */
-interface WaveTextLetter {
-  /** The character */
-  character: string;
-  /** X position relative to text center */
-  x: number;
-  /** Base Y position */
-  baseY: number;
-  /** Current Y offset from wave */
-  waveOffset: number;
-  /** Phase offset for wave animation */
-  phaseOffset: number;
-  /** Current opacity */
-  opacity: number;
-}
-
-/**
- * Main effect animation state
- */
-interface EffectAnimationState extends AnimationState {
-  /** Burst particles */
-  burstParticles: BurstParticle[];
-  /** Sparkle particles */
-  sparkleParticles: SparkleParticle[];
-  /** Wave text letters */
-  waveTextLetters: WaveTextLetter[];
-}
-
-/**
- * Level completion burst effect class
- * Creates a spectacular burst and sparkle animation for level completion
- */
 export class LevelCompletionBurstEffect {
-  private animationState: EffectAnimationState | null = null;
-  private config: Required<BurstEffectConfig>;
+  private readonly config: Required<BurstEffectConfig>;
+  private elapsed = 0;
+  private center: Vector2 | null = null;
 
-  /**
-   * Create a new burst effect
-   * @param config - Configuration options for the effect
-   */
   constructor(config: BurstEffectConfig = {}) {
-    this.config = { ...DEFAULT_CONFIG, ...config };
-    
-  }
-
-  /**
-   * Start the burst effect at the specified position
-   * @param centerPosition - Center point for the effect
-   */
-  start(centerPosition: Vector2): void {
-
-    // Create burst particles in radial pattern
-    const burstParticles: BurstParticle[] = [];
-    for (let i = 0; i < this.config.burstParticleCount; i++) {
-      const angle = (i / this.config.burstParticleCount) * Math.PI * 2;
-      const distance = this.config.burstRadius * (0.8 + Math.random() * 0.4); // Vary distance
-      
-      const targetX = centerPosition.x + Math.cos(angle) * distance;
-      const targetY = centerPosition.y + Math.sin(angle) * distance;
-      
-      const burstParticle: BurstParticle = {
-        startPosition: { ...centerPosition },
-        targetPosition: { x: targetX, y: targetY },
-        currentPosition: { ...centerPosition },
-        size: this.config.burstParticleSize * (0.8 + Math.random() * 0.4),
-        opacity: 1,
-        color: this.getRandomBurstColor(),
-      };
-      
-      burstParticles.push(burstParticle);
-    }
-
-    // Create sparkle particles in random positions around center
-    const sparkleParticles: SparkleParticle[] = [];
-    for (let i = 0; i < this.config.sparkleParticleCount; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const distance = Math.random() * this.config.sparkleRadius;
-      
-      const sparkleParticle: SparkleParticle = {
-        position: {
-          x: centerPosition.x + Math.cos(angle) * distance,
-          y: centerPosition.y + Math.sin(angle) * distance,
-        },
-        baseSize: this.config.sparkleParticleSize * (0.6 + Math.random() * 0.8),
-        scale: 1,
-        opacity: 1,
-        phaseOffset: Math.random() * Math.PI * 2,
-        color: this.getRandomSparkleColor(),
-      };
-      
-      sparkleParticles.push(sparkleParticle);
-    }
-
-    // Create wave text letters for "COMPLETE"
-    const waveTextLetters = this.createWaveTextLetters(centerPosition);
-
-    // Initialize animation state
-    this.animationState = {
-      isActive: true,
-      progress: 0,
-      duration: this.config.duration,
-      burstParticles,
-      sparkleParticles,
-      waveTextLetters,
+    this.config = {
+      duration: ANIMATION_CONSTANTS.levelCompletion.burstDuration,
+      ...COMPLETION_BURST_CONFIG,
+      ...config,
     };
   }
 
-  /**
-   * Update the effect animation
-   * @param deltaTime - Time elapsed since last update in milliseconds
-   * @returns true if the effect is complete, false otherwise
-   */
+  start(center: Vector2): void {
+    this.center = center;
+    this.elapsed = 0;
+  }
+
   update(deltaTime: number): boolean {
-    if (!this.animationState || !this.animationState.isActive) {
-      return true;
-    }
-
-    // Update progress
-    const progressIncrement = deltaTime / this.animationState.duration;
-    this.animationState.progress = Math.min(1, this.animationState.progress + progressIncrement);
-
-    const progress = this.animationState.progress;
-
-    // Update burst particles (0-1.5s: rapid expansion, then fade out until 5.5s)
-    const burstExpandPhase = Math.min(1, progress * (5.5 / 1.5)); // Expand over first 1.5s of 5.5s total
-    for (const particle of this.animationState.burstParticles) {
-      if (progress < 0.27) { // First 27% (1.5s of 5.5s) for expansion
-        // Burst particles expand outward with easeOutCubic
-        const easedProgress = applyEasing(burstExpandPhase, 'easeOutCubic');
-        
-        particle.currentPosition.x = particle.startPosition.x + 
-          (particle.targetPosition.x - particle.startPosition.x) * easedProgress;
-        particle.currentPosition.y = particle.startPosition.y + 
-          (particle.targetPosition.y - particle.startPosition.y) * easedProgress;
-        
-        // Fade out particles as they expand
-        particle.opacity = 1 - easedProgress * 0.6; // Keep some opacity longer during expansion
-      } else {
-        // Final fade out phase (1.5s to 5.5s)
-        const fadeProgress = (progress - 0.27) / (1 - 0.27); // 27% to 100% -> 0 to 1
-        particle.opacity = Math.max(0, 0.4 * (1 - fadeProgress)); // Fade to 0 by end
-      }
-    }
-
-    // Update sparkle particles (0.2s-5.0s: twinkling, fade out before overlay)
-    const sparkleStartTime = 0.04; // Start after burst begins (0.2s of 5.5s)
-    const sparkleEndTime = 0.91; // End before total completion (5.0s of 5.5s)
-    
-    if (progress >= sparkleStartTime) {
-      const sparkleProgress = Math.min(1, (progress - sparkleStartTime) / (sparkleEndTime - sparkleStartTime));
-      
-      for (const particle of this.animationState.sparkleParticles) {
-        // Twinkling effect with sine wave and phase offset
-        const twinklePhase = progress * 6 + particle.phaseOffset; // 6 full cycles over effect duration
-        const twinkleValue = (Math.sin(twinklePhase) + 1) / 2; // 0-1 range
-        
-        particle.scale = 0.5 + twinkleValue * 1.5; // Scale between 0.5x and 2x
-        
-        // Fade out sparkles over time
-        particle.opacity = Math.max(0, 1 - sparkleProgress);
-      }
-    }
-
-    // Update wave text (0.2s-4.5s: wave animation) - Fades out before overlay
-    const textStartTime = 0.04; // Start earlier for better visibility (0.2s of 5.5s)
-    const textEndTime = 0.82; // End before sparkles (4.5s of 5.5s)
-    
-    if (progress >= textStartTime) {
-      const textProgress = Math.min(1, (progress - textStartTime) / (textEndTime - textStartTime));
-
-      for (const letter of this.animationState.waveTextLetters) {
-        // Wave animation with sine wave and phase offset
-        const wavePhase = progress * this.config.textWaveFrequency * Math.PI * 2 + letter.phaseOffset;
-        letter.waveOffset = Math.sin(wavePhase) * this.config.textWaveAmplitude;
-        
-        // Fade in text smoothly with longer full visibility period
-        if (textProgress < 0.15) {
-          letter.opacity = textProgress / 0.15; // Fade in over first 15% of text duration
-        } else if (textProgress > 0.85) {
-          letter.opacity = 1 - ((textProgress - 0.85) / 0.15); // Fade out over last 15%
-        } else {
-          letter.opacity = 1; // Full opacity for 70% of the text duration
-        }
-      }
-    } else {
-      // Before text start time - ensure letters are invisible
-      for (const letter of this.animationState.waveTextLetters) {
-        letter.opacity = 0;
-      }
-    }
-
-    // Check if effect is complete
-    if (this.animationState.progress >= 1) {
-      this.animationState.isActive = false;
-
-      return true;
-    }
-
-    return false;
+    this.elapsed += deltaTime;
+    if (this.elapsed >= this.config.duration) this.center = null;
+    return !this.center;
   }
 
-  /**
-   * Render the effect
-   * @param ctx - Canvas rendering context
-   */
-  render(ctx: CanvasRenderingContext2D): void {
-    if (!this.animationState || !this.animationState.isActive) {
-      return;
-    }
-    
-    // Render burst particles
-    for (const particle of this.animationState.burstParticles) {
-      if (particle.opacity > 0.05) { // Early culling for better performance
-        GeometryRenderer.renderCircle(ctx, {
-          x: particle.currentPosition.x,
-          y: particle.currentPosition.y,
-          radius: particle.size,
-          fillColor: particle.color,
-          glowColor: particle.color,
-          glowBlur: particle.size * 1.5, // Reduced glow for better performance
-          shadowBlur: particle.size,
-          shadowColor: particle.color,
-          shadowOffsetX: 0,
-          shadowOffsetY: 0,
-        });
-      }
-    }
-
-    // Render sparkle particles
-    for (const particle of this.animationState.sparkleParticles) {
-      if (particle.opacity > 0.05) { // Early culling for better performance
-        const renderRadius = particle.baseSize * particle.scale;
-        // Use CSS rgba format instead of hex for better performance
-        const colorWithAlpha = `rgba(255, 255, 255, ${particle.opacity})`;
-        
-        GeometryRenderer.renderCircle(ctx, {
-          x: particle.position.x,
-          y: particle.position.y,
-          radius: renderRadius,
-          fillColor: colorWithAlpha,
-          glowColor: particle.color,
-          glowBlur: renderRadius * 1.5, // Reduced glow for better performance
-        });
-      }
-    }
-
-    // Render wave text
-    this.renderWaveText(ctx);
-  }
-
-  /**
-   * Check if the effect is currently active
-   * @returns true if the effect is running
-   */
   isActive(): boolean {
-    return this.animationState?.isActive || false;
+    return this.center !== null;
   }
 
-  /**
-   * Get a random color for burst particles
-   * @returns hex color string
-   */
-  private getRandomBurstColor(): string {
-    const colors = [
-      '#FFD700', // Gold
-      '#FF6B35', // Orange-red
-      '#F7931E', // Orange
-      '#FFFF00', // Yellow
-      '#FF1493', // Deep pink
-    ];
-    return colors[Math.floor(Math.random() * colors.length)];
-  }
-
-  /**
-   * Get a random color for sparkle particles
-   * @returns hex color string
-   */
-  private getRandomSparkleColor(): string {
-    const colors = [
-      '#FFFFFF', // White
-      '#E6F3FF', // Light blue
-      '#FFF8DC', // Cornsilk (light yellow)
-      '#F0F8FF', // Alice blue
-      '#FFFACD', // Lemon chiffon
-    ];
-    return colors[Math.floor(Math.random() * colors.length)];
-  }
-
-  /**
-   * Create wave text letters for "COMPLETE"
-   * @param centerPosition - Center position for calculating text placement
-   * @returns Array of wave text letters
-   */
-  private createWaveTextLetters(centerPosition: Vector2): WaveTextLetter[] {
-    const text = 'COMPLETE';
-    const letters: WaveTextLetter[] = [];
-    
-    // Create a temporary canvas to measure text width
-    const tempCanvas = document.createElement('canvas');
-    const tempCtx = tempCanvas.getContext('2d')!;
-    tempCtx.font = `bold ${this.config.textFontSize}px Arial, sans-serif`;
-    
-    // Measure total text width
-    const totalWidth = tempCtx.measureText(text).width;
-    
-    // Calculate starting X position to center the text
-    let currentX = centerPosition.x - totalWidth / 2;
-    const baseY = centerPosition.y - 20; // Position text closer to burst center for better visibility
-    
-    for (let i = 0; i < text.length; i++) {
-      const character = text[i];
-      const charWidth = tempCtx.measureText(character).width;
-      
-      const letter: WaveTextLetter = {
-        character,
-        x: currentX + charWidth / 2, // Center of character
-        baseY,
-        waveOffset: 0,
-        phaseOffset: (i / text.length) * Math.PI * 2, // Distribute phase across letters
-        opacity: 0,
-      };
-      
-      letters.push(letter);
-      currentX += charWidth;
-    }
-    
-    return letters;
-  }
-
-  /**
-   * Render the wave text effect
-   * @param ctx - Canvas rendering context
-   */
-  private renderWaveText(ctx: CanvasRenderingContext2D): void {
-    if (!this.animationState || this.animationState.waveTextLetters.length === 0) {
-      return;
-    }
-
-    // Set up text styling
+  render(ctx: CanvasRenderingContext2D): void {
+    if (!this.center) return;
+    const width = this.center.x * 2;
+    const height = this.center.y * 2;
+    const progress = this.elapsed / this.config.duration;
     ctx.save();
-    ctx.font = `bold ${this.config.textFontSize}px Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    
-    // Render each letter with wave effect
-    for (const letter of this.animationState.waveTextLetters) {
-      if (letter.opacity > 0.01) {
-        const y = letter.baseY + letter.waveOffset;
-
-        // Use CSS alpha format instead of hex for better compatibility
-        const opacity = Math.max(0.3, letter.opacity); // Ensure better visibility
-        const fillColor = `rgba(46, 204, 113, ${opacity})`; // Professional green
-        const strokeColor = `rgba(39, 174, 96, ${opacity})`; // Darker green for stroke
-        const glowColor = `rgba(88, 214, 141, ${opacity})`; // Lighter green for glow
-        
-        // Render text with optimized glow effect for performance and visibility
-        ctx.shadowColor = glowColor;
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 0;
-        
-        // Stroke for definition - wider stroke for better visibility
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 4;
-        ctx.strokeText(letter.character, letter.x, y);
-        
-        // Fill
-        ctx.fillStyle = fillColor;
-        ctx.fillText(letter.character, letter.x, y);
-        
-        // Reset shadow for next character
-        ctx.shadowBlur = 0;
-      }
-    }
-    
+    ctx.globalAlpha = 1 - Math.pow(Math.max(0, 1 - this.elapsed / 250), 3);
+    ctx.fillStyle = '#0e2036';
+    ctx.fillRect(0, 0, width, height);
+    ctx.translate(width / 2, height * 0.36);
+    const scale = Math.min(width / 640, height / 800);
+    ctx.scale(scale, scale);
+    this.drawConfetti(ctx, progress);
+    this.drawGlints(ctx, progress);
     ctx.restore();
+  }
+
+  private drawConfetti(ctx: CanvasRenderingContext2D, progress: number): void {
+    // Sample ballistic paths at the current time so dropped frames cannot change the spread.
+    for (let i = 0; i < this.config.burstParticleCount; i++) {
+      const t = progress - (i % 5) * 0.034;
+      if (t <= 0) continue;
+      const side = i % 2 ? 1 : -1;
+      const distance = this.config.burstRadius * (0.67 + (i * 7 % 13) / 26);
+      const x = side * (1 - Math.exp(-4.6 * t)) * distance;
+      const y = t * (560 * t - 775 + (i * 53 % 17) * 59);
+      if (y > 134 && Math.abs(x) < 195) continue;
+      const size = 8 + i % 4 * 2;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t * 20, (1 - progress) * 4);
+      ctx.translate(x, y);
+      ctx.rotate(i * 1.7 + side * (5 + i % 4) * t);
+      ctx.scale(0.28 + 0.72 * Math.abs(Math.cos(i + 10 * t)), 1);
+      const color = COLORS[i % COLORS.length];
+      if (i % 4 === 0) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = '#fff8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, 1.8);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = color;
+        ctx.fillRect(-4, -size / 2, 8, size);
+        ctx.fillStyle = '#fff6';
+        ctx.fillRect(-4, -size / 2, 8, 3);
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawGlints(ctx: CanvasRenderingContext2D, progress: number): void {
+    for (let i = 0; i < this.config.sparkleParticleCount; i++) {
+      const t = (progress - 0.06 - (i * 7 % 19) * 0.031) / 0.36;
+      if (t <= 0 || t >= 1) continue;
+      const angle = i * 2.4;
+      const radius = this.config.sparkleRadius * (0.67 + (i % 9) / 16 + t * 0.18);
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius;
+      if (y > 140 && Math.abs(x) < 220) continue;
+      const shimmer = Math.sin(t * Math.PI);
+      const size = shimmer * (4 + i % 6);
+      ctx.globalAlpha = shimmer;
+      ctx.fillStyle = i % 2 ? '#fff6c2' : COLORS[i % COLORS.length];
+      ctx.beginPath();
+      ctx.moveTo(x, y - size * 1.4);
+      ctx.lineTo(x + size * 0.22, y - size * 0.22);
+      ctx.lineTo(x + size, y);
+      ctx.lineTo(x + size * 0.22, y + size * 0.22);
+      ctx.lineTo(x, y + size * 1.4);
+      ctx.lineTo(x - size * 0.22, y + size * 0.22);
+      ctx.lineTo(x - size, y);
+      ctx.lineTo(x - size * 0.22, y - size * 0.22);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }

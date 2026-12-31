@@ -14,7 +14,6 @@ import {
   GameStartedEvent,
   GameOverEvent,
   LevelTransitionCompletedEvent,
-  LevelWinConditionMetEvent,
   NextLevelRequestedEvent,
   DebugModeToggledEvent,
   DebugInfoRequestedEvent,
@@ -62,7 +61,6 @@ export class GameEventCoordinator implements IGameEventCoordinator {
       .on('game:started', this.handleGameStarted.bind(this))
       .on('game:over', this.handleGameOver.bind(this))
       .on('level:transition:completed', this.handleLevelTransitionCompleted.bind(this))
-      .on('level:win:condition:met', this.handleLevelWinConditionMet.bind(this))
       .on('next:level:requested', this.handleNextLevelRequested.bind(this));
     
     // Debug events
@@ -143,32 +141,13 @@ export class GameEventCoordinator implements IGameEventCoordinator {
   }
 
   private handleLevelTransitionCompleted(event: unknown): void {
-    const levelTransitionCompletedEvent = event as LevelTransitionCompletedEvent;
     if (!this.managers) return;
-    
-    DebugLogger.logEvent(`🎯 Level ${levelTransitionCompletedEvent.level} won! Starting 6-second delay before showing completion screen`);
-    this.managers.stateManager.completeLevel(levelTransitionCompletedEvent.level, levelTransitionCompletedEvent.score);
-
-    // Start 6-second delay before showing level complete screen
-    this.managers.timerManager.startLevelCompleteTimer(() => {
-      this.managers!.stateManager.showLevelComplete();
-      DebugLogger.logEvent(`✨ Showing level complete screen after 6-second delay`);
-    });
-  }
-
-  private handleLevelWinConditionMet(event: unknown): void {
-    const levelWinConditionMetEvent = event as LevelWinConditionMetEvent;
-    if (!this.managers) return;
-
-    DebugLogger.logEvent(`🎯 Level win condition met! Total screws: ${levelWinConditionMetEvent.totalScrews}, Final progress: ${levelWinConditionMetEvent.finalProgress}% - Starting 6-second delay`);
-    this.managers.timerManager.clearGameOverTimer();
-    this.managers.stateManager.updateGameState({ levelWon: true });
-
-    // Start 6-second delay before showing level complete screen
-    this.managers.timerManager.startLevelCompleteTimer(() => {
-      this.managers!.stateManager.showLevelComplete();
-      DebugLogger.logEvent(`✨ Showing level complete screen after 6-second delay`);
-    });
+    const { level, score } = event as LevelTransitionCompletedEvent;
+    const { stateManager, timerManager } = this.managers;
+    // GameStateCore emits one transition even when both win checks succeed.
+    timerManager.clearGameOverTimer();
+    stateManager.completeLevel(level, score);
+    timerManager.startLevelCompleteTimer(() => stateManager.showLevelComplete());
   }
 
   private handleNextLevelRequested(event: unknown): void {

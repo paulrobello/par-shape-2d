@@ -256,3 +256,19 @@ describe('LevelCompletionBurstController', () => {
     });
   });
 });
+
+it('keeps removal and completion events without starting particles in reduced motion', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  try {
+    const { sink, calls } = recordingSink();
+    const createEffect = fakeFactory(fakeEffect());
+    const ctrl = new LevelCompletionBurstController({ sink, createEffect });
+    ctrl.onLastContainerRemoved(CENTER);
+    expect(createEffect).not.toHaveBeenCalled();
+    expect(sink.emitBurstStarted).toHaveBeenCalledWith(CENTER, 0);
+    expect(calls).toEqual(['started', 'haptic', 'all_removed', 'completed']);
+    expect(ctrl.isActive()).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
