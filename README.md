@@ -84,7 +84,7 @@ Select mode lets you add or remove screws on the shape. Manual placements are sa
 
 ## Animation
 
-* **Screw Collection**: Smooth sine-wave easing for screw movement using ANIMATION_CONSTANTS.collection (800ms)
+* **Screw Collection**: Smooth sine-wave easing for screw movement using ANIMATION_CONSTANTS.collection (520ms)
 * **Screw Spinning**: Enhanced rotation effects during collection with constant velocity
 * **Blocked Screw Feedback**: Configurable shake animation using ANIMATION_CONSTANTS.shake (300ms duration, 8 oscillations, 3px amplitude) with alternating horizontal/vertical movement
 * **Haptic Integration**: HapticUtils patterns synchronized with animations for enhanced feedback

@@ -380,6 +380,14 @@ export class PropertyManager extends BaseEditorSystem {
     
     // Validate all paths in the shape
     this.validateObjectRecursively(shape as unknown as Record<string, unknown>, '', errors);
+
+    // Recursive validation only visits keys present in the object. Check the
+    // schema separately so omitted required fields cannot pass validation.
+    for (const [path, rule] of Object.entries(this.validationSchema)) {
+      if (rule.required && this.getNestedValue(shape as unknown as Record<string, unknown>, path) === undefined) {
+        errors.push(`${path}: This field is required`);
+      }
+    }
     
     return {
       isValid: errors.length === 0,

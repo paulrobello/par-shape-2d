@@ -146,8 +146,8 @@ Comprehensive utilities prevent code duplication and ensure consistency:
   - **AnimationUtils**: State management with transition support for evolving animation APIs
   - **EasingPresets**: Curated configurations for UI, game, and physics animations
   - **ANIMATION_CONSTANTS**: Centralized timing configuration
-    - Collection: 800ms duration
-    - Transfer: 600ms duration  
+    - Collection: 520ms duration
+    - Transfer: 400ms duration
     - Shake: 300ms duration with 8 oscillations, 3px amplitude
     - Container Fade: 500ms duration
     - Level Completion Burst: 5500ms duration (optimized to complete before 6s overlay)
@@ -457,7 +457,7 @@ graph TB
 - Shape body instantiation and management including composite shapes (capsules)
 - Screw constraint handling
 - Layer-based collision groups
-- Real-time physics stepping
+- Fixed 60 Hz physics steps, with at most four steps per frame to recover from slow frames. Game and editor gravity is 1.85 with a scale of 0.001.
 - **Composite Body Support**: Proper handling of multi-part physics bodies with accurate bounds calculation
 
 **Physics State Management**:

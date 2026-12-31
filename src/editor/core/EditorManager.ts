@@ -229,6 +229,7 @@ export class EditorManager extends BaseEditorSystem {
       this.needsRender = true;
     });
 
+    this.subscribe('editor:physics:reset:requested', () => { this.needsRender = true; });
     this.subscribe('editor:physics:debug:toggled', async () => {
       this.needsRender = true;
     });
@@ -382,9 +383,7 @@ export class EditorManager extends BaseEditorSystem {
       const deltaTime = currentTime - this.lastUpdateTime;
       this.lastUpdateTime = currentTime;
       
-      // Always update physics if simulation is running
-      const editorState = this.editorState.getState();
-      if (editorState.simulationRunning) {
+      if (this.editorState.isSimulating() && !this.editorState.isSimulationPaused()) {
         this.physicsSimulator.update(deltaTime);
         this.needsRender = true;
       }

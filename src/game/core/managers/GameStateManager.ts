@@ -166,8 +166,7 @@ export class GameStateManager implements IGameStateManager {
   }
 
   isGameActive(): boolean {
-    const state = this.stateManager.getState();
-    return state.gameStarted && !state.gameOver && !state.levelComplete;
+    return this.hasGameStarted() && !this.isGameOver() && !this.isLevelComplete();
   }
 
   getCurrentLevel(): number {

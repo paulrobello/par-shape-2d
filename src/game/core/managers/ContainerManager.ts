@@ -70,6 +70,7 @@ export class ContainerManager extends BaseSystem {
 
   // Tracked ad-hoc timers (e.g. scheduled container removal after fade)
   private readonly timers = new TimerRegistry();
+  private levelGeneration = 0;
 
   constructor(eventBus: EventBus) {
     super(eventBus, 'ContainerManager');
@@ -134,6 +135,10 @@ export class ContainerManager extends BaseSystem {
    */
   private handleContainerInitialize(): void {
     DebugLogger.logContainer('🏭 ContainerManager: Level initialized, creating fresh containers...');
+
+    this.levelGeneration++;
+    this.timers.clearAll();
+    this.currentPlan = null;
 
     // For level initialization, clear existing containers and create fresh ones
     this.updateContainersFromInventory(true);
@@ -329,9 +334,11 @@ export class ContainerManager extends BaseSystem {
       container.isMarkedForRemoval = true;
       container.isFadingOut = true;
       container.fadeStartTime = Date.now();
+      const generation = this.levelGeneration;
 
       // Schedule both container removal AND replacement after fade animation completes
       this.timers.setTimeout(() => {
+        if (generation !== this.levelGeneration) return;
         // Free the container's slot and drop it from the insertion list.
         const slotIndex = this.slots.remove(container);
 

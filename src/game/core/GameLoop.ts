@@ -27,7 +27,7 @@ export class GameLoop {
   private accumulator: number = 0;
   private targetDelta: number;
   /** Maximum allowed frame time (ms) to prevent "spiral of death" when game is paused/tabbed out */
-  private maxFrameTime: number = 1000 / 30; // Cap at 30fps minimum (33.33ms max frame time)
+  private readonly maxFrameTime: number;
   private updateCallback: (deltaTime: number) => void;
   private renderCallback: () => void;
   private animationFrameId: number | null = null;
@@ -52,6 +52,7 @@ export class GameLoop {
     renderCallback: () => void
   ) {
     this.targetDelta = 1000 / targetFPS; // Convert FPS to milliseconds per frame
+    this.maxFrameTime = 4 * this.targetDelta;
     this.updateCallback = updateCallback;
     this.renderCallback = renderCallback;
   }
@@ -99,7 +100,7 @@ export class GameLoop {
     if (!this.isRunning) return;
 
     // Calculate frame time since last loop iteration
-    const rawFrameTime = currentTime - this.lastTime;
+    const rawFrameTime = Math.max(0, currentTime - this.lastTime);
     this.lastTime = currentTime;
 
     // Prevent spiral of death: if frame time is too large (e.g., after tab switch),
@@ -115,9 +116,9 @@ export class GameLoop {
     // Fixed timestep updates: consume time in fixed chunks
     // This ensures consistent physics regardless of frame rate
     let updatesThisFrame = 0;
-    while (this.accumulator >= this.targetDelta) {
+    while (this.accumulator + 1e-9 >= this.targetDelta) {
       this.updateCallback(this.targetDelta);
-      this.accumulator -= this.targetDelta;
+      this.accumulator = Math.max(0, this.accumulator - this.targetDelta);
       updatesThisFrame++;
     }
 

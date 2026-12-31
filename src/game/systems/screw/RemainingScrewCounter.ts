@@ -80,7 +80,7 @@ function collectScrewsInContainers(containers: Container[]): Map<string, Set<str
 /** Phase 2 — count screws sitting on shapes (not collected, ownerType 'shape'). Returns the total counted. */
 function countShapeScrews(
   screws: Map<string, Screw>,
-  allShapes: Shape[],
+  shapesById: Map<string, Shape>,
   visibleLayers: Set<string>,
   acc: ScrewCountAccumulators,
   screwDetailsByColor: Map<string, ScrewCountDetail[]>
@@ -94,7 +94,7 @@ function countShapeScrews(
       totalCountedScrews++;
 
       // Check if this screw is in a visible layer for container color selection
-      const screwShape = allShapes.find(shape => shape.id === screw.shapeId);
+      const screwShape = shapesById.get(screw.shapeId);
       const isInVisibleLayer = screwShape && visibleLayers.has(screwShape.layerId);
       if (isInVisibleLayer) {
         acc.visibleColors.add(screw.color);
@@ -172,9 +172,10 @@ export function computeRemainingScrewCounts(input: RemainingScrewCountInput): Re
   };
 
   const screwsInContainersByColor = collectScrewsInContainers(containers);
+  const shapesById = new Map(allShapes.map(shape => [shape.id, shape]));
 
   const screwDetailsByColor = new Map<string, ScrewCountDetail[]>();
-  const totalCountedScrews = countShapeScrews(screws, allShapes, visibleLayers, acc, screwDetailsByColor);
+  const totalCountedScrews = countShapeScrews(screws, shapesById, visibleLayers, acc, screwDetailsByColor);
 
   const holdingHoleScrews = countHoldingHoleScrews(holdingHoles, screws, screwsInContainersByColor, acc);
 

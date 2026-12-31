@@ -194,6 +194,7 @@ export class GameManager extends BaseSystem {
     if (this.getIsDestroyed()) return;
     this.renderManager.updateCanvasSize();
     this.emitBoundsChanged();
+    this.renderManager.render();
   }
 
   /**
@@ -216,7 +217,7 @@ export class GameManager extends BaseSystem {
   // GameLoop methods
   public update(deltaTime: number): void {
     if (this.getIsDestroyed()) return;
-    if (this.uiManager.isMenuOverlayVisible()) return;
+    if (this.uiManager.isMenuOverlayVisible() || !this.stateManager.isGameActive()) return;
     // Update all systems through SystemCoordinator
     if (this.state.systemCoordinator) {
       this.state.systemCoordinator.update(deltaTime);
@@ -225,6 +226,7 @@ export class GameManager extends BaseSystem {
 
   // GameLoop render method
   private renderFrame(): void {
+    if (this.uiManager.isMenuOverlayVisible() || !this.stateManager.isGameActive()) return;
     this.renderManager.render();
     if (this.focusedScrew) this.renderManager.drawSelection(this.focusedScrew.position);
   }

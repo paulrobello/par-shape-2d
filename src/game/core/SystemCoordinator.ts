@@ -286,7 +286,7 @@ export class SystemCoordinator {
     DebugLogger.logGame('Destroying SystemCoordinator...');
 
     // Destroy systems in reverse order
-    const destroyOrder = ['GameManager', 'LayerManager', 'ScrewManager', 'GameState', 'PhysicsWorld'];
+    const destroyOrder = ['GameManager', 'ProgressTracker', 'LayerManager', 'ScrewManager', 'GameState', 'PhysicsWorld'];
 
     for (const systemName of destroyOrder) {
       const system = this.systems.get(systemName);
@@ -299,6 +299,7 @@ export class SystemCoordinator {
     this.systems.clear();
     this.gameManager = null;
     this.gameState = null;
+    this.progressTracker = null;
     this.layerManager = null;
     this.screwManager = null;
     this.physicsWorld = null;

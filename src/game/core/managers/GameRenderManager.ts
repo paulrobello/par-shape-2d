@@ -212,74 +212,38 @@ export class GameRenderManager implements IGameRenderManager {
   }
 
   private renderContainers(): void {
-    if (!this.state.ctx) return;
+    const { ctx, canvas, containers, allScrews, canvasScale } = this.state;
+    if (!ctx || !canvas) return;
+    const { width, height, borderRadius, hole } = UI_CONSTANTS.containers;
+    const context = createRenderContext(canvas, 'game', { debugMode: false, scale: canvasScale });
 
-    this.state.containers.forEach(container => {
-      // Use proper constants
-      const containerWidth = UI_CONSTANTS.containers.width;
-      const containerHeight = UI_CONSTANTS.containers.height;
-      const holeRadius = UI_CONSTANTS.containers.hole.radius;
-      const holeCount = container.maxHoles;
-      
-      // Apply fade opacity for container animations (but not screws - they handle their own alpha)
-      this.state.ctx!.save();
-      this.state.ctx!.globalAlpha = container.fadeOpacity;
-      
-      // Render container background with colored border
-      // Convert container center position to top-left corner for rectangle rendering
-      const colorValue = SCREW_COLORS[container.color as keyof typeof SCREW_COLORS];
-      const containerLeft = container.position.x - containerWidth / 2;
-      const containerTop = container.position.y - containerHeight / 2;
-      
-      GeometryRenderer.renderRectangle(this.state.ctx!, {
-        x: containerLeft,
-        y: containerTop,
-        width: containerWidth,
-        height: containerHeight,
-        fillColor: colorValue + '40',
-        strokeColor: colorValue, // Container color as border
-        lineWidth: 3.5,
-        cornerRadius: UI_CONSTANTS.containers.borderRadius
+    for (const tray of containers) {
+      const color = SCREW_COLORS[tray.color as keyof typeof SCREW_COLORS];
+      const x = tray.position.x - width / 2;
+      const y = tray.position.y - height / 2;
+      ctx.save();
+      ctx.globalAlpha = tray.fadeOpacity;
+      GeometryRenderer.renderRectangle(ctx, {
+        x, y, width, height, cornerRadius: borderRadius,
+        fillColor: color, strokeColor: '#e4f0ff', lineWidth: 1.5,
       });
-
-      // Render individual holes
-      const holeSpacing = (containerWidth - 8) / (holeCount + 1);
-      for (let i = 0; i < holeCount; i++) {
-        const holeX = containerLeft + 4 + holeSpacing * (i + 1);
-        const holeY = containerTop + containerHeight / 2 + 5;
-        const screwId = container.holes[i];
-        const isOccupied = screwId !== null;
-        
-        // Render two-layer hole using shared renderer
-        GeometryRenderer.renderTwoLayerHole(this.state.ctx!, {
-          x: holeX,
-          y: holeY,
-          outerRadius: holeRadius,
-          innerRadius: UI_CONSTANTS.containers.hole.innerRadius,
-          innerFillColor: isOccupied ? '#2C3E50' : '#0A0A0A',
-          innerStrokeColor: colorValue
+      GeometryRenderer.renderRectangle(ctx, {
+        x: x + 4, y: y + 12, width: width - 8, height: height - 16,
+        cornerRadius: 6, fillColor: '#112036',
+      });
+      const spacing = (width - 8) / (tray.maxHoles + 1);
+      for (let i = 0; i < tray.maxHoles; i++) {
+        const position = { x: x + 4 + spacing * (i + 1), y: tray.position.y + 5 };
+        const screwId = tray.holes[i];
+        const screw = screwId ? allScrews.find(item => item.id === screwId) : undefined;
+        GeometryRenderer.renderCircle(ctx, {
+          ...position, radius: hole.radius, fillColor: '#020815',
+          strokeColor: screw ? '#fff' : '#8394ab', lineWidth: screw ? 2 : 1.25,
         });
-        
-        // If hole has a screw, render it using ScrewRenderer with smaller scale
-        if (isOccupied && screwId) {
-          const screw = this.state.allScrews.find(s => s.id === screwId);
-          if (screw) {
-            // Create a render context for this screw
-            const screwRenderContext = createRenderContext(this.state.canvas!, 'game', { 
-              debugMode: false,
-              scale: this.state.canvasScale
-            });
-            
-            // Render collected screw at smaller scale (about 60% of normal size to fit in container hole)
-            // Pass container's fade opacity to make screw fade with container
-            ScrewRenderer.renderCollectedScrew(screw, { x: holeX, y: holeY }, screwRenderContext, 0.6, container.fadeOpacity);
-          }
-        }
+        if (screw) ScrewRenderer.renderCollectedScrew(screw, position, context, 0.6, tray.fadeOpacity);
       }
-      
-      // Restore canvas state after applying fade opacity
-      this.state.ctx!.restore();
-    });
+      ctx.restore();
+    }
   }
 
   private renderHoldingHoles(): void {

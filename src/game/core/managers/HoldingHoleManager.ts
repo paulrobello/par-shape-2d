@@ -24,6 +24,7 @@ export class HoldingHoleManager extends BaseSystem {
   private virtualGameWidth = GAME_CONFIG.canvas.width;
   private virtualGameHeight = GAME_CONFIG.canvas.height;
   private readonly timers = new TimerRegistry();
+  private levelGeneration = 0;
 
   constructor(eventBus: EventBus) {
     super(eventBus, 'HoldingHoleManager');
@@ -114,7 +115,9 @@ export class HoldingHoleManager extends BaseSystem {
 
         // Use setTimeout to clear the hole after animation has time to start
         // This ensures the screw remains visible during the initial animation frame
+        const generation = this.levelGeneration;
         this.timers.setTimeout(() => {
+          if (generation !== this.levelGeneration) return;
           if (this.holdingHoles[fromHoleIndex]?.screwId === screwId) {
             const wasFullBefore = this.isHoldingAreaFull();
 
@@ -262,6 +265,9 @@ export class HoldingHoleManager extends BaseSystem {
 
   // Holding hole management methods
   public initializeHoldingHoles(virtualGameWidth?: number, virtualGameHeight?: number): void {
+    this.levelGeneration++;
+    this.timers.clearAll();
+
     const currentWidth = virtualGameWidth || this.virtualGameWidth;
     void virtualGameHeight; // Unused parameter
     

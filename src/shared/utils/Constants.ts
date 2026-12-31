@@ -24,9 +24,8 @@ export const PHYSICS_CONSTANTS = {
     bounds: { x: 0, y: 0, width: 800, height: 600 },
   },
   gravity: {
-    // Canonical 1g with explicit scale (was y:0.8, which read as slow-motion).
-    game: { x: 0, y: 1, scale: 0.001 },
-    editor: { x: 0, y: 1, scale: 0.001 },
+    game: { x: 0, y: 1.85, scale: 0.001 },
+    editor: { x: 0, y: 1.85, scale: 0.001 },
   },
   timestep: 1000 / 60, // 60 FPS
 } as const;
@@ -421,10 +420,10 @@ export const ANIMATION_CONSTANTS = {
   },
   // Screw animation durations
   collection: {
-    duration: 800,       // Collection animation duration in ms
+    duration: 520,       // Collection animation duration in ms
   },
   transfer: {
-    duration: 600,       // Transfer animation duration in ms
+    duration: 400,       // Transfer animation duration in ms
   },
   shake: {
     duration: 300,       // Shake animation duration in ms

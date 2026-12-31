@@ -17,6 +17,15 @@ const circle: ShapeDefinition = {
 };
 
 describe('PropertyManager random and reset actions', () => {
+  it('rejects shapes that omit required inspector fields', () => {
+    const manager = new PropertyManager();
+    const incomplete = { ...circle, name: undefined } as unknown as ShapeDefinition;
+
+    expect(manager.validateShape(incomplete).isValid).toBe(false);
+    expect(manager.validateShape(incomplete).errors).toContain('name: This field is required');
+    manager.destroy();
+  });
+
   it('randomizes scalar circle dimensions without writing nested min/max paths', async () => {
     const bus = EditorEventBus.getInstance();
     const manager = new PropertyManager();
